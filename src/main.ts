@@ -120,6 +120,7 @@ async function main() {
   /** Stanje prije spuštanja pločice, za Ctrl+Z. */
   let commit: { a: ReturnType<typeof adhesive.save>; x: number; z: number; rot: number; ruined: number; loud: number } | null = null;
   // unit testovi vrijede samo dok pločica leži točno kako je izmjerena
+  const seen: { sig: string; v: number }[] = [{ sig: '', v: 9 }, { sig: '', v: 9 }];
   const tests: ({ sig: string; ok: boolean } | null)[] = [null, null], sig = () => `${tile.ax.toFixed(6)} ${tile.az.toFixed(6)} ${tile.x.toFixed(5)} ${tile.z.toFixed(5)}`, green = () => tests.filter(q => q?.ok && q.sig === sig()).length;
   const tell = (pool: Parameters<typeof inbox.next>[0]) => { ui.sms(inbox.next(pool)); sound.ding(); smsAt = now + 20; };
 
@@ -172,7 +173,7 @@ async function main() {
   };
   /** Stanje jedne pločice kreće ispočetka. */
   const freshPiece = () => {
-    commit = null; tests[0] = tests[1] = null; age = hits = covered = levelAxis = stress = bedL = 0; bedRatio = 1; laid = riding = wiping = false; tip = null; dropT = scoopT = -1; info = { fill: 0, contact: 0, meanGap: 0 };
+    commit = null; tests[0] = tests[1] = null; for (const q of seen) { q.sig = ''; q.v = 9; } age = hits = covered = levelAxis = stress = bedL = 0; bedRatio = 1; laid = riding = wiping = false; tip = null; dropT = scoopT = -1; info = { fill: 0, contact: 0, meanGap: 0 };
     Object.assign(tile, { x: TARGET[0] + 0.03, z: TARGET[1] + 0.05, rot: 0, y: 0.06, ax: 0, az: 0 });
   };
   const moveProps = (a: number[]) => { room.moveStack(a[0], a[1]); room.moveBag(a[2], a[3]); bHome.copy(btl.position); };
@@ -254,7 +255,7 @@ async function main() {
     if (!isShot(p) && isShot(was)) { if (was === 'title') { sound.kneePop(); sound.grunt(0.55); } stand(p === 'grout' || p === 'wash' ? 'grout' : 'work'); blend = 0; entering = true; } else if (isShot(p) !== isShot(was)) blend = 0;
     if (p === 'grout' && was === 'report') stand('grout'); ptr.down = false; smsAt = now + 9; sound.scrape(0, 0);
     if (p === 'spread') { ui.setSlider({ name: t('g.angle'), min: 30, max: 85, step: 1, value: angle, fmt: v => `${v}°` }); ui.onSlide = v => { angle = v; }; } else if (p === 'place') {
-      laid = riding = false; tip = null; dropT = -1; levelAxis = 0; turnLeft = spinT = 0; park = false; off.set(0, 0, 0); rests.length = 0; fit.x = extX(tile.rot); fit.z = extZ(tile.rot); rotSlider(); ui.onSlide = v => { tile.rot = (v - shownRot()) * REST + tile.rot; };
+      laid = riding = false; tip = null; dropT = -1; levelAxis = 0; turnLeft = spinT = 0; park = true; tapT = 0; off.set(0, 0, 0); /* čeka blizu svog mjesta dok je igrač ne primi */ if (was === 'bed') aimP.set(tile.x, TOP, tile.z); else aimP.set(Math.min(TARGET[0] + 0.05, WALL - PIECE.hx), TOP, TARGET[1] + 0.07); rests.length = 0; fit.x = extX(tile.rot); fit.z = extZ(tile.rot); rotSlider(); ui.onSlide = v => { tile.rot = (v - shownRot()) * REST + tile.rot; };
     } else if (p === 'bed') { spinT = 0; rotSlider(); ui.onSlide = v => spin(v - shownRot()); } else if (p === 'grout') { ui.setSlider({ name: t('g.angle'), min: 15, max: 85, step: 1, value: gAngle, fmt: v => `${v}°` }); ui.onSlide = v => { gAngle = v; }; } else ui.setSlider(null);
     if (p === 'grout' || p === 'wash' || p === 'done') { room.crosses.visible = false; grout.hazeMesh.visible = true; levelAxis = 0; if (!pot.group.visible) placePot(); }
     save();
@@ -314,8 +315,10 @@ async function main() {
     // zglob ne ide preko 50 stupnjeva, pa ruka preuzme pločicu s druge strane
     if (tile.rot + gripA > 0.9) gripA -= QUARTER; else if (tile.rot + gripA < -0.9) gripA += QUARTER; gripS += (gripA - gripS) * (1 - Math.exp(-dt * 10));
   };
+  /** Pločica je dovoljno blizu svog mjesta da je križići sami navedu. */
+  const homed = () => { const step = isSquare() ? QUARTER : Math.PI; return Math.max(Math.abs(tile.x - TARGET[0]), Math.abs(tile.z - TARGET[1])) < 0.015 && Math.abs(tile.rot + turnLeft - Math.round((tile.rot + turnLeft) / step) * step) < 0.035; };
   const drop = () => {
-    if (dropT >= 0) return; dropT = 0; tile.y = 0.06; tile.rot += turnLeft; turnLeft = spinDir = 0;
+    if (phase !== 'place' || dropT >= 0 || !working()) return; dropT = 0; tile.y = 0.06; tile.rot += turnLeft; turnLeft = spinDir = 0;
     // puni četvrt-okreti prelaze na sam uzorak pločice, a za mjerenje ostaje mali kut
     const step = isSquare() ? QUARTER : Math.PI, q = Math.round(tile.rot / step) * step; if (q) { tile.rot -= q; gripA += q; gripS += q; setTurn(spun + q); }
     // mala greška do susjedne sklizne uz rub dok se pločica spušta
@@ -388,8 +391,18 @@ async function main() {
     const c = commit; commit = null; job.undos--; job.debt++; adhesive.load(c.a); ruined = c.ruined; job.loud = c.loud; breakTile(null); Object.assign(tile, { x: c.x, z: c.z, rot: c.rot, y: 0.06, ax: 0, az: 0 }); hits = 0; sound.click(); buzz(20); go('place'); coverage(); note = { text: 'undo.done', till: now + 4 }; save();
   };
   /** Libela kao unit test: rezultat stigne kad se mjehurić smiri. */
-  let testAt = 0; const runTest = () => {
-    if (!levelAxis || levelBroken || phase !== 'bed' || !laid || tileBroken) return; const i = levelAxis - 1, v = Math.abs(i ? tile.az : tile.ax), was = green(); tests[i] = { sig: sig(), ok: v <= LIMITS.it.tilt * 0.7 }; const ok = tests[i]!.ok;
+  /** Stavi libelu u smjeru 1 ili 2, ili je makni (0). */
+  const setLevel = (n: number) => { levelAxis = n; /* leži uz daljnji ili lijevi rub, da je sredina svake strane slobodna za čekić */ const ox = n === 2 ? -0.55 * PIECE.hx : 0, oz = n === 1 ? -0.55 * PIECE.hz : 0, c = Math.cos(tile.rot), s = Math.sin(tile.rot); Object.assign(levelPos, { x: tile.x + c * ox + s * oz, z: tile.z - s * ox + c * oz, rot: tile.rot + (n === 2 ? -Math.PI / 2 : 0) }); sound.setDown(); buzz(10); if (n) { if (job.mode === 'it') { testAt = now + 1.3; rerun = false; } } else testAt = 0; ui.showSlider(!n); };
+  const onLevel = (x: number, z: number) => { if (!levelAxis || levelBroken || levelGone || levelHurt > 0.3) return false; const c = Math.cos(levelPos.rot), s = Math.sin(levelPos.rot), dx = x - levelPos.x, dz = z - levelPos.z; return Math.abs(c * dx - s * dz) < 0.2 && Math.abs(s * dx + c * dz) < 0.038; };
+  /** Što libela pokazuje: nagib uzduž nje, koja je strana viša gledano iz igračevih očiju, i je li ravno u oba smjera otkad je pločica zadnji put pomaknuta. */
+  const holds = (i: number) => job.mode === 'it' ? seen[i].sig === sig() : seen[i].v < 9 && Math.abs(i ? tile.az : tile.ax) <= LIMITS.pro.tilt * 0.7;
+  const readLevel = () => {
+    const c = Math.cos(levelPos.rot - tile.rot), s = Math.sin(levelPos.rot - tile.rot), v = tile.ax * c - tile.az * s, ok = Math.abs(v) <= LIMITS[job.mode].tilt * 0.7, i = levelAxis - 1; if (ok) seen[i] = { sig: sig(), v: i ? tile.az : tile.ax };
+    const wx = Math.cos(levelPos.rot), wz = -Math.sin(levelPos.rot), cy = Math.cos(body.yaw), sy = Math.sin(body.yaw), r = cy * wx - sy * wz, n = sy * wx + cy * wz, wide = Math.abs(r) >= Math.abs(n), k = (wide ? r : n) < 0 ? -v : v;
+    return { v: k, ok, both: ok && holds(0) && holds(1), wide, side: t(wide ? k > 0 ? 'side.r' : 'side.l' : k > 0 ? 'side.n' : 'side.f') };
+  };
+  let testAt = 0, rerun = false; const runTest = () => {
+    if (!levelAxis || levelBroken || phase !== 'bed' || !laid || tileBroken) return; const i = levelAxis - 1, v = Math.abs(i ? tile.az : tile.ax), was = green(); tests[i] = { sig: sig(), ok: v <= LIMITS.it.tilt * 0.7 }; const ok = tests[i]!.ok, quiet = rerun; rerun = false; if (quiet && !ok) return; /* nakon udarca javi samo kad prođe, inače uputa kaže kamo dalje */
     note = { text: ok ? 'test.ok' : 'test.bad', till: now + 4.5, v: { a: i ? 'y' : 'x', v: mm(v) } }; if (ok) sound.ding(); else sound.click(); if (was < 2 && green() === 2 && !job.greened) { job.greened = true; if (job.debt) { job.debt--; note = { text: 'hint.refactor', till: now + 4.5 }; } }
   };
   /** Rok, promjene zahtjeva i kašnjenje. */
@@ -424,6 +437,9 @@ async function main() {
   let park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
   const off = new THREE.Vector3(), held = new THREE.Vector3(), rests: { x: number; y: number; pause: boolean; p: THREE.Vector3 }[] = [];
   /** Uhvati pločicu tamo gdje je pokazivač, bez skoka. Vraća false ako pokazivač nije na njoj. */
+  /** Pločica ostaje gdje jest, a miš ili prst je dalje vodi od mjesta na kojem je sada. */
+  const keepTile = () => { const h = aim(ptr.x, ptr.y, TOP); if (h) off.set(aimP.x - h.x, 0, aimP.z - h.z); park = false; };
+  let tapT = 0, onTile = false;
   const grabTile = () => { const h = aim(ptr.x, ptr.y, TOP); if (!h || Math.hypot(h.x - tile.x, h.z - tile.z) > Math.max(PIECE.hx, PIECE.hz) * 1.1) return false; off.set(aimP.x - h.x, 0, aimP.z - h.z); park = false; return true; };
   const setPos = () => { const onR = phase === 'bed' && !wiping ? overRadio(ptr.x, ptr.y) : null; if (onR) { const g = room.radio.group.position; aimP.set(clamp(onR.point.x, g.x - 0.1, g.x + 0.1), 0, clamp(onR.point.z - 0.02, g.z - 0.02, g.z + 0.02)); return; } const h = aim(ptr.x, ptr.y - offs(), phase === 'spread' && !wiping ? 0 : TOP); if (h) { aimP.copy(h); if (phase === 'place') aimP.add(off); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); } };
   const working = () => !ui.open && !isShot(phase);
@@ -437,7 +453,7 @@ async function main() {
     sound.start(); active.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch { /* sintetički događaj */ }
     if (e.button === 2 || e.button === 1 || active.size > 1 || eyeOn || eyeHeld) {
       // drugi prst: vrati pločicu ako ju je prvi tek dotaknuo, pa čekaj je li to okret ili pogled
-      if ((phase === 'place' && dropT < 0 || canWrist()) && active.size === 2 && !eyeOn && !eyeHeld) { if (phase === 'place' && ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
+      if ((phase === 'place' && dropT < 0 || canWrist()) && active.size === 2 && !eyeOn && !eyeHeld) { if (phase === 'place' && ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } if (phase === 'place') park = true; const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
       looking = true; ptr.down = false; pinch = 0; ui.power(0, 0, 0); return;
     }
     if (!working()) return;
@@ -450,7 +466,7 @@ async function main() {
     const onR = phase !== 'bed' || wiping ? overRadio(e.clientX, e.clientY) : null; if (onR) { if (e.pointerType === 'touch') menuTill = now + 5; else useRadio(room.radio.group.worldToLocal(onR.point.clone()).x > 0.012 ? 'next' : 'power'); return; }
     Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 0, t0: now, touch: e.pointerType === 'touch', over: true });
     if (phase === 'place' && dropT < 0) {
-      held.copy(aimP); if (ptr.touch) { if (!grabTile()) { off.set(0, 0, 0); park = false; } } else if (park && !grabTile()) { park = false; off.set(0, 0, 0); ptr.down = false; setPos(); return; }
+      if (ptr.touch) { aimP.x = tile.x; aimP.z = tile.z; } held.copy(aimP); if (ptr.touch) { onTile = grabTile(); keepTile(); /* prst vuče od bilo kuda, pa ne mora zaklanjati pločicu */ } else if (park && !grabTile()) { park = false; off.set(0, 0, 0); ptr.down = false; setPos(); return; } else onTile = true;
     }
     setPos(); if (ptr.touch) { hp.x = aimP.x; hp.z = aimP.z; prev.copy(hp); }
   });
@@ -473,9 +489,10 @@ async function main() {
     if (ptr.down && e.pointerId !== ptr.id) return;
     if (phase === 'place' && e.pointerType !== 'touch' && working() && dropT < 0) {
       const mx = e.clientX - ptr.x, my = e.clientY - ptr.y, far = Math.hypot(mx, my), gap = (e.timeStamp - movedAt) / 1000; movedAt = e.timeStamp;
-      if (park) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; if (gap < 0.15 || !grabTile()) return; } /* u prolazu je ne povuče za sobom, nego tek kad miš zastane iznad nje */
+      if (ptr.down) { /* držanje i povlačenje okreće pločicu na mjestu; puštanje je ne spušta */ ptr.moved += far; ptr.x = e.clientX; ptr.y = e.clientY; if (ptr.moved > 5) spin(-mx * (e.shiftKey ? 0.02 : 0.12)); keepTile(); return; }
+      if (park) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; if ((gap < 0.15 && far / Math.max(0.004, gap) > 250) || !grabTile()) return; } /* u prolazu je ne povuče za sobom, nego tek kad miš zastane iznad nje */
       else if (ptr.over && (gap > 0.12 || far / Math.max(0.004, gap) < 120)) { const l = rests[rests.length - 1], pause = gap > 0.25; if (l && Math.hypot(l.x - ptr.x, l.y - ptr.y) < 10) { l.p.copy(aimP); l.pause ||= pause; } else { rests.push({ x: ptr.x, y: ptr.y, pause, p: aimP.clone() }); if (rests.length > 16) rests.shift(); } }
-      off.multiplyScalar(Math.exp(-far / 600));
+      off.multiplyScalar(Math.exp(-far / 1500));
     }
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; ptr.touch = e.pointerType === 'touch'; ptr.moved += Math.hypot(dx, dy); setPos();
     if (phase === 'bed' && ptr.down && !wiping && ptr.moved > 10 && laid && !tileBroken) {
@@ -489,7 +506,10 @@ async function main() {
     if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); } else if (B === PROPS.pot) dip(); else if (phase === 'spread' && !wiping) scoop(); return; }
     if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
     if (!working() || e.type === 'pointercancel') { nudged = false; return; }
-    if (mix || pick || rest) return; if (phase === 'place') drop(); else if (phase === 'bed' && laid && !wiping) { if (nudged) { adhesive.squeeze(tile); info = adhesive.info(tile); nudged = false; } else strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); } else if (phase === 'spread') coverage();
+    if (mix || pick || rest) return; if (phase === 'place') {
+      // puštanje nikad ne spušta pločicu; za to su gumb, Enter i dvoklik na nju
+      const tap = onTile && ptr.moved < 9 && now - ptr.t0 < 0.35; if (ptr.touch) park = true; else rests.push({ x: ptr.x, y: ptr.y, pause: true, p: aimP.clone() }); if (tap && tapT && now - tapT < 0.55) { tapT = 0; drop(); } else tapT = tap ? now : 0;
+    } else if (phase === 'bed' && laid && !wiping) { if (!nudged && now - ptr.t0 < 0.22 && onLevel(hp.x, hp.z)) setLevel(0); /* kratak klik je pokupi, a duži je udarac */ else if (nudged) { adhesive.squeeze(tile); info = adhesive.info(tile); nudged = false; } else { strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); if (levelAxis && job.mode === 'it') { testAt = now + 0.9; rerun = true; } } } else if (phase === 'spread') coverage();
     save();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
@@ -511,14 +531,14 @@ async function main() {
   };
   const holdHand = (d: number) => { wrDir = d; wrT = 0; if (d) turnHand(d * 1.5); };
   const wristStep = (dt: number) => { if (wrDir) { wrT += dt; if (wrT > 0.2) turnHand(wrDir * dt * Math.min(80, 25 + 110 * (wrT - 0.2))); } };
-  ui.onWrist = { hold: d => holdHand(d), set: v => turnHand(v, true), turn: v => turnHand(v), auto: () => { if (!canWrist()) return; if (handOn) handOn = false; else turnHand(0); wrDir = 0; sound.click(); note = { text: handOn ? 'hint.hand' : 'hint.auto', till: now + 4 }; } };
+  ui.onWrist = { hold: d => holdHand(d), set: v => turnHand(v, true), turn: v => { if (phase === 'place') spin(-v * 0.3); else turnHand(v); }, auto: () => { if (!canWrist()) return; if (handOn) handOn = false; else turnHand(0); wrDir = 0; sound.click(); note = { text: handOn ? 'hint.hand' : 'hint.auto', till: now + 4 }; } };
   const dial = (d: number) => { if (phase === 'spread') go2(clamp(angle + d * 3, 30, 85)); else if (phase === 'grout') go2(clamp(gAngle + d * 4, 15, 85));  };
   const go2 = (v: number) => { const i = ui.root.querySelector<HTMLInputElement>('.slider.tool input')!; i.value = String(v); i.dispatchEvent(new Event('input')); };
   canvas.addEventListener('wheel', e => { e.preventDefault(); if (isShot(phase)) return; const d = clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1), -120, 120); // kotačić okreće ono što držiš; uz Ctrl, desnu tipku ili štipanje na podlozi naginje te bliže
     if (e.ctrlKey || e.metaKey || e.buttons & 2) leanIn(-d * (Math.abs(d) < 30 ? 0.0028 : 0.0007)); else if (phase === 'place') spin(-d * (e.shiftKey ? 0.001 : 0.005)); else if (canWrist()) { if (e.shiftKey) dial(-d / 100); else turnHand(d * 0.06); } else leanIn(-d * 0.0007); }, { passive: false });
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && !isShot(phase)) ui.close(); if ((e.target as HTMLElement).matches?.('input,select') && e.key.startsWith('Arrow')) return;
-    if (!working()) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) undo(); return; } if (e.code === 'KeyQ' || e.code === 'KeyE') { const d = e.code === 'KeyQ' ? 1 : -1; if (phase !== 'place' && phase !== 'bed') { if (e.shiftKey) dial(d); else if (!e.repeat) holdHand(-d); } else if (!e.repeat) { if (e.shiftKey && phase === 'place') quarter(d); else { spinDir = d; spinT = 0; spin(d * 0.1); } } return; } keys.add(e.code);
+    if (!working()) return; if (e.key === 'Enter' && phase === 'place' && !(e.target as HTMLElement).matches?.('button,input,select,a')) { e.preventDefault(); if (!e.repeat) drop(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) undo(); return; } if (e.code === 'KeyQ' || e.code === 'KeyE') { const d = e.code === 'KeyQ' ? 1 : -1; if (phase !== 'place' && phase !== 'bed') { if (e.shiftKey) dial(d); else if (!e.repeat) holdHand(-d); } else if (!e.repeat) { if (e.shiftKey && phase === 'place') quarter(d); else { spinDir = d; spinT = 0; spin(d * 0.1); } } return; } keys.add(e.code);
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyQ' || e.code === 'KeyE') spinDir = wrDir = 0; }); addEventListener('blur', () => { keys.clear(); spinDir = wrDir = 0; });
   ui.onEye = {
@@ -718,11 +738,18 @@ async function main() {
   };
 
   // ---- miješanje: voda, prah pa mješalica ----
-  interface Mix extends View { mode: 'idle' | 'water' | 'powder' | 'stir'; t: number; left: number; full: number; spin: number; out: boolean; dug: boolean; drag: number }
+  interface Mix extends View { mode: 'idle' | 'water' | 'powder' | 'stir'; t: number; left: number; full: number; spin: number; out: boolean; dug: boolean; drag: number; /** igrač sam traži još vode ili praha */ want?: 'water' | 'powder'; /** nakon vađenja mješalice odmah natrag na posao */ leave?: boolean }
   let mix: Mix | null = null; const mixAt = new THREE.Vector3();
   const startMix = () => { if (busy()) return; mix = { ...view(), mode: 'idle', t: 0, left: 0, full: 0, spin: 0, out: false, dug: false, drag: 0 }; back = null; wiping = false; levelAxis = 0; ptr.down = false; };
   const endMix = () => { if (!mix) return; const home: View = mix; mix = null; goHome({ ...home }); sound.motor(0, 0); sound.scrape(0, 0); ui.showSlider(true); save(); };
-  ui.onMix = (what, v) => { if (!mix || mix.mode !== 'idle') return; Object.assign(mix, { mode: what, t: 0, left: v, full: v, dug: false }); };
+  ui.onMix = (what, v) => { if (!mix || mix.mode !== 'idle') return; Object.assign(mix, { mode: what, t: 0, left: v, full: v, dug: false, want: undefined }); };
+  /** Što kanti sada treba: voda, prah ili ništa (null) pa se samo miješa. `need` je količina po receptu, a `zone` raspon koji još valja; oboje samo uz pomoćne mjere. */
+  const mixNeed = (): { step: 'water' | 'powder' | null; need: number; zone: [number, number] | null } => {
+    const { w, p } = mortar, [lo, hi] = LIMITS[job.mode].mix, help = settings.assist, ready = p > 0.05 && w > 0.02, off = help ? mortar.ratio < lo ? -1 : mortar.ratio > hi ? 1 : 0 : mortar.mixed < 0.96 ? 0 : mortar.dry > 0.05 ? -1 : mortar.runny > 0.05 ? 1 : 0;
+    const step = mix?.want ?? (mortar.litres > FULL - 0.4 ? null : w <= 0.02 || (mortar.litres < 0.3 && (!ready || off <= 0)) ? 'water' : p <= 0.05 || off > 0 ? 'powder' : off < 0 ? 'water' : null), a = lo + 0.02, b = hi - 0.02;
+    const need = step === 'powder' ? w / IDEAL - p : step === 'water' && p > 0.05 ? p * IDEAL - w : 0; if (!help || need < (step === 'water' ? 0.02 : 0.1)) return { step, need: 0, zone: null };
+    return { step, need, zone: step === 'powder' ? [w / IDEAL / b - p, w / IDEAL / a - p] : [p * IDEAL * a - w, p * IDEAL * b - w] };
+  };
   const mixStep = (dt: number) => {
     const M = mix!, B = PROPS.bucket, y0 = room.bucket.position.y, top = B.h + y0, damp = (q: number) => 1 - Math.exp(-dt * q), nd = near(B.x, B.z, 0.46, dt), yf = facing(B.x, B.z); body.h += ((M.mode === 'stir' ? 1.13 : 0.98) - body.h) * damp(2.2); if (nd > 0.75) M.t = Math.min(M.t, 0.2); M.t += dt; if (M.mode === 'powder' && M.t < 0.95) peer(PROPS.bag.x, PROPS.bag.z, 0.12, 0.5, 1.12); else peer(B.x, B.z, M.mode === 'stir' ? 0.24 : 0.14, 0.27, M.mode === 'stir' ? 0.86 : 0.84); const k = M.t; prev.copy(hp);
     if (M.mode === 'powder' && k < 1.05) watch(a1.set(PROPS.bag.x, PROPS.bag.h, PROPS.bag.z), M.yaw, 0.95, dt); else watch(a1.set(B.x, y0 + Math.max(0.05, mortar.level * 0.8), B.z), M.yaw, 0.95, dt);
@@ -743,7 +770,7 @@ async function main() {
       const on = ptr.down && !looking && hp.y < mortar.level + y0 + 0.03 && !M.out; M.spin += ((on ? 1 : 0) - M.spin) * damp(on ? 4 : 6); if (hp.y < mortar.level + y0) M.drag = mortar.stir(hp.x, hp.z, M.spin, dt, now); else M.drag = 0; sound.motor(M.spin, M.drag);
       // motor vuče u stranu i trese ruke
       const sh = M.spin * (0.5 + M.drag); mixer.root.position.copy(hp).add(a1.set(0.0009 * sh * Math.sin(now * 71), 0.0006 * sh * Math.sin(now * 93), 0.0009 * sh * Math.sin(now * 83))); mixer.root.rotation.set(-0.05 + 0.25 * (hp.z - B.z), yf, -0.25 * (hp.x - B.x) + 0.02 * M.drag * M.spin, 'YXZ'); mixer.shaft.rotation.y -= M.spin * dt * 34; mixer.root.updateMatrixWorld(true); const G = person.grip; mixer.leftGrip.getWorldPosition(G.p); G.yaw = yf; G.k = Math.min(1, G.k + dt * 4); if (on) { tire = Math.min(1, tire + dt * (0.012 + 0.03 * M.drag)); if (Math.random() < dt * 5) buzz(8); }
-      if (M.out && hp.y > top + 0.02) { M.mode = 'idle'; M.t = 0; M.out = false; M.spin = 0; sound.motor(0, 0); save(); }
+      if (M.out && hp.y > top + 0.02) { M.mode = 'idle'; M.t = 0; M.out = false; M.spin = 0; sound.motor(0, 0); save(); if (M.leave) endMix(); }
     }
     if (M.mode !== 'stir') sound.motor(0, 0);
   };
@@ -860,13 +887,19 @@ async function main() {
   const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let askV = true, askT = 0; const askNow = () => { if (now > askT) { askV = askOk(); askT = now + 0.4; } return askV; };
   const hud = () => {
-    ui.wrist(canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : null);
-    ui.mixer(mix ? { busy: mix.mode !== 'idle', w: clamp(1.6 - mortar.w, 0, 1.6), p: clamp(6.2 - mortar.p, 0, 6), full: mortar.litres > FULL - 0.4 } : null);
+    ui.wrist(canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : phase === 'place' && dropT < 0 && working() && (touch || ptr.touch) ? { v: Math.round(shownRot() * 10) / 10, hand: true, knob: true, tile: true } : null); ui.level(null);
+    if (!mix) ui.mixer(null);
     if (haul) { ui.hint = t('hint.haul'); ui.setButtons([]); return; }
     if (mix) {
       const m = mix, ok = mortar.mixed >= 0.96, raw = mortar.mixed < 0.96; ui.showSlider(false); ui.setGauges([[t('g.water'), `${num(mortar.w, 2)} l`], [t('g.powder'), `${num(mortar.p, 2)} kg`], [t('g.mixed'), `${num(mortar.mixed * 100, 0)} %`, mortar.mixed]]);
-      ui.hint = t(m.mode === 'water' ? 'mix.water' : m.mode === 'powder' ? 'mix.powder' : m.mode === 'stir' ? ok ? mortar.runny > 0.05 ? 'mix.runny' : mortar.dry > 0.05 ? 'mix.dry' : 'mix.good' : mortar.p < 0.05 ? 'mix.noPowder' : 'mix.stir' : mortar.litres < 0.3 ? 'mix.empty' : raw ? 'mix.ready' : mortar.runny > 0.05 ? 'mix.runny' : mortar.dry > 0.05 ? 'mix.dry' : 'mix.good');
-      ui.setButtons(m.mode === 'stir' ? [{ label: t('btn.stirOut'), run: () => { m.out = true; }, main: ok }] : m.mode === 'idle' ? [{ label: t('btn.stir'), run: () => { m.mode = 'stir'; m.t = 0; m.out = false; mixAt.set(0, 0, 0); }, main: raw && mortar.p > 0.05 && mortar.w > 0.02, off: mortar.litres < 0.1 }, { label: t('btn.mixDone'), run: endMix, main: ok && mortar.litres > 0.3 }] : []); return;
+      const S = mixNeed(), pouring = m.mode === 'water' || m.mode === 'powder', full = mortar.litres > FULL - 0.4, step = m.mode === 'idle' ? S.step : null, amt = step ? ui.mixAt : 0;
+      ui.mixer({ at: pouring ? m.mode as 'water' | 'powder' : m.mode === 'stir' ? 'stir' : S.step ?? (ok ? 'done' : 'stir'), step, max: step === 'water' ? clamp(1.6 - mortar.w, 0, 1.6) : clamp(6.2 - mortar.p, 0, 6), need: S.need, zone: S.zone });
+      ui.hint = m.mode === 'water' ? t('mix.water') : m.mode === 'powder' ? t('mix.powder') : m.mode === 'stir' ? t(ok ? mortar.runny > 0.05 ? 'mix.runny' : mortar.dry > 0.05 ? 'mix.dry' : 'mix.good' : 'mix.stir')
+        : step === 'water' ? S.need ? t('mix.addWater', { v: num(S.need, 2) }) : t(mortar.p > 0.05 && mortar.dry > 0.05 ? 'mix.dry' : 'mix.first') : step === 'powder' ? S.need ? t(mortar.p > 0.05 ? 'mix.addPowder' : 'mix.then', { w: num(mortar.w, 2), p: num(S.need, 1) }) : t(mortar.p > 0.05 && mortar.runny > 0.05 ? 'mix.runny' : 'mix.thenRaw') : raw ? t('mix.ready', { b: t('btn.stir') }) : t('mix.good');
+      const more: Btn[] = full ? [] : [...(step !== 'water' ? [{ label: t('btn.moreWater'), run: () => { m.want = 'water' as const; } }] : []), ...(step !== 'powder' && mortar.w > 0.02 ? [{ label: t('btn.morePowder'), run: () => { m.want = 'powder' as const; } }] : [])];
+      ui.setButtons(m.mode === 'stir' ? [ok && S.step === null ? { label: t('btn.mixDone'), run: () => { m.out = m.leave = true; }, main: true } : { label: t('btn.stirOut'), run: () => { m.out = true; }, main: ok }] : m.mode !== 'idle' ? [] : step
+        ? [{ label: t(step === 'water' ? 'mix.doWater' : 'mix.doPowder', { v: num(amt, step === 'water' ? 2 : 1) }), run: () => ui.onMix(step, ui.mixAt), main: true }, ...more, ...(m.want ? [{ label: t('btn.cancel'), run: () => { m.want = undefined; } }] : [{ label: t('btn.back'), run: endMix }])]
+        : raw ? [{ label: t('btn.stir'), run: () => { m.mode = 'stir'; m.t = 0; m.out = false; mixAt.set(0, 0, 0); }, main: true }, ...more, { label: t('btn.back'), run: endMix }] : [{ label: t('btn.mixDone'), run: endMix, main: true }, ...more]); return;
     }
     if (pick) { const P = pick; ui.showSlider(false); ui.hint = t(P.cur ? 'pick.carry' : 'pick.hint', { n: P.parts.length }); ui.setGauges([[t('g.shards'), `${P.total - P.parts.length} / ${P.total}`, 1 - P.parts.length / P.total]]); ui.setButtons([]); return; }
     if (rest) { ui.showSlider(false); ui.hint = t(rest.kind === 'drink' ? 'rest.drink' : 'rest.smoke'); ui.setButtons(rest.kind === 'smoke' && rest.t > 5.5 && !rest.stop ? [{ label: t('btn.stub'), run: () => { if (rest) rest.stop = true; } }] : []); return; }
@@ -883,10 +916,12 @@ async function main() {
     if (wiping && (phase === 'spread' || phase === 'bed')) { const call = phase === 'bed' && laid && !riding && !tileBroken, clean = call && mess < 1; ui.hint = t(clean ? 'hint.clean' : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : age > 300 ? 'hint.dried' : 'hint.wipe'); if (call) b.push({ label: t('btn.investor'), run: report, main: clean }); b.push(swap, { label: t('btn.rinse'), run: rinse, main: !clean && grout.dirt > 0.7 }); } else if (phase === 'spread') {
       g.push([t('g.load'), `${num(load * 1.6, 1)} kg`, load / 0.75]); ui.hint = load > 1.1 ? t('hint.full') : load < 0.01 && !(covered > 0.9 && !thin && !heaped && mess <= 25) ? t(mortar.litres < 0.14 ? 'hint.noMortar' : covered > 0.05 ? 'hint.empty' : 'hint.scoop') : mess > 25 ? t('hint.mess') : heaped ? t('hint.heap') : thin ? t('hint.thin') : covered > 0.6 ? t('hint.enough', { p: Math.round(covered * 100) }) : t(ptr.touch || touch ? 'hint.spreadTouch' : 'hint.spread');
       b.push({ label: t(load > 0.76 ? 'btn.unload' : 'btn.scoop'), run: scoop, main: (load < 0.01 && mortar.litres > 0.14 && !(covered > 0.9 && !thin)) || load > 0.76, off: load <= 0.76 && mortar.litres < 0.14 }, { label: t('btn.takeTile'), run: () => go('place'), main: covered > 0.9 && mess < 25 && !thin, off: covered < 0.25 }, swap);
-    } else if (phase === 'place') { ui.hint = t(park ? 'hint.parked' : ptr.touch || touch ? 'hint.placeTouch' : 'hint.place'); b.push({ label: t('btn.quarter'), run: () => quarter(1) }); }
+    } else if (phase === 'place') { const T = ptr.touch || touch, ok = homed(); if (dropT >= 0) ui.hint = ''; else { ui.hint = t(ok ? T ? 'hint.placeOkTouch' : 'hint.placeOk' : T ? 'hint.placeTouch' : park ? 'hint.parked' : 'hint.place'); b.push({ label: t('btn.drop'), run: drop, main: true }, { label: t('btn.quarter'), run: () => quarter(1) }); } }
     else if (phase === 'bed' && tileBroken) { ui.hint = t(tileBroken.more?.length ? 'crack.more' : 'crack'); ui.showSlider(false); b.push({ label: t('btn.clear'), run: startPick, main: true }); } else if (phase === 'bed' && riding) { ui.hint = t('hint.over'); ui.showSlider(false); b.push({ label: t('btn.lift'), run: startLift, main: true }); } else if (phase === 'bed') {
-      const m = measure(); if (it) g.push([t('g.tests'), `${green()} / 2`]); if (settings.assist && (it || levelAxis)) g.push([t('g.left'), `${mm(m.left)} mm`], [t('g.top'), `${mm(m.top)} mm`], [t('g.step'), `${m.lip > 0 ? '+' : ''}${mm(m.lip)} mm`]); ui.hint = t(stuckTill > now ? 'hint.stuck' : (info.fill > 0.88 && m.lip > 0.0015) || m.lip > 0.01 ? 'hint.thick' : m.lip < -0.001 ? 'hint.sunk' : it ? 'hint.bed' : 'hint.proBed');
-      b.push({ label: t('btn.investor'), run: report, main: true }, levelBroken ? { label: t('btn.newLevel'), run: () => { newLevel(); levelAxis = 0; } } : { label: t('btn.level'), run: () => { levelAxis = (levelAxis + 1) % 3; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot + (levelAxis === 2 ? -Math.PI / 2 : 0) }); if (levelAxis) { sound.setDown(); if (it) testAt = now + 1.3; } } }, swap, { label: t('btn.lift'), run: startLift });
+      const m = measure(); if (it) g.push([t('g.tests'), `${green()} / 2`]); if (settings.assist && (it || levelAxis)) g.push([t('g.left'), `${mm(m.left)} mm`], [t('g.top'), `${mm(m.top)} mm`], [t('g.step'), `${m.lip > 0 ? '+' : ''}${mm(m.lip)} mm`]); const L = levelAxis && !levelBroken ? readLevel() : null; if (L) ui.level({ v: L.v, ok: L.ok, wide: L.wide, limit: LIMITS[job.mode].tilt * 0.7 });
+      const even = L ? L.both : holds(0) && holds(1), proud = m.lip > LIMITS[job.mode].lip;
+      ui.hint = L && !(stuckTill > now) && !L.both ? L.ok ? t('lvl.turn') : t('lvl.high', { s: L.side }) : even && !(stuckTill > now) && !(info.fill > 0.88 && m.lip > 0.0015) && m.lip <= 0.01 && m.lip >= -0.001 ? proud ? t('lvl.flush', { v: mm(m.lip) }) : t(L ? 'lvl.done' : 'lvl.call') : t(stuckTill > now ? 'hint.stuck' : (info.fill > 0.88 && m.lip > 0.0015) || m.lip > 0.01 ? 'hint.thick' : m.lip < -0.001 ? 'hint.sunk' : it ? 'hint.bed' : 'hint.proBed');
+      if (L) b.push({ label: t('btn.levelTurn'), run: () => setLevel(3 - levelAxis), main: L.ok && !L.both }, { label: t('btn.levelOff'), run: () => setLevel(0), main: L.both && !proud }, { label: t('btn.investor'), run: report }); else b.push({ label: t('btn.investor'), run: report, main: true }, levelBroken ? { label: t('btn.newLevel'), run: () => { newLevel(); setLevel(0); } } : { label: t('btn.level'), run: () => setLevel(1) }, swap, { label: t('btn.lift'), run: startLift });
     } else if (phase === 'grout') {
       if (pot.l < 0.05 && grout.load < 0.006 && !busy() && grout.stats().mean < 0.95) { pot.fill(1.4); note = { text: 'hint.gmore', till: now + 5 }; sound.plastic(0.4); }
       const s = grout.stats(), full = s.mean > 0.95 && s.min > 0.78, low4 = s.mean > 0.95 && !full, st = steepness(gAngle), out = mustEmpty(); if (grout.dragged > 0.7) gMsg = now + 2.5;
@@ -1031,7 +1066,7 @@ async function main() {
     if (phase === 'title') demo(dt); else if (lift) liftStep(dt); else if (haul) haulStep(dt); else if (mix) mixStep(dt); else if (rest) { if (rest.kind === 'drink') drinkStep(dt); else smokeStep(dt); } else if (pick && (pick.cur || pick.queue.length)) { if (!pick.cur) nextShard(); pickStep(dt); }
     else if (tool) {
       const walking = Math.abs(kx) + Math.abs(kz) > 0.05; if (!looking) {
-        if (phase === 'place' && walking) park = false; if (park) { /* pločica čeka na mjestu */ } else if (ptr.over || ptr.down) { if (walking || keys.size || creep.lengthSq() > 1e-5 || follow.lengthSq() > 1e-5) setPos(); }
+        if (phase === 'place') { if (walking) { if (park && ptr.over) keepTile(); park = false; } else if (ptr.touch && !ptr.down) park = true; } if (park) { /* pločica čeka na mjestu */ } else if (ptr.over || ptr.down) { if (walking || keys.size || creep.lengthSq() > 1e-5 || follow.lengthSq() > 1e-5) setPos(); }
         // kružić vuče druga ruka: alat ostaje opušten ispred tijela
         else if (walking) { v2.set(body.x, 0, body.z).addScaledVector(fwd, 0.5).addScaledVector(right, 0.1); aimP.lerp(v2, damp(6)); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); }
       } const press = ptr.down && !looking; goal.copy(aimP); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
@@ -1143,7 +1178,7 @@ async function main() {
 
     tilePulse *= Math.exp(-dt * 30); if (!lift) tileMesh.position.set(tile.x, tile.y + TILE.thick / 2 - tilePulse * 0.0006, tile.z); if (!lift) tileMesh.rotation.set(-tile.az, tile.rot, tile.ax, 'YXZ');
     tileShade.value.set(tile.x, tile.z, tile.rot, tileMesh.visible && (!lift || !lift.peeled) && !pick ? tile.y : -1);
-    if (levelAxis) { const c = Math.cos(levelPos.rot - tile.rot), s = Math.sin(levelPos.rot - tile.rot), along = tile.ax * c - tile.az * s; level.root.position.set(levelPos.x, tile.y + TILE.thick, levelPos.z); level.root.rotation.set(0, levelPos.rot, along, 'YXZ'); level.setTilt(along); }
+    if (levelAxis) { const c = Math.cos(levelPos.rot - tile.rot), s = Math.sin(levelPos.rot - tile.rot), along = tile.ax * c - tile.az * s; level.root.position.set(levelPos.x, tileTop(levelPos.x, levelPos.z) > 0 ? tileTop(levelPos.x, levelPos.z) : tile.y + TILE.thick, levelPos.z); level.root.rotation.set(0, levelPos.rot, along, 'YXZ'); level.setTilt(along); }
     if (tool) {
       tool.root.updateMatrixWorld(true); tool.glove.getWorldPosition(v2);
       // trup se naginje onoliko koliko ruci nedostaje
@@ -1177,7 +1212,7 @@ async function main() {
   frame(performance.now(), true); ui.progress(1); await paint(); ui.loaded();
   let auto = true; const loop = (ms: number) => { if (auto) frame(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 
-  if (import.meta.env.DEV) Object.assign(window, { K: { get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
+  if (import.meta.env.DEV) Object.assign(window, { K: { get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, readLevel, setLevel, homed, get park() { return park; }, get dropT() { return dropT; }, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
     /** Za testiranje: ručno odvrti n kadrova. */ run(n: number, dt = 16.7) { auto = false; for (let i = 0; i < n; i++) frame(last + dt, true); }, set auto(v: boolean) { auto = v; last = performance.now(); } } });
 }
 main().catch(e => { console.error(e); bootFail(t('load.err')); });

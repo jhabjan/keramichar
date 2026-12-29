@@ -96,15 +96,25 @@ export class UI {
     const key = JSON.stringify(rows); if (this.gauges.dataset.k === key) return; this.gauges.dataset.k = key;
     this.gauges.replaceChildren(...rows.map(([a, b, r]) => el('div', { class: 'g' }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}` })))); this.gauges.hidden = !rows.length;
   }
-  onMix: (what: 'water' | 'powder', v: number) => void = () => {}; private mixEl = el('div', { class: 'mixer', hidden: true }); private mixKey = ''; private mixV = { water: 0.5, powder: 2 };
-  /** Mjerenje vode i praha: klizač odredi količinu, gumb je uspe. */
-  mixer(o: { busy: boolean; w: number; p: number; full: boolean } | null) {
-    this.mixEl.hidden = !o || o.busy; if (!o || o.busy) return; const key = JSON.stringify([current(), o.w.toFixed(2), o.p.toFixed(2), o.full]); if (key === this.mixKey) return; this.mixKey = key; if (!this.mixEl.parentElement) this.actions.before(this.mixEl);
-    const row = (k: 'water' | 'powder', min: number, max: number, step: number, unit: string) => {
-      const top = Math.floor(max / step + 1e-6) * step, off = o.full || top < min, v0 = Math.min(Math.max(min, top), this.mixV[k]), out = el('output'), say = (v: number) => { out.value = `${num(v, 2)} ${unit}`; }; const i = el('input', { type: 'range', min, max: Math.max(min, top), step, value: String(v0), disabled: off, 'aria-label': t(k === 'water' ? 'g.water' : 'g.powder') }), mark = () => i.style.setProperty('--p', String((+i.value - min) / Math.max(1e-6, +i.max - min)));
-      i.addEventListener('input', () => { this.mixV[k] = +i.value; say(+i.value); mark(); }); say(v0); mark(); return el('div', { class: 'slider' }, el('span', {}, t(k === 'water' ? 'g.water' : 'g.powder')), i, out, el('button', { disabled: off, onclick: () => this.onMix(k, +i.value) }, t(k === 'water' ? 'btn.pour' : 'btn.tip')));
-    };
-    this.mixEl.replaceChildren(row('water', 0.05, o.w, 0.05, 'l'), row('powder', 0.25, o.p, 0.25, 'kg'));
+  onMix: (what: 'water' | 'powder', v: number) => void = () => {}; private mixEl = el('div', { class: 'mixer', hidden: true }); private mixKey = '';
+  /** Količina na klizaču za korak koji je na redu. */
+  mixAt = 0;
+  /** Miješanje u tri koraka: voda, prah, mješalica. Klizač postoji samo za korak koji je na redu, a zeleni dio je količina po receptu. */
+  mixer(o: { at: 'water' | 'powder' | 'stir' | 'done'; step: 'water' | 'powder' | null; max: number; need: number; zone: [number, number] | null } | null) {
+    this.mixEl.hidden = !o; if (!o) { this.mixKey = ''; return; } const key = JSON.stringify([current(), o.at, o.step, o.max.toFixed(2), o.need.toFixed(2)]); if (key === this.mixKey) return; this.mixKey = key; if (!this.mixEl.parentElement) this.actions.before(this.mixEl);
+    const all = ['water', 'powder', 'stir'] as const, k = o.at === 'done' ? 3 : all.indexOf(o.at), steps = el('ol', {}, ...all.map((q, i) => el('li', { class: i < k ? 'ok' : i === k ? 'now' : '' }, el('b', {}, i < k ? '✓' : String(i + 1)), t(q === 'water' ? 'g.water' : q === 'powder' ? 'g.powder' : 'g.stir')))); if (!o.step) { this.mixEl.replaceChildren(steps); return; }
+    const wet = o.step === 'water', unit = wet ? 'l' : 'kg', d = wet ? 2 : 1, step = o.zone ? wet ? 0.01 : 0.1 : wet ? 0.05 : 0.1, grid = (v: number) => Math.round(v / step) * step, max = Math.max(step * 2, grid(Math.min(o.max, o.zone ? Math.max(o.zone[1] * 1.55, step * 6) : wet ? 1.6 : 6))), min = step;
+    this.mixAt = grid(o.zone ? max * 0.35 : wet ? Math.min(0.5, max) : Math.min(1, max)); const out = el('output'), i = el('input', { type: 'range', min, max, step, value: String(this.mixAt), 'aria-label': t(wet ? 'g.water' : 'g.powder') }), pos = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
+    const say = () => { this.mixAt = +i.value; out.value = `${num(this.mixAt, d)} ${unit}`; i.style.setProperty('--p', String(pos(this.mixAt))); }; i.addEventListener('input', say); say(); if (o.zone) { i.classList.add('zone'); i.style.setProperty('--z1', String(pos(o.zone[0]))); i.style.setProperty('--z2', String(pos(o.zone[1]))); }
+    this.mixEl.replaceChildren(steps, el('div', { class: 'slider' }, el('span', {}, t(wet ? 'g.water' : 'g.powder')), i, out));
+  }
+  private lvEl = el('div', { class: 'vial', hidden: true, role: 'img' }); private lvKey = '';
+  /** Uvećana libela: mjehurić ide prema višoj strani, a `limit` je nagib do kojeg još vrijedi kao ravno. */
+  level(o: { v: number; ok: boolean; wide: boolean; limit: number } | null) {
+    this.lvEl.hidden = !o; if (!o) return; const mmv = num(Math.abs(o.v) * 1000, 1), key = `${o.v.toFixed(5)} ${o.ok} ${o.wide} ${current()}`; if (key === this.lvKey) return; this.lvKey = key;
+    if (!this.lvEl.childElementCount) this.lvEl.append(el('span'), el('div', {}, el('i')), el('span'), el('b')); if (!this.lvEl.parentElement) this.hintEl.after(this.lvEl);
+    const [a, tube, b, n] = this.lvEl.children as unknown as HTMLElement[]; a.textContent = t(o.wide ? 'lvl.l' : 'lvl.f'); b.textContent = t(o.wide ? 'lvl.r' : 'lvl.n'); n.textContent = `${o.ok ? '✓ ' : ''}${mmv} mm/m`; this.lvEl.classList.toggle('ok', o.ok);
+    (tube.firstElementChild as HTMLElement).style.left = `${50 + 36 * Math.max(-1, Math.min(1, o.v / (o.limit * 4)))}%`; this.lvEl.setAttribute('aria-label', `${t('btn.level')}: ${n.textContent}`);
   }
   setButtons(b: Btn[]) {
     const key = current() + JSON.stringify(b.map(q => [q.label, q.main, q.off])); if (key === this.lastBtns) return; this.lastBtns = key;
@@ -136,7 +146,7 @@ export class UI {
   private knobArm = el('i'); private knobOut = el('small'); private knob = this.makeKnob();
   private makeKnob() {
     const b = el('button', { class: 'knob', type: 'button', hidden: true }, this.knobArm, this.knobOut); let id = -1, x = 0, far = 0, t0 = 0;
-    this.knobArm.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 14h38v7H5z"/><path d="M9 21v4M15 21v4M21 21v4M27 21v4M33 21v4M39 21v4" /><path d="M24 14V5" /></svg>';
+    this.knobArm.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 14h38v7H5z"/><path d="M9 21v4M15 21v4M21 21v4M27 21v4M33 21v4M39 21v4" /><path d="M24 14V5" /></svg><svg class="sq" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 10h28v28H10z" fill-opacity=".25"/><path d="M24 16v10M19 20l5-5 5 5" fill="none"/></svg>';
     b.addEventListener('pointerdown', e => { if (id >= 0 || e.button) return; e.preventDefault(); id = e.pointerId; x = e.clientX; far = 0; t0 = e.timeStamp; try { b.setPointerCapture(id); } catch { /* sintetički događaj */ } });
     b.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - x; if (far < 5 && Math.abs(d) < 5) return; far = 9; x = e.clientX; this.onWrist.turn(d * 0.9); });
     const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; if (e.type === 'pointerup' && !far && e.timeStamp - t0 < 450) this.onWrist.auto(); };
@@ -145,11 +155,11 @@ export class UI {
     return b;
   }
   private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: -100, max: 100, step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
-  wrist(o: { v: number; hand: boolean; knob: boolean } | null) {
+  wrist(o: { v: number; hand: boolean; knob: boolean; tile?: boolean } | null) {
     this.wEl.hidden = !o || o.knob; this.knob.hidden = !o?.knob; if (!o) return;
     if (o.knob) {
-      const k = `${o.v} ${o.hand} ${current()}`; if (k === this.wKey) return; this.wKey = k; this.knobArm.style.transform = `rotate(${o.v}deg)`; this.knobOut.textContent = o.hand ? `${o.v}°` : t('btn.auto');
-      this.knob.classList.toggle('on', o.hand); this.knob.setAttribute('aria-label', `${t('g.wrist')}: ${this.knobOut.textContent}`); return;
+      const k = `${o.v} ${o.hand} ${!!o.tile} ${current()}`; if (k === this.wKey) return; this.wKey = k; this.knob.classList.toggle('tile', !!o.tile); this.knobArm.style.transform = `rotate(${o.tile ? -o.v : o.v}deg)`; this.knobOut.textContent = o.hand ? `${o.tile ? num(o.v, 1) : o.v}°` : t('btn.auto');
+      this.knob.classList.toggle('on', o.hand); this.knob.setAttribute('aria-label', `${t(o.tile ? 'g.rot' : 'g.wrist')}: ${this.knobOut.textContent}`); return;
     }
     if (this.wLang !== current()) {
       this.wLang = current(); this.wKey = ''; this.wEl.replaceChildren(el('span', {}, t('g.wrist')), this.wIn, this.wOut, this.wAuto); this.wIn.setAttribute('aria-label', t('g.wrist')); this.turners(d => this.onWrist.hold(-d), this.wIn); this.wAuto.title = t('btn.autoTip');

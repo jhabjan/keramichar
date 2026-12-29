@@ -75,7 +75,7 @@ export const modesEn: { [K in keyof typeof modesHr]: (typeof modesHr)[K] extends
   "test.bad": "✗ test_level_{a} failed: expected 0, got {v} mm/m.",
   "undo.none": "No Ctrl+Z left. The branch is protected and reality has no undo.",
   "undo.done": "Reverted to the last commit. Technical debt +1.",
-  "hint.proBed": "Tap, then put the level on. You only see measurements while it sits on the tile.",
+  "hint.proBed": "Click “Spirit level” and it shows which side to tap. A click is a tap, a longer one hits harder.",
   "hint.refactor": "Both tests green. Technical debt −1.",
   "h.modes": "Two ways to play",
   "h.modesP": "A new game asks who is doing the kneeling. The job is the same, the rules and the rating are not.",

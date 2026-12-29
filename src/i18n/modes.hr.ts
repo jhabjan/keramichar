@@ -74,7 +74,7 @@ export const modesHr = {
   "test.bad": "✗ test_ravno_{a} pao: očekivano 0, dobiveno {v} mm/m.",
   "undo.none": "Nema više Ctrl+Z. Grana je zaštićena, a stvarnost nema undo.",
   "undo.done": "Vraćeno na zadnji commit. Tehnički dug +1.",
-  "hint.proBed": "Kucni, pa stavi libelu. Mjere vidiš samo dok je ona na pločici.",
+  "hint.proBed": "Klikni „Libela” i vidjet ćeš koju stranu treba kucnuti. Klik je udarac, duži klik jači.",
   "hint.refactor": "Oba testa zelena. Tehnički dug −1.",
   "h.modes": "Dva načina igre",
   "h.modesP": "Kod nove igre biraš tko kleči. Posao je isti, a pravila i ocjena nisu.",

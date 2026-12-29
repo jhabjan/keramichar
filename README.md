@@ -25,7 +25,7 @@ Besplatno, u pregledniku, na računalu i mobitelu
 
 Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, kantu, gleter i investitora koji uvijek gleda. Na početku biraš koliko pločica slažeš prije fugiranja: od jedne do cijelog poda (28).
 
-1. 🪣 **Zamiješaj ljepilo.** Prvo voda, pa prah.
+1. 🪣 **Zamiješaj ljepilo.** Prvo voda, pa prah, pa mješalica.
 2. 🧱 **Nanesi ga gleterom.** Premalo i pločica je šuplja, previše i strši.
 3. 🔨 **Spusti pločicu i kucni čekićem.** Nježno. Ako nisi kucnuo nježno, pokupi krhotine.
 4. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
@@ -94,7 +94,9 @@ Posao je isti, ali pravila i rječnik nisu.
 | --- | --- |
 | Pomak miša | vodi ruku |
 | Lijevi klik | radi alatom; drži i vuci |
-| Klik s pločicom | spušta je; ako si blizu, križići je sami navedu |
+| Drži klik s pločicom i povuci | okreće je; puštanje je ne spušta |
+| Dvoklik ili <kbd>Enter</kbd> | spušta pločicu; ako si blizu, križići je sami navedu |
+| Kratak klik na libelu | pokupi je; duži je udarac čekićem |
 | Desna tipka | pogled oko sebe |
 | Kotačić | okreće šaku s gleterom (i dok vučeš) ili pločicu; inače te naginje bliže |
 | <kbd>Ctrl</kbd> + kotačić | nagni se bliže |
@@ -103,7 +105,7 @@ Posao je isti, ali pravila i rječnik nisu.
 | <kbd>R</kbd> i <kbd>F</kbd> | digni se i spusti |
 | <kbd>Q</kbd> i <kbd>E</kbd> | okret šake s gleterom ili okret pločice |
 
-📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, okrugli gumb lijevo okreće šaku s gleterom i dok vučeš, dva prsta gledaju ili okreću pločicu, a širenje prstiju te nagne bliže.
+📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, okrugli gumb lijevo okreće šaku s gleterom i dok vučeš ili pločicu u ruci, dva prsta gledaju ili okreću pločicu, gumb „Spusti pločicu” je spušta, a širenje prstiju te nagne bliže.
 
 Pune upute su u igri, pod „Kako se igra”.
 
