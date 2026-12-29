@@ -5,6 +5,7 @@ export const STATIONS = {
   rkc: { name: 'Radio Koprivnica', place: 'Podravina', url: 'https://ec2s.crolive.com.hr/RadioKoprivnica' },
   zagorski: { name: 'Zagorski radio', place: 'Zagorje', url: 'https://s8.iqstreaming.com:2020/stream/zagorski/stream' },
   kaj: { name: 'Radio Kaj', place: 'Zagorje', url: 'https://s8.iqstreaming.com:2020/stream/radio-kaj2/stream' },
+  banovina: { name: 'Radio Banovina', place: 'Glina', url: 'https://audio.radio-banovina.hr:7000/stream' },
   hr2: { name: 'HR 2', place: 'Hrvatski radio', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/PROGRAM2.mp3' },
   game: { name: '', place: '', url: '' },
 };
