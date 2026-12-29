@@ -32,7 +32,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš prazan pod, kantu, gleter 
 5. 🧽 **Zafugiraj, operi i zovi investitora.** Pet zvjezdica ili reklamacija.
 
 <div align="center">
-<img src="docs/lom.webp" alt="Animacija: čekić razbije libelu u komade, a zatim pukne i pločica" width="100%"><br>
+<img src="docs/lom.webp" alt="Animacija: čekić udarac po udarac savije i razbije libelu, a zatim pukne i pločica" width="100%"><br>
 <sub><b>Rekao sam nježno!</b></sub>
 </div>
 
@@ -93,13 +93,14 @@ Posao je isti, ali pravila i rječnik nisu.
 | --- | --- |
 | Pomak miša | vodi ruku |
 | Lijevi klik | radi alatom; drži i vuci |
+| Drži klik i vuci s pločicom | okreće pločicu na mjestu, a kratki klik je spušta |
 | Desna tipka | pogled oko sebe |
 | Kotačić | nagni se bliže, a s pločicom u ruci je okreće |
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ili strelice | hodanje na koljenima |
 | <kbd>R</kbd> i <kbd>F</kbd> | digni se i spusti |
 | <kbd>Q</kbd> i <kbd>E</kbd> | okret šake s gleterom ili okret pločice |
 
-📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, dva prsta gledaju oko sebe, a širenje prstiju te nagne bliže.
+📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, dva prsta gledaju oko sebe ili okreću pločicu, a širenje prstiju te nagne bliže.
 
 Pune upute su u igri, pod „Kako se igra”.
 
