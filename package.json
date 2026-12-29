@@ -1,0 +1,23 @@
+{
+  "name": "keramichar-simulator-2027",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "mobitel": "vite --host",
+    "bake": "node tools/bake.ts",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "node tools/test-quantities.ts && node tools/test-messages.ts && node tools/test-bridge.ts",
+    "release": "tsc --noEmit && vite build --outDir release --emptyOutDir"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,206 @@
+import { ORDER, STATIONS } from './stations.ts';
+import { version } from '../package.json';
+import { LANGS, current, list, num, onLang, setLang, t } from './i18n/index.ts';
+import type { Lang } from './i18n/index.ts';
+import { calculate, isSliver } from './quantities.ts';
+import type { JobInput } from './quantities.ts';
+import type { Settings } from './save.ts';
+import { ROOM, checkOrder } from './modes.ts';
+import type { Mode, Order } from './modes.ts';
+
+type Child = Node | string | null | false;
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Partial<Record<string, unknown>> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(p)) if (k === 'class') e.className = v as string; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener); else if (k in e) (e as unknown as Record<string, unknown>)[k] = v; else e.setAttribute(k, String(v));
+  e.append(...kids.filter((c): c is Node | string => !!c)); return e;
+};
+export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean }
+export interface Row { label: string; value: string; ok?: boolean }
+
+type LoadStep = 'load' | 'load.room' | 'load.tex' | 'load.light';
+export const bootFail = (msg: string) => { const b = document.getElementById('boot'); if (!b) { document.body.append(el('div', { id: 'boot' }, el('b', {}, msg))); return; } b.classList.remove('off'); b.replaceChildren(el('b', {}, msg)); };
+
+export class UI {
+  root = document.getElementById('ui')!;
+  private loading = document.getElementById('boot')!; private stepKey: LoadStep = 'load';
+  private title = el('div', { class: 'title', hidden: true });
+  private hud = el('div', { class: 'hud', hidden: true });
+  private gauges = el('div', { class: 'gauges' }); private topRow = el('div', { class: 'row' });
+  private hintEl = el('div', { class: 'hint', role: 'status' }); private actions = el('div', { class: 'row' });
+  private slider = el('label', { class: 'slider tool' }); private sName = el('span'); private sIn = el('input', { type: 'range' }); private sOut = el('output');
+  private smsEl = el('div', { class: 'sms off', role: 'status' }); private powerEl = el('div', { class: 'power', hidden: true });
+  private panel: HTMLElement | null = null; private rebuild: (() => void) | null = null;
+  private fmt: (v: number) => string = String; private lastBtns = ''; private smsT = 0;
+  onPad: (x: number, y: number) => void = () => {};
+  onSlide: (v: number) => void = () => {}; onTop: { calc: () => void; settings: () => void; version: () => void } = { calc: () => {}, settings: () => {}, version: () => {} };
+
+  constructor() {
+    this.slider.append(this.sName, this.sIn, this.sOut);
+    this.sIn.addEventListener('input', () => { this.sOut.value = this.fmt(+this.sIn.value); this.mark(); this.onSlide(+this.sIn.value); });
+    this.hud.append(el('div', { class: 'top' }, this.gauges, this.topRow), el('div', { class: 'bottom' }, this.hintEl, el('div', { class: 'sliders' }, this.slider), this.actions), this.smsEl, this.powerEl);
+    this.padEl = this.makePad(); this.hud.append(this.padEl);
+    // na uskom ekranu poruka stane ispod mjerača, koliko god redaka imao
+    new ResizeObserver(() => this.hud.style.setProperty('--gh', `${this.gauges.offsetHeight}px`)).observe(this.gauges);
+    this.root.append(this.hud, this.title); this.progress(0);
+    const top = () => this.topRow.replaceChildren(el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
+    top(); onLang(() => { top(); this.lastBtns = ''; this.rebuild?.(); });
+  }
+  private padEl: HTMLElement; set padOn(v: boolean) { this.padEl.hidden = !v; }
+  private makePad() {
+    const knob = el('i'), pad = el('div', { class: 'pad', 'aria-hidden': 'true' }, knob); let id = -1;
+    const mv = (e: PointerEvent) => { if (e.pointerId !== id) return; const r = pad.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * 26}px,${y * 26}px)`; this.onPad(x, y); };
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; knob.style.transform = ''; this.onPad(0, 0); };
+    pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); mv(e); }); pad.addEventListener('pointermove', mv); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); return pad;
+  }
+  /** Napredak učitavanja od 0 do 1; traka nikad ne ide natrag. */
+  progress(k: number, step?: LoadStep) {
+    if (step) this.stepKey = step; this.pct = Math.max(this.pct, Math.min(1, k)); const p = Math.round(this.pct * 100), q = (s: string) => this.loading.querySelector<HTMLElement>(s)!;
+    q('b').textContent = t('load'); q('output').textContent = `${p} %`; q('i').style.transform = `scaleX(${this.pct})`; q('small').textContent = this.stepKey === 'load' ? '' : t(this.stepKey); this.loading.setAttribute('aria-valuenow', String(p));
+  }
+  private pct = 0.01;
+  loaded() { this.loading.classList.add('off'); setTimeout(() => this.loading.remove(), 700); }
+  fail(msg: string) { bootFail(msg); }
+  private count: number | null = null;
+  setCount(c: number | null) { this.count = c; this.refreshTitle(); }
+  showTitle(canContinue: boolean, on: { start: () => void; cont: () => void }) {
+    this.hud.hidden = true; this.title.hidden = false;
+    const draw = () => this.title.replaceChildren(
+      el('div', {}, el('h1', { 'aria-label': 'Keramichar Simulator 2027' }, el('div', { class: 'tiles', 'aria-hidden': 'true' }, ...[...'KERAMICHAR'].map(c => el('span', {}, c)))), el('p', { class: 'sub' }, t('app.sub')), el('p', { class: 'tag' }, t('app.tag'))),
+      el('div', { class: 'row' }, canContinue && el('button', { class: 'main', onclick: on.cont }, t('btn.continue')), el('button', { class: canContinue ? '' : 'main', onclick: on.start }, t(canContinue ? 'btn.newGame' : 'btn.start')),
+        el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')), el('p', { class: 'credit' }, el('b', { onclick: () => this.onTop.version() }, `KERAMICHAR v.${version}. alpha`), ' by ', el('b', {}, 'HABJAN'), this.count !== null && el('small', { class: 'count' }, t('count.all', { v: num(this.count, 0) })))));
+    draw(); this.titleDraw = draw;
+  }
+  private titleDraw: (() => void) | null = null;
+  refreshTitle() { if (!this.title.hidden) this.titleDraw?.(); }
+  showHud() { this.title.hidden = true; this.hud.hidden = false; }
+  set hint(s: string) { if (this.hintEl.textContent !== s) this.hintEl.textContent = s; this.hintEl.hidden = !s; }
+  setGauges(rows: [string, string, number?][]) {
+    const key = JSON.stringify(rows); if (this.gauges.dataset.k === key) return; this.gauges.dataset.k = key;
+    this.gauges.replaceChildren(...rows.map(([a, b, r]) => el('div', { class: 'g' }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}` })))); this.gauges.hidden = !rows.length;
+  }
+  onMix: (what: 'water' | 'powder', v: number) => void = () => {}; private mixEl = el('div', { class: 'mixer', hidden: true }); private mixKey = ''; private mixV = { water: 0.5, powder: 2 };
+  /** Mjerenje vode i praha: klizač odredi količinu, gumb je uspe. */
+  mixer(o: { busy: boolean; w: number; p: number; full: boolean } | null) {
+    this.mixEl.hidden = !o || o.busy; if (!o || o.busy) return; const key = JSON.stringify([current(), o.w.toFixed(2), o.p.toFixed(2), o.full]); if (key === this.mixKey) return; this.mixKey = key; if (!this.mixEl.parentElement) this.actions.before(this.mixEl);
+    const row = (k: 'water' | 'powder', min: number, max: number, step: number, unit: string) => {
+      const top = Math.floor(max / step + 1e-6) * step, off = o.full || top < min, v0 = Math.min(Math.max(min, top), this.mixV[k]), out = el('output'), say = (v: number) => { out.value = `${num(v, 2)} ${unit}`; }; const i = el('input', { type: 'range', min, max: Math.max(min, top), step, value: String(v0), disabled: off, 'aria-label': t(k === 'water' ? 'g.water' : 'g.powder') }), mark = () => i.style.setProperty('--p', String((+i.value - min) / Math.max(1e-6, +i.max - min)));
+      i.addEventListener('input', () => { this.mixV[k] = +i.value; say(+i.value); mark(); }); say(v0); mark(); return el('div', { class: 'slider' }, el('span', {}, t(k === 'water' ? 'g.water' : 'g.powder')), i, out, el('button', { disabled: off, onclick: () => this.onMix(k, +i.value) }, t(k === 'water' ? 'btn.pour' : 'btn.tip')));
+    };
+    this.mixEl.replaceChildren(row('water', 0.05, o.w, 0.05, 'l'), row('powder', 0.25, o.p, 0.25, 'kg'));
+  }
+  setButtons(b: Btn[]) {
+    const key = current() + JSON.stringify(b.map(q => [q.label, q.main, q.off])); if (key === this.lastBtns) return; this.lastBtns = key;
+    this.actions.replaceChildren(...b.map(q => el('button', { class: q.main ? 'main' : '', disabled: !!q.off, onclick: q.run }, q.label)));
+  }
+  setSlider(o: { name: string; min: number; max: number; step: number; value: number; fmt: (v: number) => string; turn?: (d: number) => void } | null) {
+    this.slider.hidden = !o; if (!o) return; this.slider.querySelectorAll('.turn').forEach(b => b.remove()); if (o.turn) this.turners(o.turn); this.fmt = o.fmt; this.sName.textContent = o.name; Object.assign(this.sIn, { min: o.min, max: o.max, step: o.step }); this.sIn.value = String(o.value); this.sOut.value = o.fmt(o.value); this.mark();
+  }
+  /** Tipke za okretanje: kratak dodir je sitan pomak, a držanje okreće sve brže. */
+  private turners(turn: (d: number) => void, to = this.sIn) {
+    const mk = (d: number, label: string, path: string) => { const b = el('button', { class: 'turn', 'aria-label': label, title: label, onpointerdown: (e: PointerEvent) => { b.setPointerCapture(e.pointerId); turn(d); }, onpointerup: () => turn(0), onpointercancel: () => turn(0), oncontextmenu: (e: Event) => e.preventDefault(), onkeydown: (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) turn(d); }, onkeyup: () => turn(0) });
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`; return b; };
+    to.before(mk(1, t('btn.turnL'), '<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 14"/>')); to.after(mk(-1, t('btn.turnR'), '<path d="M20 5v5h-5"/><path d="M19.4 10A8 8 0 1 0 20 14"/>'));
+  }
+  setValue(v: number) { this.sIn.value = String(v); this.sOut.value = this.fmt(v); this.mark(); }
+  private mark() { const i = this.sIn; i.style.setProperty('--p', String((+i.value - +i.min) / (+i.max - +i.min))); }
+  onRadio: (w: 'power' | 'next' | 'prev') => void = () => {}; onMenu = false; private rm: HTMLElement | null = null; private rmKey = '';
+  radioMenu(o: { x: number; y: number; on: boolean; name: string; sub: string } | null) {
+    if (!o) { if (this.rm) { this.rm.classList.add('off'); this.onMenu = false; } return; }
+    if (!this.rm) { this.rm = el('div', { class: 'rmenu off', role: 'group', onpointerenter: () => { this.onMenu = true; }, onpointerleave: () => { this.onMenu = false; } }); this.hud.append(this.rm); }
+    const key = JSON.stringify([o.on, o.name, o.sub, current()]); if (key !== this.rmKey) {
+      this.rmKey = key; const b = (w: 'power' | 'next' | 'prev', label: string, icon: string) => { const q = el('button', { class: w === 'power' && o.on ? 'main' : '', 'aria-label': label, title: label, onclick: () => this.onRadio(w), disabled: w !== 'power' && !o.on }); q.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`; return q; };
+      this.rm.replaceChildren(b('power', t(o.on ? 's.turnOff' : 's.turnOn'), '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'), b('prev', t('s.prev'), '<path d="M15 5l-7 7 7 7"/>'), el('div', { class: 'now' }, el('b', {}, o.name), el('small', {}, o.sub)), b('next', t('s.next'), '<path d="M9 5l7 7-7 7"/>'));
+    }
+    this.rm.classList.remove('off'); const w = this.rm.offsetWidth / 2 + 10, h = this.rm.offsetHeight; this.rm.style.transform = `translate(${Math.round(Math.max(w, Math.min(innerWidth - w, o.x)))}px,${Math.round(Math.max(72 + h, Math.min(innerHeight - 20, o.y)))}px) translate(-50%,-100%)`;
+  }
+  /** Drugi klizač: okret šake u zglobu. Dok ga igrač ne dira, ruka prati potez. */
+  onWrist: { hold: (d: number) => void; set: (v: number) => void; auto: () => void } = { hold: () => {}, set: () => {}, auto: () => {} };
+  private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: -50, max: 50, step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
+  wrist(o: { v: number; hand: boolean } | null) {
+    this.wEl.hidden = !o; if (!o) return;
+    if (this.wLang !== current()) {
+      this.wLang = current(); this.wKey = ''; this.wEl.replaceChildren(el('span', {}, t('g.wrist')), this.wIn, this.wOut, this.wAuto); this.wIn.setAttribute('aria-label', t('g.wrist')); this.turners(d => this.onWrist.hold(-d), this.wIn); this.wAuto.textContent = t('btn.auto'); this.wAuto.title = t('btn.autoTip');
+      this.wIn.oninput = () => { this.wKey = ''; this.onWrist.set(+this.wIn.value); }; if (!this.wEl.parentElement) this.slider.before(this.wEl);
+    }
+    const key = `${o.v} ${o.hand}`; if (key === this.wKey) return; this.wKey = key; this.wIn.value = String(o.v); this.wOut.value = `${o.v}°`; this.wIn.style.setProperty('--p', String((o.v + 50) / 100)); this.wAuto.classList.toggle('main', !o.hand); this.wAuto.setAttribute('aria-pressed', String(!o.hand));
+  }
+  showSlider(v: boolean) { this.slider.classList.toggle('gone', !v); }
+  power(x: number, y: number, p: number) { this.powerEl.hidden = p <= 0.02; this.powerEl.style.cssText = `left:${x}px;top:${y}px;--p:${p};--c:${p > 0.82 ? '#d2371b' : '#e0a70e'}`; }
+  sms(raw: string) {
+    const [who, text] = raw.split('|'); const name = t(`sms.${who as 'inv' | 'wife' | 'stef' | 'mum' | 'nbr' | 'gran' | 'plumb' | 'shop' | 'miro' | 'rep' | 'dev' | 'pipe' | 'duck' | 'pm' | 'scrum' | 'ci' | 'qa' | 'lead' | 'boss'}`);
+    this.smsEl.replaceChildren(el('b', {}, name), text); this.smsEl.classList.remove('off'); clearTimeout(this.smsT); this.smsT = window.setTimeout(() => this.smsEl.classList.add('off'), 3200 + text.length * 55);
+  }
+  get open() { return !!this.panel; }
+  close() { this.panel?.remove(); this.panel = null; this.rebuild = null; }
+  private show(build: () => HTMLElement) {
+    const go = () => { this.panel?.remove(); this.panel = build(); this.root.append(this.panel); }; this.rebuild = go; go();
+    this.panel!.querySelector<HTMLElement>('button.main,input:not([type=radio])')?.focus({ preventScroll: true });
+  }
+  report(o: () => { title: string; rows: Row[]; quote: string; stars: number; bed?: (g: CanvasRenderingContext2D, n: number) => void; btns: Btn[] }) {
+    this.show(() => {
+      const d = o(); let c: HTMLCanvasElement | null = null; if (d.bed) { c = el('canvas', { width: 132, height: 132 }); d.bed(c.getContext('2d')!, 132); }
+      return el('section', { class: 'panel', role: 'dialog', 'aria-label': d.title }, el('h2', {}, d.title), el('dl', {}, ...d.rows.flatMap(r => [el('dt', {}, r.label), el('dd', { class: r.ok === undefined ? '' : r.ok ? 'ok' : 'bad' }, r.value)])),
+        c && el('div', { class: 'bed' }, c, t('r.bed')), el('p', { class: 'quote' }, d.quote), el('div', { class: 'stars', role: 'img', 'aria-label': t('r.stars', { n: d.stars }) }, '★'.repeat(d.stars) + '☆'.repeat(5 - d.stars)),
+        el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, b.label))));
+    });
+  }
+  private job: JobInput = { roomW: 2400, roomD: 2200, tileW: 400, tileD: 400, joint: 3, edge: 8, thick: 9, bed: 4, reservePct: 10 };
+  calculator() {
+    this.show(() => {
+      const out = el('div'); const mm = ['roomW', 'roomD', 'tileW', 'tileD', 'joint', 'edge', 'thick', 'reservePct'] as const;
+      const upd = () => {
+        try {
+          const q = calculate(this.job), p = ` ${t('q.pcs')}`, R: [string, string][] = [[t('q.area'), `${num(q.areaMm2 / 1e6, 2)} m²`], [t('q.full'), q.full + p], [t('q.cut'), q.cutPieces + p],
+            [t('q.edges'), [q.cutW && `${q.cutW} mm`, q.cutD && `${q.cutD} mm`].filter(Boolean).join(' / ') || '0'], [t('q.need'), q.tiles + p], [t('q.buy'), q.buy + p], [t('q.waste'), `${num(q.wasteMm2 / 1e6, 2)} m²`], [t('q.adh'), `${num(q.adhesiveKg, 1)} kg`], [t('q.grout'), `${num(q.groutKg, 2)} kg`]];
+          out.replaceChildren(el('dl', {}, ...R.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])), isSliver(q.cutW) || isSliver(q.cutD) ? el('p', { class: 'warn' }, t('q.sliver')) : '', el('p', { class: 'note' }, t('q.note')));
+        } catch { out.replaceChildren(el('p', { class: 'warn' }, t('q.bad'))); }
+      };
+      const fields = el('div', { class: 'fields' }, ...mm.map(k => el('label', {}, t(`q.${k}`), el('span', {}, el('input', { type: 'number', inputMode: 'numeric', min: 0, step: 1, value: String(this.job[k]), oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; this.job[k] = v === '' ? NaN : Number(v); upd(); } }), k === 'reservePct' ? '%' : 'mm'))));
+      upd(); return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('q.title') }, el('h2', {}, t('q.title')), fields, out, el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close'))));
+    });
+  }
+  /** Nova igra počinje pitanjem tko radi posao. */
+  modes(pick: (m: Mode) => void) {
+    this.show(() => el('section', { class: 'panel modes', role: 'dialog', 'aria-label': t('mode.title') }, el('h2', {}, t('mode.title')),
+      el('div', { class: 'cols' }, ...(['pro', 'it'] as const).map(m => el('button', { class: `mode ${m}`, onclick: () => { this.close(); pick(m); } }, el('b', {}, t(`mode.${m}`)), el('span', {}, t(`mode.${m}Tag`)), el('ul', {}, ...list(`mode.${m}L`).map(q => el('li', {}, q)))))),
+      el('div', { class: 'row' }, el('button', { onclick: () => this.close() }, t('btn.modeBack')))));
+  }
+  /** Majstor prije posla sam izračuna površinu i broj pločica. */
+  order(done: (o: Order) => void) {
+    let area = '', buy = '', res: Order | null = null; const right = calculate(ROOM);
+    const send = (a: number, b: number) => { res = checkOrder(a, b); this.rebuild?.(); };
+    this.show(() => {
+      const read = (v: string) => v.trim() ? Number(v.trim().replace(',', '.')) : NaN, bad = () => !(read(area) >= 0 && read(buy) >= 0);
+      const inp = (v: string, unit: string, set: (v: string) => void) => el('span', {}, el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v, disabled: !!res, oninput: (e: Event) => { set((e.target as HTMLInputElement).value); ok.disabled = bad(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !bad()) ok.click(); } }), unit);
+      const ok = el('button', { class: 'main', disabled: bad(), onclick: () => send(read(area), read(buy)) }, t('btn.order'));
+      return el('section', { class: 'panel order', role: 'dialog', 'aria-label': t('o.title') }, el('h2', {}, t('o.title')), el('p', {}, t('o.text', { w: num(ROOM.roomW / 1000, 2), d: num(ROOM.roomD / 1000, 2) })),
+        el('div', { class: 'fields' }, el('label', {}, t('o.area'), inp(area, 'm²', v => { area = v; })), el('label', {}, t('o.buy'), inp(buy, t('q.pcs'), v => { buy = v; }))),
+        res && el('p', { class: res.ok ? 'fine' : 'warn', role: 'status' }, res.ok ? t('o.ok') : t('o.bad', { a: num(right.areaMm2 / 1e6, 2), b: right.buy })),
+        el('div', { class: 'row' }, ...(res ? [el('button', { class: 'main', onclick: () => { const o = res!; this.close(); done(o); } }, t('o.go'))] : [ok, el('button', { onclick: () => send(0, 0) }, t('btn.dunno'))])));
+    });
+  }
+  /** Upute: koraci posla, kontrole i savjeti. Na mobitelu su prve kontrole za prste. */
+  help() {
+    this.show(() => {
+      const two = (q: string): [string, string] => { const i = q.indexOf('|'); return [q.slice(0, i), q.slice(i + 1)]; };
+      const keys = (title: 'h.mouse' | 'h.touch', k: 'h.mouseL' | 'h.touchL') => el('div', {}, el('h4', {}, t(title)), el('dl', { class: 'keys' }, ...list(k).map(two).flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])));
+      const mouse = keys('h.mouse', 'h.mouseL'), touch = keys('h.touch', 'h.touchL'), coarse = matchMedia('(pointer: coarse)').matches;
+      return el('section', { class: 'panel help', role: 'dialog', tabIndex: 0, 'aria-label': t('btn.help') }, el('h2', {}, t('btn.help')), el('p', { class: 'goal' }, t('h.goal')),
+        el('h3', {}, t('h.steps')), el('ol', {}, ...list('h.stepL').map(two).map(([a, b]) => el('li', {}, el('b', {}, a), el('p', {}, b)))),
+        el('h3', {}, t('h.modes')), el('p', { class: 'goal' }, t('h.modesP')), el('div', { class: 'cols' }, ...(['pro', 'it'] as const).map(m => el('div', { class: 'how' }, el('b', {}, t(`mode.${m}`)), el('p', {}, t(`mode.${m}Tag`)), el('h4', {}, t('h.rules')), el('ul', {}, ...list(`h.${m}L`).map(q => el('li', {}, q))), el('h4', {}, t('h.score')), el('p', {}, t(`h.${m}S`))))),
+        el('h3', {}, t('h.controls')), el('div', { class: 'cols' }, ...(coarse ? [touch, mouse] : [mouse, touch])),
+        el('h3', {}, t('h.tips')), el('ul', {}, ...list('h.tipL').map(q => el('li', {}, q))),
+        el('div', { class: 'row stay' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close'))));
+    });
+  }
+  settings(s: Settings, canSave: boolean, changed: () => void, reset: () => void, restart: (() => void) | null) {
+    this.show(() => {
+      const chk = (k: 'sound' | 'radio' | 'assist' | 'pad' | 'grab') => el('label', { class: 'opt' }, t(`s.${k}`), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; changed(); } }));
+      let again = false; const nb = restart && el('button', { onclick: () => { if (again) { this.close(); restart(); } else { again = true; nb!.textContent = t('btn.newSure'); } } }, t('btn.newGame'));
+      let sure = false; const rb = el('button', { onclick: () => { if (sure) { this.close(); reset(); } else { sure = true; rb.textContent = t('s.sure'); } } }, t('s.reset'));
+      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), el('button', { class: 'wide', onclick: () => this.help() }, t('btn.help')),
+        el('div', { class: 'opt' }, el('span', { id: 'lang' }, t('s.lang')), el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'lang' }, ...Object.entries(LANGS).map(([k, v]) => el('label', {}, el('input', { type: 'radio', name: 'lang', checked: k === current(), onchange: () => { s.lang = k as Lang; setLang(s.lang); changed(); } }), el('span', { lang: k }, v.name))))),
+        chk('sound'), chk('radio'), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('s.station') }, ...ORDER.map(k => el('label', {}, el('input', { type: 'radio', name: 'stn', checked: k === s.station, onchange: () => { s.station = k; s.radio = true; changed(); } }), el('span', {}, el('b', {}, STATIONS[k].name || t('w.radio')), el('small', {}, STATIONS[k].place || t('s.offline')))))), el('p', { class: 'note' }, t('s.live')), chk('assist'), chk('pad'), chk('grab'), el('p', { class: 'note' }, t(matchMedia('(pointer: coarse)').matches ? 's.moveTouch' : 's.move')), el('p', { class: 'note' }, t(canSave ? 's.saved' : 's.nosave')), el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close')), nb, rb));
+    });
+  }
+}

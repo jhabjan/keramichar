@@ -1,0 +1,28 @@
+import type { Broken } from './shards.ts';
+import type { TilePose } from './adhesive.ts';
+import type { GroutState } from './grout.ts';
+import type { Career } from './modes.ts';
+import type { Lang } from './i18n/index.ts';
+import type { Station } from './stations.ts';
+
+export interface Settings { lang: Lang | null; sound: boolean; radio: boolean; assist: boolean; pad: boolean; grab: boolean; station: Station }
+export interface SaveGame {
+  v: 2; at: number; phase: string; adhesive: { bed: Float32Array; smear: Float32Array }; load: number; angle: number; age: number;
+  tile: TilePose; laid: boolean; hits: number; cracked: number; grout: GroutState; best: number; jobs: number;
+  levelBroken: boolean; tileBroken: Broken | null; laidBroken: number[]; laidHits?: (Broken & { i: number })[]; turn?: number; ruined: number; radioBroken?: number; buckets?: number[]; mortar?: { p: number; w: number; mixed: number }; bedRatio?: number; loadRatio?: number; gone?: number[]; rubble?: { x: number; z: number; list: Broken[] }; drunk?: number; stubs?: number[]; career?: Career;
+}
+const open = () => new Promise<IDBDatabase>((ok, no) => {
+  const r = indexedDB.open(import.meta.env.DEV && location.search === '?test' ? 'keramichar-test' : 'keramichar-simulator-2027', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('data');
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+let db: Promise<IDBDatabase> | null = null;
+const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const d = await (db ??= open());
+  return new Promise((ok, no) => { const t = d.transaction('data', mode), r = fn(t.objectStore('data')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); });
+};
+export const read = <T>(key: 'settings' | 'game' | 'seen') => run<T | undefined>('readonly', s => s.get(key)).catch(() => undefined);
+/** Vraća false ako preglednik ne dopušta spremanje (npr. privatni prozor). */
+export const write = (key: 'settings' | 'game' | 'seen', v: unknown) => run('readwrite', s => s.put(v, key)).then(() => true, () => false);
+export const remove = (key: 'game') => run('readwrite', s => s.delete(key)).catch(() => undefined);
+export const persist = () => { void navigator.storage?.persist?.().catch(() => false); };
