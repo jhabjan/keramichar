@@ -10,6 +10,8 @@ export class Post {
   private main: THREE.WebGLRenderTarget; private lens: THREE.WebGLRenderTarget; private mips: THREE.WebGLRenderTarget[] = [];
   private ao: THREE.WebGLRenderTarget; private ao2: THREE.WebGLRenderTarget; private mAo: THREE.ShaderMaterial; private mSoft: THREE.ShaderMaterial; private mLens: THREE.ShaderMaterial; private mDown: THREE.ShaderMaterial; private mUp: THREE.ShaderMaterial; private mFinal: THREE.ShaderMaterial;
   focus = 1; aperture = 0.006; exposure = 0.78; shaft = 0.02; fade = 0;
+  /** Koliko se dižu tamni dijelovi slike i koliko tamne rubovi. */
+  lift = 0; vignette = 0.5;
   private r: THREE.WebGLRenderer;
 
   constructor(r: THREE.WebGLRenderer, low: boolean) {
@@ -58,15 +60,15 @@ export class Post {
     }, { defines: { TAPS: low ? 14 : 40, STEPS: low ? 10 : 22 } });
     this.mDown = mk(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uFirst; void main(){ vec3 c=vec3(0.); for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec3 s=texture2D(tC,vUv+(vec2(x,y)-1.5)*uPx).rgb; if(uFirst>.5) s=min(s,vec3(30.)); c+=s; } gl_FragColor=vec4(c/16.,1.); }`, { tC: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.mUp = mk(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; void main(){ vec3 c=vec3(0.); float w=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ float k=(x==0?2.:1.)*(y==0?2.:1.); c+=k*texture2D(tC,vUv+vec2(x,y)*uPx).rgb; w+=k; } gl_FragColor=vec4(c/w,.62); }`, { tC: { value: null }, uPx: { value: new THREE.Vector2() } }, { transparent: true, blending: THREE.NormalBlending });
-    this.mFinal = mk(/* glsl */`varying vec2 vUv; uniform sampler2D tC,tB; uniform float uExp,uTime,uFade,uAspect; uniform vec2 uPx;
+    this.mFinal = mk(/* glsl */`varying vec2 vUv; uniform sampler2D tC,tB; uniform float uExp,uTime,uFade,uAspect,uLift,uVig; uniform vec2 uPx;
       vec3 aces(vec3 v){ v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }
       float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       void main(){ vec2 d=vUv-.5; vec3 c; vec2 o=d*dot(d,d)*.004; c=vec3(texture2D(tC,vUv+o).r,texture2D(tC,vUv).g,texture2D(tC,vUv-o).b);
         vec3 l=(texture2D(tC,vUv+vec2(uPx.x,0.)).rgb+texture2D(tC,vUv-vec2(uPx.x,0.)).rgb+texture2D(tC,vUv+vec2(0.,uPx.y)).rgb+texture2D(tC,vUv-vec2(0.,uPx.y)).rgb)*.25; c=max(c+clamp(c-l,-.25*c,.25*c)*.55,0.);
-        vec3 b=texture2D(tB,vUv).rgb; c=mix(c,b,.06); c+=vec3(1.,.36,.12)*max(0.,dot(b,vec3(.3333))-.9)*.03; c*=uExp; d.x*=mix(1.,uAspect,.4); c*=1.-.5*smoothstep(.2,1.08,length(d)*1.25);
+        vec3 b=texture2D(tB,vUv).rgb; c=mix(c,b,.06); c+=vec3(1.,.36,.12)*max(0.,dot(b,vec3(.3333))-.9)*.03; c*=uExp; /* oko se privikne na mrak: tamna okolina se posvijetli, sunce ostaje isto */ float dim=mix(dot(b,vec3(.2126,.7152,.0722))*uExp,dot(c,vec3(.2126,.7152,.0722)),.35); c*=1.+uLift*(exp(-6.*dim)+1.3*exp(-32.*dim)); d.x*=mix(1.,uAspect,.4); c*=1.-uVig*smoothstep(.2,1.08,length(d)*1.25);
         c=aces(c*1.12); float y=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(y),c,1.1); /* hladnije sjene, topla svjetla, nježno podignuta crna */ c=mix(c*vec3(.9,1.01,1.1),c*vec3(1.045,1.,.92),smoothstep(.02,.42,y)); c=c*.988+vec3(.0022,.0032,.0042); c=mix(c,c*c*(3.-2.*c),.12);
         c=mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c)); c+=(h(gl_FragCoord.xy+fract(uTime)*619.)-.5)*.026*(1.-.5*y); gl_FragColor=vec4(c*(1.-uFade),1.); }`,
-      { tC: { value: null }, tB: { value: null }, uExp: { value: 1 }, uTime: { value: 0 }, uFade: { value: 0 }, uAspect: { value: 1 }, uPx: { value: new THREE.Vector2() } });
+      { tC: { value: null }, tB: { value: null }, uExp: { value: 1 }, uTime: { value: 0 }, uFade: { value: 0 }, uLift: { value: 0 }, uVig: { value: 0.5 }, uAspect: { value: 1 }, uPx: { value: new THREE.Vector2() } });
   }
   /** Pripremi programe prije prvog kadra. */
   compile() {
@@ -93,7 +95,7 @@ export class Post {
     r.autoClear = false;
     for (let i = mips.length - 1; i > 0; i--) { this.mUp.uniforms.tC.value = mips[i].texture; this.mUp.uniforms.uPx.value.set(1 / mips[i].width, 1 / mips[i].height); this.blit(this.mUp, mips[i - 1]); }
     r.autoClear = clear;
-    const f = this.mFinal.uniforms; f.tC.value = lens.texture; f.tB.value = mips[0].texture; f.uExp.value = this.exposure; f.uTime.value = time; f.uFade.value = this.fade; f.uAspect.value = w / h; f.uPx.value.set(1 / w, 1 / h);
+    const f = this.mFinal.uniforms; f.tC.value = lens.texture; f.tB.value = mips[0].texture; f.uExp.value = this.exposure; f.uTime.value = time; f.uFade.value = this.fade; f.uLift.value = this.lift; f.uVig.value = this.vignette; f.uAspect.value = w / h; f.uPx.value.set(1 / w, 1 / h);
     this.blit(this.mFinal, null); r.shadowMap.autoUpdate = shadows;
   }
 }

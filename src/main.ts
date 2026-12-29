@@ -95,14 +95,14 @@ async function main() {
     fragmentShader: 'varying float vA; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(1.,.88,.68)*3.4*vA*smoothstep(.5,.1,d),1.); }' });
   const dust = new THREE.Points(dg, dm); dust.frustumCulled = false; scene.add(dust);
 
-  const post = new Post(renderer, low);
+  const post = new Post(renderer, low); post.lift = low ? 1.7 : 1.15; post.vignette = low ? 0.22 : 0.36; /* mali ekran, često i vani na suncu: tamno se teže vidi */
 
   // ---- stanje ----
   let stress = 0, still = 0, heaped = false, thin = false; let phase: Phase = 'title', load = 0, angle = 60, age = 0, hits = 0, cracked = 0, jobs = 0, best = 0, canSave = true;
   const tile: TilePose = { x: TARGET[0], z: TARGET[1], rot: 0, y: 0.05, ax: 0, az: 0 };
   let laid = false, dropT = -1, levelAxis = 0, covered = 0, smsAt = 20, groutDone = false, info = { fill: 0, contact: 0, meanGap: 0 };
   /** Prst na gumbu za pogled; `eyeOn` je uključen dodirom pa jedan prst po ekranu gleda umjesto da radi. */
-  let eyeHeld = false, eyeOn = false;
+  let eyeHeld = false, eyeOn = false; const look = { x: 0, y: 0 };
   const ptr = { x: 0, y: 0, down: false, id: -1, moved: 0, t0: 0, over: false, touch: false };
   /** aim = kamo gledaš mišem, hp = gdje je šaka stvarno (ima masu i kasni), hv = brzina šake */
   const aimP = new THREE.Vector3(TARGET[0], 0, TARGET[1]), hp = new THREE.Vector3(1.4, 0.4, 1.2), hv = new THREE.Vector3(), prev = hp.clone(), goal = new THREE.Vector3();
@@ -136,7 +136,7 @@ async function main() {
     for (const h of [0.3, 0.5, 0.75]) for (const s of [side, -side, 0]) if (clear(s, h)) { p.x = 1.02 + dx + s; p.y = h; return; } p.y = 0.75;
   };
   /** Oko se privikne na dio sobe u koji sunce ne dopire. */
-  const dusk = () => { const all = phase === 'grout' || phase === 'wash', k = clamp((Math.hypot((all ? hp.x : TARGET[0]) - 0.95, ((all ? hp.z : TARGET[1]) - 0.6) * 0.8) - 0.25) / 0.75, 0, 1); return 0.78 + 1.25 * k * k * (3 - 2 * k); };
+  const dusk = () => { const all = phase === 'grout' || phase === 'wash', k = clamp((Math.hypot((all ? hp.x : TARGET[0]) - 0.95, ((all ? hp.z : TARGET[1]) - 0.6) * 0.8) - 0.25) / 0.75, 0, 1); return 0.78 + 0.7 * k * k * (3 - 2 * k); };
   /** Gdje majstor kleči: uvijek na još praznom betonu, pa se s redovima povlači unatrag prema hodniku. */
   const free = (k: 'work' | 'grout') => { const [x, z] = TARGET; return k === 'work' ? { x: clamp(x + 0.086, 0.3, 2.02), z: z + 0.589, h: 0.72, at: [x + 0.016, z - 0.031] } : { x: 0.98, z: z + 0.509, h: 0.86, at: [0.95, z - 0.191] }; };
   const stayOut = () => {
@@ -515,9 +515,9 @@ async function main() {
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyQ' || e.code === 'KeyE') spinDir = wrDir = 0; }); addEventListener('blur', () => { keys.clear(); spinDir = wrDir = 0; });
   ui.onEye = {
-    down: () => { if (!working() || haul || pend) return false; sound.start(); eyeHeld = looking = true; two = null; pinch = 0; ptr.down = false; ui.power(0, 0, 0); return true; },
-    move: (dx, dy) => { const k = cam.fov * REST / innerHeight * lookK(); if (working()) turn(dx * k, dy * k); },
-    up: tap => { eyeHeld = false; if (!active.size) looking = false; if (tap) { eyeOn = !eyeOn; sound.click(); } },
+    down: () => { if (!working() || haul || pend) return false; sound.start(); eyeHeld = looking = true; look.x = look.y = 0; two = null; pinch = 0; ptr.down = false; ui.power(0, 0, 0); return true; },
+    move: (x, y) => { look.x = x; look.y = y; },
+    up: tap => { eyeHeld = false; look.x = look.y = 0; if (!active.size) looking = false; if (tap) { eyeOn = !eyeOn; sound.click(); } },
   };
   ui.onPad = (x, y) => { pad.x = x; pad.y = y; };
   document.addEventListener('visibilitychange', () => { sound.pause(document.hidden); if (document.hidden) save(); });
@@ -974,6 +974,7 @@ async function main() {
     if (veil) veilStep(dt); const w = working(), damp = (r: number) => 1 - Math.exp(-dt * r);
 
     // ---- tijelo: kretanje, pogled, naginjanje ----
+    if (eyeHeld && working()) { const l = Math.hypot(look.x, look.y), k = l > 0.12 ? Math.pow((l - 0.12) / 0.88, 1.4) / l * dt : 0; turn(-look.x * k * 2.1, -look.y * k * 1.4); }
     const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pad.x, kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + pad.y;
     fwd.set(-Math.sin(body.yaw), 0, -Math.cos(body.yaw)); right.set(-fwd.z, 0, fwd.x);
     if (w) {
@@ -991,7 +992,7 @@ async function main() {
       cam.position.lerp(v1, damp(1.8)); bm.lookAt(v1, S.l, v2.set(0, 1, 0)); camQ.slerp(rq.setFromRotationMatrix(bm), damp(1.8)); cf += (S.fov + portrait * 12 - cf) * damp(2); ca += (S.ap - ca) * damp(2); torso.multiplyScalar(1 - damp(3));
     } else {
       if (leaning > 0) leaning--; else leanTo.set(0, 0, 0); lean3.lerp(leanTo, damp(4.2)); v1.set(body.x, body.h + 0.0004 * Math.sin(bob * 6) + 0.0007 * Math.sin(now * 1.5), body.z).add(lean3); cam.position.lerp(v1, damp(ease));
-      camQ.slerp(rq.setFromEuler(new THREE.Euler(body.pitch, body.yaw, 0, 'YXZ')), damp(ease)); post.exposure += ((leaning ? 1.75 : dusk()) - post.exposure) * damp(leaning ? 1.8 : 2.6); cf += (56 - (leaning ? 8 : 0) + portrait * 12 - cf) * damp(3); ca += ((rest ? 0.0004 : 0.0035) - ca) * damp(rest ? 8 : 3);
+      camQ.slerp(rq.setFromEuler(new THREE.Euler(body.pitch, body.yaw, 0, 'YXZ')), damp(ease)); post.exposure += ((leaning ? 1.1 : dusk()) - post.exposure) * damp(leaning ? 1.8 : 2.6); cf += (56 - (leaning ? 8 : 0) + portrait * 12 - cf) * damp(3); ca += ((rest ? 0.0004 : 0.0035) - ca) * damp(rest ? 8 : 3);
     }
     cam.quaternion.copy(camQ); if (!rest) cam.quaternion.multiply(rq.setFromEuler(sway.set(0.00055 * Math.sin(now * 0.83) + 0.0003 * Math.sin(now * 1.9 + 1), 0.0006 * Math.sin(now * 0.61 + 2), 0.0009 * Math.sin(now * 0.47)))); /* kamera diše jedva vidljivo */ cam.fov = cf; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     // rame visi s trupa, ne s kamere
