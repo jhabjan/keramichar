@@ -101,6 +101,8 @@ async function main() {
   let stress = 0, still = 0, heaped = false, thin = false; let phase: Phase = 'title', load = 0, angle = 60, age = 0, hits = 0, cracked = 0, jobs = 0, best = 0, canSave = true;
   const tile: TilePose = { x: TARGET[0], z: TARGET[1], rot: 0, y: 0.05, ax: 0, az: 0 };
   let laid = false, dropT = -1, levelAxis = 0, covered = 0, smsAt = 20, groutDone = false, info = { fill: 0, contact: 0, meanGap: 0 };
+  /** Prst na gumbu za pogled; `eyeOn` je uključen dodirom pa jedan prst po ekranu gleda umjesto da radi. */
+  let eyeHeld = false, eyeOn = false;
   const ptr = { x: 0, y: 0, down: false, id: -1, moved: 0, t0: 0, over: false, touch: false };
   /** aim = kamo gledaš mišem, hp = gdje je šaka stvarno (ima masu i kasni), hv = brzina šake */
   const aimP = new THREE.Vector3(TARGET[0], 0, TARGET[1]), hp = new THREE.Vector3(1.4, 0.4, 1.2), hv = new THREE.Vector3(), prev = hp.clone(), goal = new THREE.Vector3();
@@ -248,7 +250,7 @@ async function main() {
     for (const q of pieces(g)) { const isNew = fresh2.includes(q), [cx, cz] = q.userData.c as number[], d = Math.hypot(cx - x, cz - z); if (isNew || d < 0.05 + 0.1 * power) hop(q, power * (isNew ? 0.2 + 0.34 * Math.random() : 0.12 * Math.random()) * Math.min(1.5, 0.5 + 0.006 / Math.max(0.004, q.userData.area as number)) + 0.04); }
   };
   const go = (p: Phase) => {
-    const was = phase; phase = p; note.till = 0; ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); wiping = false; scoopT = -1; haul = pend = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
+    const was = phase; phase = p; eyeOn = false; note.till = 0; ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); wiping = false; scoopT = -1; haul = pend = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
     if (!isShot(p) && isShot(was)) { if (was === 'title') { sound.kneePop(); sound.grunt(0.55); } stand(p === 'grout' || p === 'wash' ? 'grout' : 'work'); blend = 0; entering = true; } else if (isShot(p) !== isShot(was)) blend = 0;
     if (p === 'grout' && was === 'report') stand('grout'); ptr.down = false; smsAt = now + 9; sound.scrape(0, 0);
     if (p === 'spread') { ui.setSlider({ name: t('g.angle'), min: 30, max: 85, step: 1, value: angle, fmt: v => `${v}°` }); ui.onSlide = v => { angle = v; }; } else if (p === 'place') {
@@ -426,14 +428,16 @@ async function main() {
   const setPos = () => { const onR = phase === 'bed' && !wiping ? overRadio(ptr.x, ptr.y) : null; if (onR) { const g = room.radio.group.position; aimP.set(clamp(onR.point.x, g.x - 0.1, g.x + 0.1), 0, clamp(onR.point.z - 0.02, g.z - 0.02, g.z + 0.02)); return; } const h = aim(ptr.x, ptr.y - offs(), phase === 'spread' && !wiping ? 0 : TOP); if (h) { aimP.copy(h); if (phase === 'place') aimP.add(off); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); } };
   const working = () => !ui.open && !isShot(phase);
   const turn = (dx: number, dy: number) => { body.yaw = clamp(body.yaw + dx, -2.4, 2.4); body.pitch = clamp(body.pitch + dy, -1.45, 0.6); };
+  /** Koliko povlačenje okreće pogled; palac na mobitelu ima malo mjesta pa okreće brže. */
+  const lookK = () => (eyeOn || eyeHeld ? 2.8 : 1.6) * (settings.grab ? 1 : -1);
   /** Nagni se bliže onome što gledaš, ili se odmakni. */
   const leanIn = (m: number) => { drift.set(0, 0, 0); const f = cam.getWorldDirection(new THREE.Vector3()), nh = clamp(body.h + f.y * m, 0.3, 1.5), k = f.y ? (nh - body.h) / f.y : 0; body.h = nh; body.x += f.x * k; body.z += f.z * k; };
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
     sound.start(); active.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch { /* sintetički događaj */ }
-    if (e.button === 2 || e.button === 1 || active.size > 1) { 
+    if (e.button === 2 || e.button === 1 || active.size > 1 || eyeOn || eyeHeld) {
       // drugi prst: vrati pločicu ako ju je prvi tek dotaknuo, pa čekaj je li to okret ili pogled
-      if (phase === 'place' && active.size === 2 && dropT < 0) { if (ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
+      if (phase === 'place' && active.size === 2 && dropT < 0 && !eyeOn && !eyeHeld) { if (ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
       looking = true; ptr.down = false; pinch = 0; ui.power(0, 0, 0); return;
     }
     if (!working()) return;
@@ -462,7 +466,7 @@ async function main() {
       if (two.kind !== 'look') return;
     }
     if (looking && a) {
-      const k = cam.fov * REST / innerHeight / active.size; if (!isShot(phase)) { const m = active.size > 1 ? 1 : settings.grab ? 1.6 : -1.6; turn(dx * k * m, dy * k * m); }
+      const k = cam.fov * REST / innerHeight / active.size; if (!isShot(phase)) { const m = active.size > 1 ? 1 : lookK(); turn(dx * k * m, dy * k * m); }
       if (active.size === 2) { const [p, q] = [...active.values()], d = Math.hypot(p.x - q.x, p.y - q.y); if (pinch && !isShot(phase)) leanIn((d - pinch) * 0.0022); pinch = d; } return;
     }
     if (pend && e.pointerId === pend.id) { ptr.x = e.clientX; ptr.y = e.clientY; if (!haul && Math.hypot(ptr.x - pend.x, ptr.y - pend.y) > 9) startHaul(pend.B, pend.x, pend.y); if (haul) { const h = aim(ptr.x, ptr.y, haul.B.h); if (h) haul.to.copy(h).add(haul.off); } return; }
@@ -481,9 +485,9 @@ async function main() {
   });
   let nudged = false;
   const up = (e: PointerEvent) => {
-    active.delete(e.pointerId); if (looking) { if (!active.size) { looking = false; two = null; } return; }
-    if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (!working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); } else if (B === PROPS.pot) dip(); else if (phase === 'spread' && !wiping) scoop(); return; }
-    if (!ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
+    active.delete(e.pointerId); const seen = looking; if (looking && !active.size && !eyeHeld) { looking = false; two = null; }
+    if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); } else if (B === PROPS.pot) dip(); else if (phase === 'spread' && !wiping) scoop(); return; }
+    if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
     if (!working() || e.type === 'pointercancel') { nudged = false; return; }
     if (mix || pick || rest) return; if (phase === 'place') drop(); else if (phase === 'bed' && laid && !wiping) { if (nudged) { adhesive.squeeze(tile); info = adhesive.info(tile); nudged = false; } else strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); } else if (phase === 'spread') coverage();
     save();
@@ -510,6 +514,11 @@ async function main() {
     if (!working()) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) undo(); return; } if (e.code === 'KeyQ' || e.code === 'KeyE') { const d = e.code === 'KeyQ' ? 1 : -1; if (phase !== 'place' && phase !== 'bed') { if (e.shiftKey) dial(d); else if (!e.repeat) holdHand(-d); } else if (!e.repeat) { if (e.shiftKey && phase === 'place') quarter(d); else { spinDir = d; spinT = 0; spin(d * 0.1); } } return; } keys.add(e.code);
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyQ' || e.code === 'KeyE') spinDir = wrDir = 0; }); addEventListener('blur', () => { keys.clear(); spinDir = wrDir = 0; });
+  ui.onEye = {
+    down: () => { if (!working() || haul || pend) return false; sound.start(); eyeHeld = looking = true; two = null; pinch = 0; ptr.down = false; ui.power(0, 0, 0); return true; },
+    move: (dx, dy) => { const k = cam.fov * REST / innerHeight * lookK(); if (working()) turn(dx * k, dy * k); },
+    up: tap => { eyeHeld = false; if (!active.size) looking = false; if (tap) { eyeOn = !eyeOn; sound.click(); } },
+  };
   ui.onPad = (x, y) => { pad.x = x; pad.y = y; };
   document.addEventListener('visibilitychange', () => { sound.pause(document.hidden); if (document.hidden) save(); });
 
@@ -884,6 +893,7 @@ async function main() {
     if (phase === 'spread' && !wiping && mortar.litres < 0.95) b.push({ label: t('btn.mix'), run: startMix, main: mortar.litres < 0.14 || mortar.mixed < 0.96 });
     if (phase !== 'place' && !(phase === 'bed' && tileBroken)) { if (breakMenu) { b.length = 0; b.push({ label: t('btn.drink'), run: () => startRest('drink') }, { label: t('btn.smoke'), run: () => startRest('smoke') }, { label: t('btn.back'), run: () => { breakMenu = false; } }); } else if (tire > 0.42) b.push({ label: t('btn.break'), run: () => { breakMenu = true; }, main: false }); }
     if (it && phase === 'bed' && commit) b.push({ label: t('btn.undo', { n: job.undos }), run: undo, off: job.undos <= 0, main: !!tileBroken && job.undos > 0 });
+    if (eyeOn) ui.hint = t('hint.eye');
     if (note.till > now) ui.hint = t(note.text as 'rest.empty', note.v);
     ui.setGauges(g); ui.setButtons(b);
   };
@@ -1131,7 +1141,7 @@ async function main() {
     person.root.visible = w && !entering; if (tool && (!w || entering)) arm.skin(null); if (w) person.update(eye.copy(cam.position).sub(lean3), tool && !entering ? arm : null, fwd, right, dt, cam.quaternion, torso); person.head.position.add(lean3);
 
     if (phase !== 'title') {
-      hud(); radioMenu(); if (!busy() && w && ptr.over && !ptr.down) { const Z = phase === 'place' ? null : overPause(ptr.x, ptr.y), B = phase === 'place' || Z ? null : bucketAt(ptr.x, ptr.y); canvas.style.cursor = Z ? 'pointer' : B ? 'grab' : ''; if (Z) ui.hint = t(Z === 'drink' ? 'hint.drink' : 'hint.smoke'); if (B) ui.hint = t(B === PROPS.pot ? phase === 'grout' ? 'hint.pot' : 'hint.bucket' : B === PROPS.water ? wiping || phase === 'wash' ? 'hint.bucketRinse' : 'hint.bucket' : phase === 'spread' && !wiping ? 'hint.bucketScoop' : 'hint.bucket'); } else canvas.style.cursor = haul ? 'grabbing' : '';
+      hud(); ui.eye((touch || ptr.touch) && working(), eyeOn, t('btn.eye')); radioMenu(); if (!busy() && w && ptr.over && !ptr.down) { const Z = phase === 'place' ? null : overPause(ptr.x, ptr.y), B = phase === 'place' || Z ? null : bucketAt(ptr.x, ptr.y); canvas.style.cursor = Z ? 'pointer' : B ? 'grab' : ''; if (Z) ui.hint = t(Z === 'drink' ? 'hint.drink' : 'hint.smoke'); if (B) ui.hint = t(B === PROPS.pot ? phase === 'grout' ? 'hint.pot' : 'hint.bucket' : B === PROPS.water ? wiping || phase === 'wash' ? 'hint.bucketRinse' : 'hint.bucket' : phase === 'spread' && !wiping ? 'hint.bucketScoop' : 'hint.bucket'); } else canvas.style.cursor = haul ? 'grabbing' : '';
       if (w && now > smsAt) { if (phase === 'spread' || phase === 'place' || phase === 'bed' || phase === 'grout' || phase === 'wash') { ui.sms(Math.random() < 0.55 ? inbox.next(job.mode === 'it' ? 'sms.it' : 'sms.pro', `sms.${phase}`) : inbox.next(`sms.${phase}`, 'sms.any')); sound.ding(); } smsAt = now + 22 + Math.random() * 14; }
       if (now > saveAt && !ptr.down) { save(); saveAt = now + 15; }
     }

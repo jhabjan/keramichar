@@ -40,7 +40,7 @@ export class UI {
     this.slider.append(this.sName, this.sIn, this.sOut);
     this.sIn.addEventListener('input', () => { this.sOut.value = this.fmt(+this.sIn.value); this.mark(); this.onSlide(+this.sIn.value); });
     this.hud.append(el('div', { class: 'top' }, this.gauges, this.topRow), el('div', { class: 'bottom' }, this.hintEl, el('div', { class: 'sliders' }, this.slider), this.actions), this.smsEl, this.powerEl);
-    this.padEl = this.makePad(); this.hud.append(this.padEl);
+    this.padEl = this.makePad(); this.hud.append(this.padEl, this.eyeEl);
     // na uskom ekranu poruka stane ispod mjerača, koliko god redaka imao
     new ResizeObserver(() => this.hud.style.setProperty('--gh', `${this.gauges.offsetHeight}px`)).observe(this.gauges);
     // visina klizača i gumba bez upute: kružić za hodanje stoji tik iznad njih
@@ -49,6 +49,19 @@ export class UI {
     this.root.append(this.hud, this.title); this.progress(0);
     const top = () => this.topRow.replaceChildren(el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
     top(); onLang(() => { top(); this.lastBtns = ''; this.rebuild?.(); });
+  }
+  /** Gumb za pogled: povuci ga i kamera se okreće, dodirni ga i jedan prst gleda dok ga ne dodirneš opet. */
+  onEye: { down: () => boolean; move: (dx: number, dy: number) => void; up: (tap: boolean) => void } = { down: () => false, move: () => {}, up: () => {} };
+  private eyeEl = this.makeEye(); eye(show: boolean, on: boolean, label: string) { const b = this.eyeEl; if (b.hidden === show) b.hidden = !show; if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on)); if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label); }
+  private makeEye() {
+    const b = el('button', { class: 'eye', type: 'button', hidden: true }) as HTMLButtonElement; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    let id = -1, x = 0, y = 0, far = 0, t = 0;
+    b.addEventListener('pointerdown', e => { if (id >= 0 || e.button) return; e.preventDefault(); if (!this.onEye.down()) return; id = e.pointerId; x = e.clientX; y = e.clientY; far = 0; t = e.timeStamp; try { b.setPointerCapture(id); } catch { /* sintetički događaj */ } });
+    b.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const dx = e.clientX - x, dy = e.clientY - y; x = e.clientX; y = e.clientY; far += Math.hypot(dx, dy); this.onEye.move(dx, dy); });
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; this.onEye.up(e.type === 'pointerup' && far < 10 && e.timeStamp - t < 450); };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); b.addEventListener('contextmenu', e => e.preventDefault());
+    b.addEventListener('click', e => { if (e.detail === 0 && this.onEye.down()) this.onEye.up(true); }); /* tipkovnica i čitači ekrana */
+    return b;
   }
   private padEl: HTMLElement; set padOn(v: boolean) { this.padEl.hidden = !v; }
   private makePad() {

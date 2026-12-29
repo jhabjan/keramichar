@@ -101,7 +101,7 @@ Posao je isti, ali pravila i rječnik nisu.
 | <kbd>R</kbd> i <kbd>F</kbd> | digni se i spusti |
 | <kbd>Q</kbd> i <kbd>E</kbd> | okret šake s gleterom ili okret pločice |
 
-📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, dva prsta gledaju oko sebe ili okreću pločicu, a širenje prstiju te nagne bliže.
+📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, dva prsta gledaju ili okreću pločicu, a širenje prstiju te nagne bliže.
 
 Pune upute su u igri, pod „Kako se igra”.
 
