@@ -432,6 +432,10 @@ async function main() {
   /** Kanta stoji na pločici čim joj dno dodiruje pločicu. */
   const footing = (B: Bucket) => { for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, q = k < 8 ? B.r * 0.76 : 0; if (laidAt(B.x + Math.cos(a) * q, B.z + Math.sin(a) * q) >= 0) return TOP; } return 0; };
   const overRadio = (x: number, y: number) => { if (radio.broken) return null; nd.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(nd, cam); return ray.intersectObject(room.radio.group, true)[0] ?? null; };
+  /** Prst je širi od radija na malom ekranu, pa vrijedi i dodir tik do njega, ali ne kroz kantu koja stoji ispred. */
+  const nearRadio = (x: number, y: number) => !bucketAt(x, y) && [[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]].some(([a, b]) => overRadio(x + a, y + b));
+  /** Dodir na radiju: kratak mijenja postaju, a dulji ostaje ono što je i bio (povlačenje pogleda, udarac čekićem). */
+  let tapR: { id: number; x: number; y: number; t: number } | null = null;
   const active = new Map<number, { x: number; y: number }>(); let looking = false, pinch = 0;
   /** Pločica u ruci: `park` je čeka dok je miš na izborniku, `off` je razmak od miša ili prsta do sredine. */
   let park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
@@ -451,24 +455,25 @@ async function main() {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
     sound.start(); active.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { canvas.setPointerCapture(e.pointerId); } catch { /* sintetički događaj */ }
+    tapR = e.pointerType !== 'mouse' && active.size === 1 && working() && !lift && !dunk && !haul && !pick && nearRadio(e.clientX, e.clientY) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     if (e.button === 2 || e.button === 1 || active.size > 1 || eyeOn || eyeHeld) {
       // drugi prst: vrati pločicu ako ju je prvi tek dotaknuo, pa čekaj je li to okret ili pogled
       if ((phase === 'place' && dropT < 0 || canWrist()) && active.size === 2 && !eyeOn && !eyeHeld) { if (phase === 'place' && ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } if (phase === 'place') park = true; const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
       looking = true; ptr.down = false; pinch = 0; ui.power(0, 0, 0); return;
     }
-    if (!working()) return;
+    if (!working()) return; if (tapR && (phase !== 'bed' || wiping) && mix?.mode !== 'stir') return;
     if (dunk) { if (dunk.t > 2.6) endDunk(); return; } if (rest) { if (rest.kind === 'smoke') rest.stop = true; return; }
     if (mix) { Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 0, t0: now, touch: e.pointerType === 'touch', over: true }); return; }
     if (pick) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); setPos(); pickAt(); return; }
     if (!busy() && phase !== 'place' && !lift && !haul && egg(e.clientX, e.clientY)) return;
     const pz = busy() || phase === 'place' ? null : overPause(e.clientX, e.clientY); if (pz) { startRest(pz); return; }
     const kb = phase === 'place' || lift || haul ? null : bucketAt(e.clientX, e.clientY); if (kb) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); pend = { B: kb, x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
-    const onR = phase !== 'bed' || wiping ? overRadio(e.clientX, e.clientY) : null; if (onR) { if (e.pointerType === 'touch') menuTill = now + 5; else useRadio(room.radio.group.worldToLocal(onR.point.clone()).x > 0.012 ? 'next' : 'power'); return; }
+    const onR = phase !== 'bed' || wiping ? overRadio(e.clientX, e.clientY) : null; if (onR) { useRadio(room.radio.group.worldToLocal(onR.point.clone()).x > 0.012 ? 'next' : 'power'); return; }
     Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 0, t0: now, touch: e.pointerType === 'touch', over: true });
     if (phase === 'place' && dropT < 0) {
       if (ptr.touch) { aimP.x = tile.x; aimP.z = tile.z; } held.copy(aimP); if (ptr.touch) { onTile = grabTile(); keepTile(); /* prst vuče od bilo kuda, pa ne mora zaklanjati pločicu */ } else if (park && !grabTile()) { park = false; off.set(0, 0, 0); ptr.down = false; setPos(); return; } else onTile = true;
     }
-    setPos(); if (ptr.touch) { hp.x = aimP.x; hp.z = aimP.z; prev.copy(hp); }
+    setPos(); if (ptr.touch) { hp.x = aimP.x; hp.z = aimP.z; if (phase === 'bed' && !wiping && radio.under(hp.x, hp.z, 0.03)) hp.y = Math.max(hp.y, radio.top + 0.03); /* čekić dođe odozgo, a ne kroz kućište */ prev.copy(hp); }
   });
   canvas.addEventListener('pointermove', e => {
     const a = active.get(e.pointerId), dx = a ? e.clientX - a.x : 0, dy = a ? e.clientY - a.y : 0; if (a) { a.x = e.clientX; a.y = e.clientY; }
@@ -503,6 +508,7 @@ async function main() {
   let nudged = false;
   const up = (e: PointerEvent) => {
     active.delete(e.pointerId); const seen = looking; if (looking && !active.size && !eyeHeld) { looking = false; two = null; }
+    if (tapR && e.pointerId === tapR.id) { const r = tapR; tapR = null; if (e.type === 'pointerup' && e.timeStamp - r.t < (phase === 'bed' && !wiping ? 260 : 450) && Math.hypot(e.clientX - r.x, e.clientY - r.y) < 14) { if (ptr.down && ptr.id === r.id) { ptr.down = nudged = false; ui.power(0, 0, 0); } useRadio('next'); return; } }
     if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); } else if (B === PROPS.pot) dip(); else if (phase === 'spread' && !wiping) scoop(); return; }
     if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
     if (!working() || e.type === 'pointercancel') { nudged = false; return; }
@@ -1051,7 +1057,7 @@ async function main() {
     if (w && now > gruntAt && Math.abs(body.h - hSlow) > 0.17) { sound.grunt(0.35 + 0.5 * tire + (body.h > hSlow ? 0.2 : 0)); if (body.h > hSlow) sound.kneePop(); gruntAt = now + 2.6; tire += 0.06; }
     [PROPS.bucket, PROPS.water, PROPS.pot].forEach((B, i) => bucketAO.value[i].set(B.x, B.z, B.r * 0.8, i < 2 || pot.group.visible ? B.h : 0)); refresh(room.radio.group, radio.broken > 0, pot.group.visible); water.update(dt, groundAt); mortar.update(dt, cam, room.bucket.position.y); smoke.scale.value = innerHeight * scale; smoke.update(dt, now);
     // na prerijetkoj masi pločica sama tone
-    if (phase === 'bed' && laid && !tileBroken && !lift && !riding && w && adhesive.runny > 0.15 && tile.y > 0.0022 && (sinkAt += dt) > 0.5) { sinkAt = 0; tile.y -= 0.00014 * adhesive.runny; adhesive.squeeze(tile); info = adhesive.info(tile); } eggStep(dt); if (hops.length) hopStep(dt); radio.update(dt); bits.update(dt); radio.lit = settings.radio && !radio.broken; v1.copy(room.radio.group.position).sub(cam.position); sound.placeRadio(v1.length(), v1.normalize().dot(v2.set(1, 0, 0).applyQuaternion(cam.quaternion)) * 0.8);
+    if (phase === 'bed' && laid && !tileBroken && !lift && !riding && w && adhesive.runny > 0.15 && tile.y > 0.0022 && (sinkAt += dt) > 0.5) { sinkAt = 0; tile.y -= 0.00014 * adhesive.runny; adhesive.squeeze(tile); info = adhesive.info(tile); } eggStep(dt); if (hops.length) hopStep(dt); radio.update(dt); bits.update(dt); radio.lit = settings.radio && !radio.broken; v1.copy(room.radio.group.position).sub(cam.position); sound.placeRadio(v1.length(), v1.normalize().dot(v2.set(1, 0, 0).applyQuaternion(cam.quaternion)) * 0.8, v1.dot(cam.getWorldDirection(v2)));
     if (phase !== 'title') { sound.breathe(tire); sound.motion(tool ? hv.length() : 0, w ? vb.length() : 0); }
 
     // ---- koji je alat u ruci ----
@@ -1071,7 +1077,7 @@ async function main() {
         else if (walking) { v2.set(body.x, 0, body.z).addScaledVector(fwd, 0.5).addScaledVector(right, 0.1); aimP.lerp(v2, damp(6)); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); }
       } const press = ptr.down && !looking; goal.copy(aimP); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
       // dokle čovjek može dohvatiti s nagnutim trupom
-      v1.set(goal.x - base.x, 0, goal.z - base.z); const far = Math.sqrt(Math.max(0.04, 0.88 * 0.88 - base.y * base.y)); 
+      v1.set(goal.x - base.x, 0, goal.z - base.z); const onRadio = tool === hammer && !radio.broken && radio.under(aimP.x, aimP.z, 0.03) /* čekić cilja radio: ruka ide na njega odozgo, a do vrha dosegne dalje nego do poda */, far = Math.sqrt(Math.max(0.04, 0.88 * 0.88 - (base.y - (onRadio ? radio.top : 0)) ** 2));
       // predaleko: priđi na koljenima, pa tek onda posegni
       const lack = v1.length() - far * 0.9; let over = 0; push.set(0, 0, 0); pull.copy(drift);
       if (walking || looking || keys.size) { drift.set(0, 0, 0); pull.set(0, 0, 0); follow.set(0, 0, 0); } else if (scoopT < 0 && !dunk && !back) {
@@ -1083,7 +1089,7 @@ async function main() {
       }
       pull.sub(drift); if (pull.length() < 0.003) pull.set(0, 0, 0); else pull.multiplyScalar(3.4).clampLength(0, 0.55);
       if (v1.length() > far) { v1.setLength(far); goal.x = base.x + v1.x; goal.z = base.z + v1.z; }
-      if (scoopT < 0 && !radio.broken && tool !== sucker && !(tool === hammer && radio.under(goal.x, goal.z, 0.03))) radio.keepOut(goal, tool === trowel || tool === floatT ? 0.15 : 0.085, 0.07);
+      if (scoopT < 0 && !radio.broken && tool !== sucker && !onRadio) radio.keepOut(goal, tool === trowel || tool === floatT ? 0.15 : 0.085, 0.07);
       // koliko alat zauzima po x i z, pa toliko staje prije zida
       const [ax, az, ay] = tool === trowel ? [0.14, 0.035, yaw] : tool === floatT ? [0.122, 0.048, yaw] : tool === sponge ? [0.08, 0.055, sponge.root.rotation.y] : tool === hammer ? [0.035, 0.06, 0] : [0.05, 0.05, 0], cy = Math.abs(Math.cos(ay)), sy = Math.abs(Math.sin(ay)), wx = Math.max(0.045, cy * ax + sy * az), wz = Math.max(0.045, sy * ax + cy * az), foot = tool === sponge ? 0.095 : Math.min(0.075, ax);
       const walls = (p: THREE.Vector3) => { p.x = clamp(p.x, wx, 2.4 - wx); p.z = clamp(p.z, wz, HALL.end - wz); };
@@ -1091,6 +1097,7 @@ async function main() {
         walls(goal); const sx = base.x + torso.x, sz = base.z + torso.z;
         for (const S of Object.values(solids)) {
           // predmet je čvrst: na nisku hrpu ruka se popne, a visoki obiđe
+          if (onRadio && S === solids.radio) { over = Math.max(over, radio.top + 0.008); continue; }
           if (S === solids.pipe || S.y1 < 0.03 || S === solids.radio) { if (S !== solids.radio) continue; } else { const d = flat(S, goal.x, goal.z) - foot; if (d < 0) { if (S.y1 < 0.12 && S !== solids.stack) shelf = Math.max(shelf, S.y1 + 0.006); else { goal.x -= outward.nx * d; goal.z -= outward.nz * d; } } }
           // podlaktica prelazi iznad, a dok radiš tijelo se pomakne u stranu
           const dx = goal.x - sx, dz = goal.z - sz; let worst = 0, u = 0; for (let k = 2; k <= 9; k++) { const q = k / 10, d = 0.055 - flat(S, sx + dx * q, sz + dz * q); if (d > worst) { worst = d; u = q; } } if (worst <= 0) continue;

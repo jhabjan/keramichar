@@ -5,7 +5,7 @@ import type { Station } from './stations.ts';
 export class Sound {
   private ctx: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer;
   private layers = {} as Record<'wet' | 'teeth' | 'grit' | 'ring' | 'rubber' | 'cloth' | 'knee', { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode }>; private radioG!: GainNode; private next = 0; private step = 0; private timer = 0;
-  private _on = true; private _radio = true; private _station: Station = 'max'; private live: HTMLAudioElement | null = null; private liveG!: GainNode; private hiss!: GainNode; private box!: GainNode; private pan!: StereoPannerNode; private dead = false; private lost = false; private wait = 0;
+  private _on = true; private _radio = true; private _station: Station = 'max'; private live: HTMLAudioElement | null = null; private liveG!: GainNode; private hiss!: GainNode; private box!: GainNode; private pan!: StereoPannerNode; private shade!: BiquadFilterNode; private face!: GainNode; private dead = false; private lost = false; private wait = 0;
   /** Zove se kad prijenos nije dostupan pa radio prelazi na glazbu iz igre. */
   onLost: () => void = () => {};
   start() {
@@ -25,8 +25,11 @@ export class Sound {
     { let br = 0, drag = 0.7, want = 0.7; const fade = sr * 0.08; for (let i = 0; i < wd.length; i++) { if (i % 900 === 0) want = 0.45 + Math.random() * 0.55; drag += (want - drag) * 0.0009; const w = Math.random() * 2 - 1; br = br * 0.955 + w * 0.045; wd[i] = (br * 3.4 + w * 0.05 + gd[i] * 0.12) * drag * Math.min(1, i / fade, (wd.length - i) / fade); } }
     const layer = (buf: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = buf; src.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; src.connect(fl).connect(g).connect(this.out); src.start(0, Math.random() * 2); return { g, f: fl, s: src }; };
     this.layers = { wet: layer(mush, 'lowpass', 900, 0.6), teeth: layer(this.noise, 'bandpass', 3400, 2.2), grit: layer(grit, 'highpass', 1700, 0.5), ring: layer(this.noise, 'bandpass', 5300, 14), rubber: layer(this.noise, 'bandpass', 640, 1.1), cloth: layer(this.noise, 'bandpass', 1500, 0.5), knee: layer(grit, 'lowpass', 850, 0.7) };
-    this.radioG = c.createGain(); this.radioG.gain.value = 0; this.box = c.createGain(); this.pan = c.createStereoPanner(); this.box.connect(this.pan).connect(this.out);
-    this.liveG = c.createGain(); this.liveG.gain.value = 0; const h2 = c.createBiquadFilter(), l2 = c.createBiquadFilter(), pk = c.createBiquadFilter(); h2.type = 'highpass'; h2.frequency.value = 230; l2.type = 'lowpass'; l2.frequency.value = 4800; pk.type = 'peaking'; pk.frequency.value = 1500; pk.gain.value = 5; this.liveG.connect(h2).connect(pk).connect(l2).connect(this.box);
+    this.radioG = c.createGain(); this.radioG.gain.value = 0; this.box = c.createGain(); this.pan = c.createStereoPanner();
+    // iz kutije: izravan zvuk ovisi o tome kamo je glava okrenuta, a odjek kupaonice čuje se sa svih strana jednako
+    this.shade = c.createBiquadFilter(); this.shade.type = 'lowpass'; this.shade.frequency.value = 5000; this.shade.Q.value = 0.4; this.face = c.createGain(); this.face.gain.value = 0.4; this.box.gain.value = 0.5; this.box.channelCount = 1; this.box.channelCountMode = 'explicit'; /* jedan zvučnik, dakle mono */
+    this.box.connect(this.shade).connect(this.face).connect(this.pan).connect(this.out); const walls = c.createGain(); walls.gain.value = 0.07; this.box.connect(walls).connect(rev);
+    this.liveG = c.createGain(); this.liveG.gain.value = 0; const h2 = c.createBiquadFilter(), l2 = c.createBiquadFilter(), pk = c.createBiquadFilter(); h2.type = 'highpass'; h2.frequency.value = 280; l2.type = 'lowpass'; l2.frequency.value = 4800; pk.type = 'peaking'; pk.frequency.value = 1500; pk.gain.value = 5; this.liveG.connect(h2).connect(pk).connect(l2).connect(this.box);
     this.hiss = c.createGain(); this.hiss.gain.value = 0; const hs = c.createBufferSource(), hf = c.createBiquadFilter(); hs.buffer = this.noise; hs.loop = true; hf.type = 'bandpass'; hf.frequency.value = 2100; hf.Q.value = 0.5; hs.connect(hf).connect(this.hiss).connect(this.box); hs.start();
     const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; this.radioG.connect(hp).connect(lp).connect(this.box);
     this.next = c.currentTime + 0.3; this.timer = window.setInterval(() => this.tune(), 120); this.applyRadio();
@@ -34,8 +37,8 @@ export class Sound {
   set on(v: boolean) { this._on = v; if (this.ctx) this.out.gain.setTargetAtTime(v ? 0.8 : 0, this.ctx.currentTime, 0.05); }
   set radio(v: boolean) { if (v !== this._radio) { this._radio = v; this.lost = false; this.applyRadio(); } }
   set station(v: Station) { if (v !== this._station) { this._station = v; this.lost = false; this.applyRadio(); } }
-  /** Udaljenost i strana s koje radio svira. */
-  placeRadio(dist: number, side: number) { if (!this.ctx) return; const t = this.ctx.currentTime; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)), t, 0.1); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
+  /** Udaljenost, strana i smjer radija: `front` je 1 kad gledaš ravno u njega, 0 kad je sa strane, a -1 kad ti je iza leđa. Straga je tiši i mukliji. */
+  placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)), t, 0.1); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
   /** Uključi ono što radio treba svirati: prijenos uživo ili glazbu iz igre. */
   private applyRadio() {
     const c = this.ctx; if (!c) return; const t = c.currentTime, on = this._radio && !this.dead, live = on && !this.lost && this._station !== 'game', key = live ? STATIONS[this._station].url : '';
