@@ -148,3 +148,10 @@ button:disabled{opacity:.42;cursor:default;transform:none}
 .eye svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;pointer-events:none}
 @media (max-height:480px){#ui .eye{--low:18px}}
 @media (max-width:640px),(max-height:480px){#ui .eye{--pad:84px;--low:calc(var(--ch,100px) + 16px);right:calc(10px + (var(--pad) - 46px)/2 + var(--sar));width:46px;height:46px;opacity:.8}}
+/* gumb za zglob: lijevi palac okreće šaku dok drugi prst vuče; stoji iznad upute */
+#ui .knob{position:absolute;left:calc(22px + var(--sal));bottom:calc(var(--ch,100px) + 118px + var(--sab));width:88px;height:88px;min-height:0;padding:0;border-radius:50%;display:block;touch-action:none;background:rgba(28,25,21,.5);border:1px solid rgba(255,240,210,.3);color:rgba(255,240,210,.92);box-shadow:none}
+#ui .knob[hidden],#ui:has(.panel) .knob{display:none}#ui .knob.on{border:2px solid var(--yellow,#ffc21a)}
+.knob i{position:absolute;inset:9px 16px 25px;display:grid;place-items:center;pointer-events:none}.knob svg{width:54px;height:54px;fill:currentColor;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+.knob small{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:700 14px/1 var(--sans);font-variant-numeric:tabular-nums;pointer-events:none}.knob.on small{color:var(--yellow,#ffc21a)}
+@media (max-height:480px){#ui .knob{bottom:calc(var(--ch,60px) + 48px + var(--sab))}}
+.slider.wrist .auto{min-width:78px}.slider.wrist.free input{opacity:.4}.slider.wrist.free output{color:var(--soft)}

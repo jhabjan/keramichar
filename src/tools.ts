@@ -132,7 +132,7 @@ export function makeTrowel(tex: Tex, hand: Hand, mortar: THREE.Material, low: bo
   const h = hand.make(); h.position.set(0, 0.066, 0.046);
   // desna šaka: nadlanica gore, prsti između drške i lima, palac lijevo
   h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); root.add(h); shadow(root);
-  return { ...held(root, h, -1.1, 0.57), lump: lumpMesh };
+  return { ...held(root, h, -1.1, 0.57), slack: 0.5, lump: lumpMesh };
 }
 
 /** Gumeni čekić; ishodište je točka udarca. `swing` se okreće oko šake. */

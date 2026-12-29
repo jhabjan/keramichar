@@ -5,7 +5,7 @@ import type { Lang } from './i18n/index.ts';
 import { calculate, isSliver } from './quantities.ts';
 import type { JobInput } from './quantities.ts';
 import type { Settings } from './save.ts';
-import { ROOM, checkOrder } from './modes.ts';
+import { ROOM, checkOrder, storeOrder } from './modes.ts';
 import type { Mode, Order } from './modes.ts';
 
 type Child = Node | string | null | false;
@@ -40,7 +40,7 @@ export class UI {
     this.slider.append(this.sName, this.sIn, this.sOut);
     this.sIn.addEventListener('input', () => { this.sOut.value = this.fmt(+this.sIn.value); this.mark(); this.onSlide(+this.sIn.value); });
     this.hud.append(el('div', { class: 'top' }, this.gauges, this.topRow), el('div', { class: 'bottom' }, this.hintEl, el('div', { class: 'sliders' }, this.slider), this.actions), this.smsEl, this.powerEl);
-    this.padEl = this.makePad(); this.hud.append(this.padEl, this.eyeEl);
+    this.padEl = this.makePad(); this.hud.append(this.padEl, this.eyeEl, this.knob);
     // na uskom ekranu poruka stane ispod mjerača, koliko god redaka imao
     new ResizeObserver(() => this.hud.style.setProperty('--gh', `${this.gauges.offsetHeight}px`)).observe(this.gauges);
     // visina klizača i gumba bez upute: kružić za hodanje stoji tik iznad njih
@@ -131,16 +131,32 @@ export class UI {
     }
     this.rm.classList.remove('off'); const w = this.rm.offsetWidth / 2 + 10, h = this.rm.offsetHeight; this.rm.style.transform = `translate(${Math.round(Math.max(w, Math.min(innerWidth - w, o.x)))}px,${Math.round(Math.max(72 + h, Math.min(innerHeight - 20, o.y)))}px) translate(-50%,-100%)`;
   }
-  /** Drugi klizač: okret šake u zglobu. Dok ga igrač ne dira, ruka prati potez. */
-  onWrist: { hold: (d: number) => void; set: (v: number) => void; auto: () => void } = { hold: () => {}, set: () => {}, auto: () => {} };
-  private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: -50, max: 50, step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
-  wrist(o: { v: number; hand: boolean } | null) {
-    this.wEl.hidden = !o; if (!o) return;
+  /** Okret šake u zglobu: na računalu klizač, na dodir okrugli gumb za lijevi palac, da se šaka okreće i dok drugi prst vuče. Dok ga igrač ne dira, ruka prati potez. */
+  onWrist: { hold: (d: number) => void; set: (v: number) => void; turn: (v: number) => void; auto: () => void } = { hold: () => {}, set: () => {}, turn: () => {}, auto: () => {} };
+  private knobArm = el('i'); private knobOut = el('small'); private knob = this.makeKnob();
+  private makeKnob() {
+    const b = el('button', { class: 'knob', type: 'button', hidden: true }, this.knobArm, this.knobOut); let id = -1, x = 0, far = 0, t0 = 0;
+    this.knobArm.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 14h38v7H5z"/><path d="M9 21v4M15 21v4M21 21v4M27 21v4M33 21v4M39 21v4" /><path d="M24 14V5" /></svg>';
+    b.addEventListener('pointerdown', e => { if (id >= 0 || e.button) return; e.preventDefault(); id = e.pointerId; x = e.clientX; far = 0; t0 = e.timeStamp; try { b.setPointerCapture(id); } catch { /* sintetički događaj */ } });
+    b.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - x; if (far < 5 && Math.abs(d) < 5) return; far = 9; x = e.clientX; this.onWrist.turn(d * 0.9); });
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; if (e.type === 'pointerup' && !far && e.timeStamp - t0 < 450) this.onWrist.auto(); };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); b.addEventListener('contextmenu', e => e.preventDefault());
+    b.addEventListener('click', e => { if (e.detail === 0) this.onWrist.auto(); }); /* tipkovnica i čitači ekrana */
+    return b;
+  }
+  private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: -100, max: 100, step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
+  wrist(o: { v: number; hand: boolean; knob: boolean } | null) {
+    this.wEl.hidden = !o || o.knob; this.knob.hidden = !o?.knob; if (!o) return;
+    if (o.knob) {
+      const k = `${o.v} ${o.hand} ${current()}`; if (k === this.wKey) return; this.wKey = k; this.knobArm.style.transform = `rotate(${o.v}deg)`; this.knobOut.textContent = o.hand ? `${o.v}°` : t('btn.auto');
+      this.knob.classList.toggle('on', o.hand); this.knob.setAttribute('aria-label', `${t('g.wrist')}: ${this.knobOut.textContent}`); return;
+    }
     if (this.wLang !== current()) {
-      this.wLang = current(); this.wKey = ''; this.wEl.replaceChildren(el('span', {}, t('g.wrist')), this.wIn, this.wOut, this.wAuto); this.wIn.setAttribute('aria-label', t('g.wrist')); this.turners(d => this.onWrist.hold(-d), this.wIn); this.wAuto.textContent = t('btn.auto'); this.wAuto.title = t('btn.autoTip');
+      this.wLang = current(); this.wKey = ''; this.wEl.replaceChildren(el('span', {}, t('g.wrist')), this.wIn, this.wOut, this.wAuto); this.wIn.setAttribute('aria-label', t('g.wrist')); this.turners(d => this.onWrist.hold(-d), this.wIn); this.wAuto.title = t('btn.autoTip');
       this.wIn.oninput = () => { this.wKey = ''; this.onWrist.set(+this.wIn.value); }; if (!this.wEl.parentElement) this.slider.before(this.wEl);
     }
-    const key = `${o.v} ${o.hand}`; if (key === this.wKey) return; this.wKey = key; this.wIn.value = String(o.v); this.wOut.value = `${o.v}°`; this.wIn.style.setProperty('--p', String((o.v + 50) / 100)); this.wAuto.classList.toggle('main', !o.hand); this.wAuto.setAttribute('aria-pressed', String(!o.hand));
+    /* u načinu Auto broja nema i klizač miruje na sredini, da se ništa ne mijenja samo od sebe */
+    const v = o.hand ? o.v : 0, key = `${v} ${o.hand}`; if (key === this.wKey) return; this.wKey = key; this.wIn.value = String(v); this.wOut.value = o.hand ? `${v}°` : '–'; this.wIn.style.setProperty('--p', String((v + 100) / 200)); this.wEl.classList.toggle('free', !o.hand); this.wAuto.textContent = (o.hand ? '' : '✓ ') + t('btn.auto'); this.wAuto.classList.toggle('main', !o.hand); this.wAuto.setAttribute('aria-pressed', String(!o.hand));
   }
   showSlider(v: boolean) { this.slider.classList.toggle('gone', !v); }
   power(x: number, y: number, p: number) { this.powerEl.hidden = p <= 0.02; this.powerEl.style.cssText = `left:${x}px;top:${y}px;--p:${p};--c:${p > 0.82 ? '#d2371b' : '#e0a70e'}`; }
@@ -200,15 +216,15 @@ export class UI {
   /** Majstor prije posla sam izračuna površinu i broj pločica. */
   order(done: (o: Order) => void) {
     let area = '', buy = '', res: Order | null = null; const right = calculate(ROOM);
-    const send = (a: number, b: number) => { res = checkOrder(a, b); this.rebuild?.(); };
+    const send = (a: number, b: number) => { res = checkOrder(a, b); this.rebuild?.(); }, ask = () => { res = storeOrder(); area = num(res.area, 2); buy = String(res.buy); this.rebuild?.(); };
     this.show(() => {
       const read = (v: string) => v.trim() ? Number(v.trim().replace(',', '.')) : NaN, bad = () => !(read(area) >= 0 && read(buy) >= 0);
       const inp = (v: string, unit: string, set: (v: string) => void) => el('span', {}, el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v, disabled: !!res, oninput: (e: Event) => { set((e.target as HTMLInputElement).value); ok.disabled = bad(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !bad()) ok.click(); } }), unit);
       const ok = el('button', { class: 'main', disabled: bad(), onclick: () => send(read(area), read(buy)) }, t('btn.order'));
       return el('section', { class: 'panel order', role: 'dialog', 'aria-label': t('o.title') }, el('h2', {}, t('o.title')), el('p', {}, t('o.text', { w: num(ROOM.roomW / 1000, 2), d: num(ROOM.roomD / 1000, 2) })),
         el('div', { class: 'fields' }, el('label', {}, t('o.area'), inp(area, 'm²', v => { area = v; })), el('label', {}, t('o.buy'), inp(buy, t('q.pcs'), v => { buy = v; }))),
-        res && el('p', { class: res.ok ? 'fine' : 'warn', role: 'status' }, res.ok ? t('o.ok') : t('o.bad', { a: num(right.areaMm2 / 1e6, 2), b: right.buy })),
-        el('div', { class: 'row' }, ...(res ? [el('button', { class: 'main', onclick: () => { const o = res!; this.close(); done(o); } }, t('o.go'))] : [ok, el('button', { onclick: () => send(0, 0) }, t('btn.dunno'))])));
+        res && el('p', { class: res.ok ? 'fine' : 'warn', role: 'status' }, res.store ? t('o.store', { a: num(res.area, 2), b: res.buy }) : res.ok ? t('o.ok') : t('o.bad', { a: num(right.areaMm2 / 1e6, 2), b: right.buy })),
+        el('div', { class: 'row' }, ...(res ? [el('button', { class: 'main', onclick: () => { const o = res!; this.close(); done(o); } }, t('o.go'))] : [ok, el('button', { onclick: ask }, t('btn.dunno'))])));
     });
   }
   /** Upute: koraci posla, kontrole i savjeti. Na mobitelu su prve kontrole za prste. */

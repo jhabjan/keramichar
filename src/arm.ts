@@ -6,7 +6,7 @@ import { inside } from './solid.ts';
 export const UPPER = 0.28, FORE = 0.267, REACH = UPPER + FORE - 0.01;
 const WRIST = new THREE.Vector3(0.004, 0.028, 0.108), RINGS = 96, SIDES = 32;
 
-export interface Held { root: THREE.Object3D; glove: THREE.Object3D; base: THREE.Quaternion; /** koliko se šaka smije okrenuti oko drške */ range: [number, number]; turn: number; /** šaka čvrsto stišće i okreće predmet, pa se ne prilagođava */ lock?: boolean; /** zapešće u prostoru rukavice, kad nije uobičajeno */ wrist?: THREE.Vector3 }
+export interface Held { root: THREE.Object3D; glove: THREE.Object3D; base: THREE.Quaternion; /** koliko se šaka smije okrenuti oko drške */ range: [number, number]; turn: number; /** šaka čvrsto stišće i okreće predmet, pa se ne prilagođava */ lock?: boolean; /** zapešće u prostoru rukavice, kad nije uobičajeno */ wrist?: THREE.Vector3; /** koliko šaka smije leći ukoso na dršku, u radijanima */ slack?: number }
 
 /** Ruka stalne duljine: rame, lakat i zapešće. Kad ne doseže, naginje se trup, a kosti se nikad ne rastežu. */
 export class Arm {
@@ -15,7 +15,7 @@ export class Arm {
   private pos: THREE.BufferAttribute;
   private x = new THREE.Vector3(); private y = new THREE.Vector3(); private z = new THREE.Vector3(); private d = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion();
   /** Kutovi zapešća prema podlaktici: gore-dolje i u stranu (rad). */
-  flex = 0; dev = 0;
+  flex = 0; dev = 0; /** rad gleterom po podu: lakat ne ide iznad ramena */ private floor = 0;
   private inner = new THREE.Vector3(); private bend = 0; private swivel = 0; private t = new THREE.Vector3(); private e = new THREE.Vector3(); private pole = new THREE.Vector3();
   private gx = new THREE.Vector3(); private gy = new THREE.Vector3(); private gz = new THREE.Vector3(); private spin = 0; private side = 0; private fresh = true;
   /** Smjer podlaktice u tlocrtu i koliko je položena; po njemu se ravna alat, da zapešće ostane prirodno. */
@@ -28,7 +28,7 @@ export class Arm {
     const { t, e, pole, shoulder: S, wrist: W } = this; e.copy(S).addScaledVector(d, a).addScaledVector(t.copy(pole).applyAxisAngle(d, f), hgt); t.subVectors(e, W).normalize();
     const dev = Math.asin(THREE.MathUtils.clamp(t.dot(this.gx), -1, 1)), flex = Math.atan2(-t.dot(this.gy), t.dot(this.gz)), over = Math.max(0, Math.abs(flex) - 1.1) + 2.6 * (Math.max(0, dev - 0.36) + Math.max(0, -dev - 0.55));
     let c = 2 * inside(e, 0.056); for (const k of [0.3, 0.6, 0.85]) c += inside(t.lerpVectors(e, W, k), 0.046); c += inside(t.lerpVectors(S, e, 0.3), 0.074) + inside(t.lerpVectors(S, e, 0.6), 0.076);
-    return 14 * c + over + 0.09 * (flex * flex + 1.8 * dev * dev) + 0.05 * f * f;
+    return 14 * c + over + (this.floor ? 9 * Math.max(0, e.y - S.y + this.floor) : 0) + 0.09 * (flex * flex + 1.8 * dev * dev) + 0.05 * f * f;
   }
 
   constructor(mat: THREE.Material) {
@@ -53,9 +53,10 @@ export class Arm {
     h.glove.getWorldPosition(wrist); if (this.fresh) d.copy(shoulder).addScaledVector(right, 0.1).sub(wrist); else d.subVectors(elbow, this.t.copy(z).multiplyScalar(0.1).add(wrist)); d.normalize(); // šaka se oko drške ravna prema podlaktici
     const want = THREE.MathUtils.clamp(Math.atan2(-d.dot(y), d.dot(z)), h.range[0], h.range[1]);
     if (!h.lock) h.turn += (want - h.turn) * (1 - Math.exp(-dt * 12));
-    const side = h.wrist ? 0 : THREE.MathUtils.clamp(d.dot(x) * 0.8, -0.34, 0.34); if (h.wrist) this.side = 0; /* dlan leži na boci i ne naginje se */ this.side += (side - this.side) * (1 - Math.exp(-dt * 10));
+    const side = h.wrist ? 0 : THREE.MathUtils.clamp(d.dot(x) * 0.8, -(h.slack ?? 0.34), h.slack ?? 0.34); if (h.wrist) this.side = 0; /* dlan leži na boci i ne naginje se */ this.side += (side - this.side) * (1 - Math.exp(-dt * 10));
     h.glove.quaternion.copy(h.base).multiply(q.setFromAxisAngle(x.set(1, 0, 0), h.turn)).multiply(this.q2.setFromAxisAngle(y.set(0, 1, 0), this.side));
     h.root.updateMatrixWorld(true); h.glove.localToWorld(wrist.copy(h.wrist ?? WRIST));
+    this.floor = h.slack === undefined ? 0 : h.range[0] > 0 ? 0.15 : 0.06;
     // 2. lakat iz kosinusnog poučka
     d.copy(wrist).sub(shoulder); let len = d.length(); this.shoulder.copy(shoulder);
     if (len > REACH) { this.shoulder.copy(wrist).addScaledVector(d, -REACH / len); len = REACH; }

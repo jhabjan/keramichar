@@ -96,12 +96,14 @@ Posao je isti, ali pravila i rječnik nisu.
 | Lijevi klik | radi alatom; drži i vuci |
 | Klik s pločicom | spušta je; ako si blizu, križići je sami navedu |
 | Desna tipka | pogled oko sebe |
-| Kotačić | nagni se bliže, a s pločicom u ruci je okreće |
+| Kotačić | okreće šaku s gleterom (i dok vučeš) ili pločicu; inače te naginje bliže |
+| <kbd>Ctrl</kbd> + kotačić | nagni se bliže |
+| <kbd>Shift</kbd> + kotačić | kut gletera ili sitan okret pločice |
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ili strelice | hodanje na koljenima |
 | <kbd>R</kbd> i <kbd>F</kbd> | digni se i spusti |
 | <kbd>Q</kbd> i <kbd>E</kbd> | okret šake s gleterom ili okret pločice |
 
-📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, dva prsta gledaju ili okreću pločicu, a širenje prstiju te nagne bliže.
+📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, okrugli gumb lijevo okreće šaku s gleterom i dok vučeš, dva prsta gledaju ili okreću pločicu, a širenje prstiju te nagne bliže.
 
 Pune upute su u igri, pod „Kako se igra”.
 

@@ -5,7 +5,7 @@ import type { JobInput } from './quantities.ts';
 export type Mode = 'pro' | 'it';
 export type Ask = 'turn' | 'quiet' | 'clean';
 export type Rank = 'junior' | 'medior' | 'senior';
-export interface Order { area: number; buy: number; ok: boolean }
+export interface Order { area: number; buy: number; ok: boolean; /** izračunalo je skladište, a ne igrač */ store?: boolean }
 /** Dopuštena odstupanja: zadnja četiri polja vrijede za pet zvjezdica. */
 export interface Limits { fill: number; tilt: number; lip: number; joint: number; mess: number; mix: [number, number]; mean: number; min: number; haze: number; fill5: number; tilt5: number; lip5: number; mean5: number; haze5: number }
 export const LIMITS: Record<Mode, Limits> = {
@@ -21,6 +21,10 @@ export const DRY = 1.25;
 /** Prostorija za koju majstor naručuje pločice; ista je i u igri. */
 export const ROOM: JobInput = { roomW: 2400, roomD: 2200, tileW: 400, tileD: 400, joint: 3, edge: 8, thick: 9, bed: 4, reservePct: 10 };
 export const checkOrder = (area: number, buy: number): Order => { const q = calculate(ROOM), a = q.areaMm2 / 1e6; return { area, buy, ok: Math.abs(area - a) < 0.051 && buy >= q.buy - 1 && buy <= q.buy + 3 }; };
+/** Skladište uvijek izračuna točno i ne kvari ocjenu. */
+export const storeOrder = (): Order => { const q = calculate(ROOM); return { area: q.areaMm2 / 1e6, buy: q.buy, ok: true, store: true }; };
+/** Starije spremljene igre za procjenu skladišta imaju nule. */
+export const byStore = (o: Order) => !!o.store || (!o.area && !o.buy);
 
 export interface Career {
   mode: Mode; clock: number; order: Order | null; late: boolean;
