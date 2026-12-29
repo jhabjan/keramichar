@@ -31,20 +31,40 @@ Realistična 3D igra keramičara iz prvog lica. Imaš prazan pod, kantu, gleter 
 4. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
 5. 🧽 **Zafugiraj, operi i zovi investitora.** Pet zvjezdica ili reklamacija.
 
+<div align="center">
+<img src="docs/lom.webp" alt="Animacija: čekić razbije libelu u komade, a zatim pukne i pločica" width="100%"><br>
+<sub><b>Rekao sam nježno!</b></sub>
+</div>
+
+### S gradilišta
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/ljepilo.jpg" alt="Ruka gleterom grabi ljepilo iz kante"><br><sub>Dodaj jedno jaje, bolje drži.</sub></td>
-    <td width="50%"><img src="docs/gleter.jpg" alt="Nazubljeni gleter razvlači ljepilo po podu"><br><sub>Prvi simulator u kojem je fuga važnija od priče.</sub></td>
+    <td width="50%"><img src="docs/voda.jpg" alt="Voda se ulijeva u kantu"><br><sub>Prvo voda, pa prah. Nikad obrnuto.</sub></td>
+    <td width="50%"><img src="docs/mijesanje.jpg" alt="Bušilica s mješalicom miješa ljepilo u kanti"><br><sub>Miješaj dok ne bude kao puding.</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/ljepilo.jpg" alt="Ruka gleterom grabi ljepilo iz kante"><br><sub>Zagrabi. Ne štedi, nije tvoje.</sub></td>
+    <td><img src="docs/gleter.jpg" alt="Nazubljeni gleter razvlači ljepilo po podu"><br><sub>Brazde u istom smjeru. Kao u crtankama.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/polaganje.jpg" alt="Ruka vakuumskim držačem spušta pločicu na ljepilo"><br><sub>Milimetar lijevo. Ne, drugi lijevo.</sub></td>
     <td><img src="docs/libela.jpg" alt="Libela na pločici i gumeni čekić u ruci"><br><sub>Libela nije čekić. Čekić nije libela.</sub></td>
-    <td><img src="docs/spuzva.jpg" alt="Ruka spužvom briše pločice ispod grafita"><br><sub>Ljepilo obriši odmah, dok je svježe.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/grafit.jpg" alt="Grafit Developers Hrvatska Relaxed na zidu iznad svježeg ljepila"><br><sub>Umjetnost je ostala od prethodne ekipe.</sub></td>
+    <td><img src="docs/krhotine.jpg" alt="Ruka skuplja krhotine razbijene pločice"><br><sub>Tko razbije, taj i kupi.</sub></td>
+    <td><img src="docs/fugiranje.jpg" alt="Ruka gumenom gladilicom utiskuje fugu"><br><sub>Fuga je važnija od priče.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/cijedenje.jpg" alt="Dvije ruke cijede spužvu iznad kante"><br><sub>Iscijedi je k’o investitor majstora.</sub></td>
     <td><img src="docs/pauza.jpg" alt="Keramičar na pauzi drži bocu mineralne vode"><br><sub>Pauza je dio tehnologije.</sub></td>
   </tr>
 </table>
+
+<div align="center">
+<img src="docs/grafit.jpg" alt="Grafit Developers Hrvatska Relaxed na zidu iznad svježeg ljepila" width="100%"><br>
+<sub>Umjetnost je ostala od prethodne ekipe.</sub>
+</div>
 
 📻 **Nema gradilišta bez radija.** Svira pravi radio uživo, a postaju biraš sam. Ako ti se pjesma ne sviđa, tu je i čekić.
 
@@ -53,6 +73,8 @@ Realistična 3D igra keramičara iz prvog lica. Imaš prazan pod, kantu, gleter 
 ## Dva lika
 
 Posao je isti, ali pravila i rječnik nisu.
+
+<img src="docs/likovi.jpg" alt="Izbor lika u igri: Majstor ili IT-jevac u prekvalifikaciji" width="100%">
 
 | 👷 Majstor | 💻 IT-jevac u prekvalifikaciji |
 | --- | --- |
