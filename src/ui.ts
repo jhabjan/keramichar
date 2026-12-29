@@ -9,6 +9,8 @@ import { ROOM, checkOrder } from './modes.ts';
 import type { Mode, Order } from './modes.ts';
 
 type Child = Node | string | null | false;
+/** Kontakt autora, na naslovnici uz potpis. */
+const MAIL = 'habjan@gmail.com';
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Partial<Record<string, unknown>> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(p)) if (k === 'class') e.className = v as string; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener); else if (k in e) (e as unknown as Record<string, unknown>)[k] = v; else e.setAttribute(k, String(v));
@@ -67,7 +69,7 @@ export class UI {
     const draw = () => this.title.replaceChildren(
       el('div', {}, el('h1', { 'aria-label': 'Keramichar Simulator 2027' }, el('div', { class: 'tiles', 'aria-hidden': 'true' }, ...[...'KERAMICHAR'].map(c => el('span', {}, c)))), el('p', { class: 'sub' }, t('app.sub')), el('p', { class: 'tag' }, t('app.tag'))),
       el('div', { class: 'row' }, canContinue && el('button', { class: 'main', onclick: on.cont }, t('btn.continue')), el('button', { class: canContinue ? '' : 'main', onclick: on.start }, t(canContinue ? 'btn.newGame' : 'btn.start')),
-        el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')), el('p', { class: 'credit' }, el('b', { onclick: () => this.onTop.version() }, `KERAMICHAR v.${version}. alpha`), ' by ', el('b', {}, 'HABJAN'), this.count !== null && el('small', { class: 'count' }, t('count.all', { v: num(this.count, 0) })))));
+        el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')), el('p', { class: 'credit' }, el('b', { onclick: () => this.onTop.version() }, `KERAMICHAR v.${version}. alpha`), ' by ', el('b', {}, 'HABJAN'), el('a', { class: 'mail', href: `mailto:${MAIL}` }, MAIL), this.count !== null && el('small', { class: 'count' }, t('count.all', { v: num(this.count, 0) })))));
     draw(); this.titleDraw = draw;
   }
   private titleDraw: (() => void) | null = null;
