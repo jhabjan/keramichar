@@ -43,6 +43,9 @@ export class UI {
     this.padEl = this.makePad(); this.hud.append(this.padEl);
     // na uskom ekranu poruka stane ispod mjerača, koliko god redaka imao
     new ResizeObserver(() => this.hud.style.setProperty('--gh', `${this.gauges.offsetHeight}px`)).observe(this.gauges);
+    // visina klizača i gumba bez upute: kružić za hodanje stoji tik iznad njih
+    const low = this.hintEl.parentElement!, fit = new ResizeObserver(() => { const top = [...low.children].filter(q => q !== this.hintEl).map(q => q.getBoundingClientRect()).filter(r => r.height).map(r => r.top); this.hud.style.setProperty('--ch', `${top.length ? Math.round(low.getBoundingClientRect().bottom - Math.min(...top)) : 0}px`); });
+    fit.observe(low); for (const q of low.children) fit.observe(q);
     this.root.append(this.hud, this.title); this.progress(0);
     const top = () => this.topRow.replaceChildren(el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
     top(); onLang(() => { top(); this.lastBtns = ''; this.rebuild?.(); });
@@ -50,7 +53,7 @@ export class UI {
   private padEl: HTMLElement; set padOn(v: boolean) { this.padEl.hidden = !v; }
   private makePad() {
     const knob = el('i'), pad = el('div', { class: 'pad', 'aria-hidden': 'true' }, knob); let id = -1;
-    const mv = (e: PointerEvent) => { if (e.pointerId !== id) return; const r = pad.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * 26}px,${y * 26}px)`; this.onPad(x, y); };
+    const mv = (e: PointerEvent) => { if (e.pointerId !== id) return; const r = pad.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * r.width / 4}px,${y * r.width / 4}px)`; this.onPad(x, y); };
     const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; knob.style.transform = ''; this.onPad(0, 0); };
     pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); mv(e); }); pad.addEventListener('pointermove', mv); pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); return pad;
   }
@@ -130,7 +133,9 @@ export class UI {
   power(x: number, y: number, p: number) { this.powerEl.hidden = p <= 0.02; this.powerEl.style.cssText = `left:${x}px;top:${y}px;--p:${p};--c:${p > 0.82 ? '#d2371b' : '#e0a70e'}`; }
   sms(raw: string) {
     const [who, text] = raw.split('|'); const name = t(`sms.${who as 'inv' | 'wife' | 'stef' | 'mum' | 'nbr' | 'gran' | 'plumb' | 'shop' | 'miro' | 'rep' | 'dev' | 'pipe' | 'duck' | 'pm' | 'scrum' | 'ci' | 'qa' | 'lead' | 'boss'}`);
-    this.smsEl.replaceChildren(el('b', {}, name), text); this.smsEl.classList.remove('off'); clearTimeout(this.smsT); this.smsT = window.setTimeout(() => this.smsEl.classList.add('off'), 3200 + text.length * 55);
+    const x = el('button', { class: 'x', 'aria-label': t('btn.close'), title: t('btn.close'), onclick: () => { clearTimeout(this.smsT); x.blur(); this.smsEl.classList.add('off'); } });
+    x.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    this.smsEl.replaceChildren(x, el('b', {}, name), text); this.smsEl.classList.remove('off'); clearTimeout(this.smsT); this.smsT = window.setTimeout(() => this.smsEl.classList.add('off'), 3200 + text.length * 55);
   }
   get open() { return !!this.panel; }
   close() { this.panel?.remove(); this.panel = null; this.rebuild = null; }
