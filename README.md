@@ -70,9 +70,11 @@ U razvojnom načinu stanje igre je dostupno u konzoli kao `window.K`.
 
 Traže se majstori svih profila: programeri, dizajneri, prevoditelji, testeri i pravi keramičari. Kako početi piše u [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Napomena
+## Licenca
 
-Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih proizvoda i radio stanica pripadaju njihovim vlasnicima, koji s ovom igrom nisu povezani.
+Kod je pod licencom [MIT](LICENSE): smiješ ga koristiti, mijenjati i dijeliti, i komercijalno, uz navođenje autora (KERAMICHAR by HABJAN).
+
+Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih proizvoda i radio stanica pripadaju njihovim vlasnicima, koji s ovom igrom nisu povezani. Licenca MIT ne daje prava na njih.
 
 ## In English
 
@@ -80,4 +82,4 @@ A realistic first-person tiling simulator that runs in the browser, on desktop a
 
 Play: https://beegoesmoo.co.uk/keramichar/
 
-To run it locally you need Node.js 24 or newer: `npm install`, then `npm run dev`. Contributions are welcome, and issues and pull requests in English are fine.
+To run it locally you need Node.js 24 or newer: `npm install`, then `npm run dev`. Contributions are welcome, and issues and pull requests in English are fine. Licensed under [MIT](LICENSE); third-party names and logos belong to their owners.
