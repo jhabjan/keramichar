@@ -72,9 +72,13 @@ Traže se majstori svih profila: programeri, dizajneri, prevoditelji, testeri i 
 
 ## Licenca
 
-Kod je pod licencom [MIT](LICENSE): smiješ ga koristiti, mijenjati i dijeliti, i komercijalno, uz navođenje autora (KERAMICHAR by HABJAN).
+Copyright (C) 2026 HABJAN
 
-Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih proizvoda i radio stanica pripadaju njihovim vlasnicima, koji s ovom igrom nisu povezani. Licenca MIT ne daje prava na njih.
+Igra je pod licencom [GNU GPL v3](LICENSE): smiješ je koristiti, mijenjati i dijeliti, i komercijalno. Tko objavi svoju verziju, mora zadržati podatke o autoru i objaviti i njezin kod pod istom licencom.
+
+## Napomena
+
+Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih proizvoda i radio stanica pripadaju njihovim vlasnicima, koji s ovom igrom nisu povezani. Licenca igre ne daje prava na njih.
 
 ## In English
 
@@ -82,4 +86,4 @@ A realistic first-person tiling simulator that runs in the browser, on desktop a
 
 Play: https://beegoesmoo.co.uk/keramichar/
 
-To run it locally you need Node.js 24 or newer: `npm install`, then `npm run dev`. Contributions are welcome, and issues and pull requests in English are fine. Licensed under [MIT](LICENSE); third-party names and logos belong to their owners.
+To run it locally you need Node.js 24 or newer: `npm install`, then `npm run dev`. Contributions are welcome, and issues and pull requests in English are fine. Licensed under the [GNU GPL v3](LICENSE); third-party names and logos belong to their owners.

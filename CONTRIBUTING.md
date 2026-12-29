@@ -10,6 +10,8 @@ Svaka pomoć je dobrodošla, i ako nikad nisi držao gleter.
 4. Prije pull requesta pokreni `npm run check` i `npm test`.
 5. U pull requestu napiši što se promijenilo. Ako se vidi na ekranu, priloži sliku ili kratak video.
 
+Slanjem pull requesta pristaješ da tvoj doprinos bude pod licencom igre, [GNU GPL v3](LICENSE).
+
 ## Čega se držimo
 
 - **Realizam.** Ruka se kreće kao prava ruka i ne prolazi kroz stvari. Šteta ostaje i gomila se.
