@@ -32,7 +32,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš prazan pod, kantu, gleter 
 5. 🧽 **Zafugiraj, operi i zovi investitora.** Pet zvjezdica ili reklamacija.
 
 <div align="center">
-<img src="docs/lom.webp" alt="Animacija: čekić udarac po udarac savije i razbije libelu, a zatim pukne i pločica" width="100%"><br>
+<img src="docs/razbijanje.webp" alt="Animacija: čekić udarac po udarac savije i razbije libelu, a zatim pukne i pločica" width="100%"><br>
 <sub><b>Rekao sam nježno!</b></sub>
 </div>
 
