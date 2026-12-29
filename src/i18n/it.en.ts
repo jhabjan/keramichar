@@ -1,7 +1,8 @@
 import type { itHr } from './it.hr.ts';
 export const itEn: Record<keyof typeof itHr, string> = {
   'btn.scoop': 'Pull adhesive', 'btn.unload': 'Revert the excess', 'btn.takeTile': 'Take a tile off the backlog', 'btn.level': 'Run tests', 'btn.newLevel': 'Reinstall the level', 'btn.investor': 'Code review', 'btn.fix': 'Fix bug', 'btn.grout': 'Deploy grout',
-  'btn.lift': 'Lift (rollback)', 'btn.wait': 'Wait for pipeline', 'btn.finish': 'Close ticket', 'btn.new': 'Next ticket', 'btn.mix': 'Build adhesive', 'btn.stir': 'Run build', 'btn.mixDone': 'Build passed', 'btn.break': 'Stand-up', 'btn.back': 'Back to flow', 'btn.clear': 'Clear cache',
+  'btn.nextTile': 'Merge, next ticket', 'btn.oneMore': 'Scope creep: one more', 'btn.groutNow': 'Deploy the MVP', 'g.tile': 'Sprint', 'r.titleOf': 'Code review: tile {n} of {m}',
+  'btn.lift': 'Lift (rollback)', 'btn.wait': 'Wait for pipeline', 'btn.finish': 'Close ticket', 'btn.new': 'New project', 'btn.mix': 'Build adhesive', 'btn.stir': 'Run build', 'btn.mixDone': 'Build passed', 'btn.break': 'Stand-up', 'btn.back': 'Back to flow', 'btn.clear': 'Clear cache',
   'g.adh': 'Adhesive cache', 'g.fresh': 'valid', 'g.skin': 'expiring', 'g.dead': 'expired', 'g.mixed': 'Build', 'g.shards': 'Deleted',
   'r.title': 'Code review', 'r.final': 'Retrospective', 'r.hits': 'Hammer commits', 'r.ruined': 'Bugs in production',
   'hint.scoop': 'The bucket is a dependency. Click it and pull some adhesive.', 'hint.spread': 'Drag the trowel over the concrete. Q and E turn your hand before the click, and copy-pasting ridges is allowed.', 'hint.spreadTouch': 'Drag the trowel over the concrete. “Wrist” turns your hand before the stroke, and copy-pasting ridges is allowed.', 'hint.thin': 'That layer is an MVP. The tile would sink, add more adhesive.', 'hint.heap': 'Overengineered: too thick in one spot. Spread it out.', 'hint.bed': 'A click is a small commit, a long click is a force push. Run the tests before review.',

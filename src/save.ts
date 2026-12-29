@@ -10,6 +10,8 @@ export interface SaveGame {
   v: 2; at: number; phase: string; adhesive: { bed: Float32Array; smear: Float32Array }; load: number; angle: number; age: number;
   tile: TilePose; laid: boolean; hits: number; cracked: number; grout: GroutState; best: number; jobs: number;
   levelBroken: boolean; tileBroken: Broken | null; laidBroken: number[]; laidHits?: (Broken & { i: number })[]; turn?: number; ruined: number; radioBroken?: number; buckets?: number[]; mortar?: { p: number; w: number; mixed: number }; bedRatio?: number; loadRatio?: number; gone?: number[]; rubble?: { x: number; z: number; list: Broken[] }; drunk?: number; stubs?: number[]; career?: Career;
+  /** Koliko pločica leži, koliko ih igrač želi složiti, kako su legle [mjesto, x, z, okret, y, ax, az, uzorak] i gdje stoje hrpa i vreća. */
+  floor?: { n: number; want: number; poses: number[][]; props: number[] };
 }
 const open = () => new Promise<IDBDatabase>((ok, no) => {
   const r = indexedDB.open(import.meta.env.DEV && location.search === '?test' ? 'keramichar-test' : 'keramichar-simulator-2027', 1);

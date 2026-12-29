@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { TILE, laidAt } from './layout.ts';
+import { PIECE, ROOM, TARGET, TILE, laidAt } from './layout.ts';
 import { floorLit } from './lighting.ts';
 import type { TexSet } from './textures.ts';
 
+/** Polje ljepila oko mjesta na koje ide pločica; seli se s njom. */
 export const FIELD = { x0: 0.79, z0: 0.385, size: 0.64 };
 export const NOTCH = 0.01;
 export const BLADE = 0.28;
-const HALF = TILE.size / 2;
 
 /** Položaj pločice: y je visina donje strane u sredini, ax/az su nagibi (m po m). */
 export interface TilePose { x: number; z: number; rot: number; y: number; ax: number; az: number }
@@ -34,15 +34,15 @@ interface Area { x0: number; z0: number; w: number; d: number }
 /** Visinsko polje mase na ravnoj podlozi, s mrežom koja ga prikazuje. */
 class Layer {
   readonly h: Float32Array; readonly nx: number; readonly nz: number; readonly cell: number; readonly area: Area; readonly mesh: THREE.Mesh;
-  readonly skin = { value: 0 }; readonly tone = { value: 1 }; private half: Uint16Array<ArrayBuffer>; private tex: THREE.DataTexture;
+  readonly skin = { value: 0 }; readonly tone = { value: 1 }; private half: Uint16Array<ArrayBuffer>; private where = new THREE.Vector4(); private tex: THREE.DataTexture;
   constructor(area: Area, nx: number, nz: number, sx: number, sz: number, y: number, thin: boolean, lightMap: THREE.Texture, t: TexSet) {
     this.area = area; this.nx = nx; this.nz = nz; this.cell = area.w / nx; this.h = new Float32Array(nx * nz); this.half = new Uint16Array(nx * nz);
     this.tex = new THREE.DataTexture(this.half, nx, nz, THREE.RedFormat, THREE.HalfFloatType); this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; this.tex.needsUpdate = true;
     const geo = new THREE.PlaneGeometry(area.w, area.d, sx, sz), p = geo.attributes.position, uv = geo.attributes.uv, nn = geo.attributes.normal;
-    for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = 1 - uv.getY(i); p.setXYZ(i, area.x0 + u * area.w, y, area.z0 + v * area.d); uv.setXY(i, u, v); nn.setXYZ(i, 0, 1, 0); }
+    for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = 1 - uv.getY(i); p.setXYZ(i, u * area.w, y, v * area.d); uv.setXY(i, u, v); nn.setXYZ(i, 0, 1, 0); }
     const mat = floorLit(new THREE.MeshStandardMaterial({ displacementMap: this.tex, displacementScale: 1, displacementBias: thin ? 0.0001 : -0.0003, envMapIntensity: 0.8 }), lightMap, {
       shade: true, key: `layer${thin}`, extra: s => {
-        Object.assign(s.uniforms, { uH: { value: this.tex }, uAlb: { value: t.map }, uNor: { value: t.normalMap }, uSkin: this.skin, uTone: this.tone, uArea: { value: new THREE.Vector4(area.x0, area.z0, area.w, area.d) } });
+        Object.assign(s.uniforms, { uH: { value: this.tex }, uAlb: { value: t.map }, uNor: { value: t.normalMap }, uSkin: this.skin, uTone: this.tone, uArea: { value: this.where } });
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', `#include <common>
             uniform sampler2D uH,uAlb,uNor; uniform float uSkin,uTone; uniform vec4 uArea; float cavity;
@@ -63,7 +63,13 @@ class Layer {
             reflectedLight.indirectDiffuse*=cavity; reflectedLight.indirectSpecular*=cavity*cavity;`);
       },
     });
-    mat.shadowSide = THREE.FrontSide; this.mesh = new THREE.Mesh(geo, mat); this.mesh.castShadow = !thin; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    mat.shadowSide = THREE.FrontSide; this.mesh = new THREE.Mesh(geo, mat); this.mesh.castShadow = !thin; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.move(area.x0, area.z0);
+  }
+  /** Preseli polje; masa ostaje gdje je bila, a `keep` kaže smije li na novom mjestu ostati. */
+  move(x0: number, z0: number, keep?: (x: number, z: number) => boolean) {
+    const { h, nx, nz, cell, area } = this;
+    if (keep) { const old = h.slice(), di = (x0 - area.x0) / cell, dj = (z0 - area.z0) / cell; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = Math.round(i + di), b = Math.round(j + dj); h[j * nx + i] = a >= 0 && b >= 0 && a < nx && b < nz && keep(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell) ? old[b * nx + a] : 0; } }
+    area.x0 = x0; area.z0 = z0; this.where.set(x0, z0, area.w, area.d); this.mesh.position.set(x0, 0, z0);
   }
   upload(j0 = 0, j1 = this.nz - 1) {
     const to = THREE.DataUtils.toHalfFloat, a = Math.max(0, j0) * this.nx, b = Math.min(this.nz, j1 + 1) * this.nx;
@@ -87,7 +93,13 @@ export class Adhesive {
     const k = n > 500 ? 1 : 0.6; this.smear = new Layer({ x0: 0, z0: 0, w: 2.048, d: 0.832 }, 1024 * k | 0, 416 * k | 0, 640 * k | 0, 260 * k | 0, TILE.bed + TILE.thick, true, lightMap, t);
     this.mesh.add(this.bed.mesh, this.smear.mesh);
     this.n = n; this.cell = this.bed.cell; this.h = this.bed.h; this.e0 = new Float32Array(n * n); this.e1 = new Float32Array(n * n); this.blocked = new Uint8Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (laidAt(FIELD.x0 + (i + 0.5) * this.cell, FIELD.z0 + (j + 0.5) * this.cell) >= 0) this.blocked[j * n + i] = 1;
+    this.follow(false);
+  }
+  /** Polje ide za pločicom koja je na redu. S `carry` istisnuta masa oko prethodne ostaje na podu. */
+  follow(carry: boolean) {
+    const lim = (v: number, m: number) => Math.min(Math.max(0, v), m), { n, cell, bed, smear } = this; FIELD.x0 = lim(TARGET[0] - 0.2242, ROOM.w - FIELD.size); FIELD.z0 = lim(TARGET[1] - 0.2262, ROOM.d - FIELD.size);
+    const bare = (x: number, z: number) => laidAt(x, z) < 0; bed.move(FIELD.x0, FIELD.z0, carry ? bare : undefined); smear.move(lim(TARGET[0] - 1.024, ROOM.w - smear.area.w), lim(TARGET[1] - 0.6112, ROOM.d - smear.area.d), carry ? (x, z) => !bare(x, z) : undefined);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) this.blocked[j * n + i] = laidAt(FIELD.x0 + (i + 0.5) * cell, FIELD.z0 + (j + 0.5) * cell) >= 0 ? 1 : 0; bed.upload(); smear.upload();
   }
   set skinning(v: number) { this.bed.skin.value = this.smear.skin.value = v; }
   upload(j0?: number, j1?: number) { this.bed.upload(j0, j1); }
@@ -98,7 +110,7 @@ export class Adhesive {
   mess() { let c = 0; const { h, cell } = this.smear; for (let k = 0; k < h.length; k++) if (h[k] > 0.00015) c++; return c * cell * cell * 1e4; }
   /** Brisanje spužvom. `dry` 0 svježe, 1 stvrdnuto. Vraća skinutu masu u litrama. */
   wipe(x: number, z: number, d: number, dry: number, dirt: number, on?: (u: number, w: number, a: number) => void): number {
-    const { h, nx, nz, cell } = this.smear; let took = 0;
+    const { h, nx, nz, cell, area } = this.smear; let took = 0; x -= area.x0; z -= area.z0;
     const i0 = Math.max(0, Math.floor((x - 0.075) / cell)), i1 = Math.min(nx - 1, Math.ceil((x + 0.075) / cell)), j0 = Math.max(0, Math.floor((z - 0.05) / cell)), j1 = Math.min(nz - 1, Math.ceil((z + 0.05) / cell));
     if (j1 < j0 || i1 < i0) return 0; const f = 1 - Math.exp(-d * (26 - 23 * dry) * (1 - 0.8 * dirt));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * nx + i; if (h[k] <= 0) continue; const o = h[k]; let v = o * (1 - f) - 0.00002 * f; const film = dirt > 0.6 ? 0.00025 * (dirt - 0.6) : 0; if (v < Math.max(0.00004, film)) v = Math.min(o, film); h[k] = v; if (o > v) { took += (o - v) * cell * cell * 1000; on?.(((i + 0.5) * cell - x) / 0.075, ((j + 0.5) * cell - z) / 0.05, o - v); } }
@@ -128,7 +140,7 @@ export class Adhesive {
         const i = Math.floor((cx + ux * u - FIELD.x0) / cell), j = Math.floor((cz + uz * u - FIELD.z0) / cell);
         const wx = cx + ux * u, wz = cz + uz * u, tileHere = laidAt(wx, wz) >= 0;
         let F = this.h, k: number, unit = perCell, up = ra + (rb - ra) * (q / samples);
-        if (tileHere) { const si = Math.floor(wx / S.cell), sj = Math.floor(wz / S.cell); if (si < 0 || sj < 0 || si >= S.nx || sj >= S.nz) continue; k = sj * S.nx + si; F = S.h; unit = perS; up = 0; if (sj < lo2) lo2 = sj; if (sj > hi2) hi2 = sj; }
+        if (tileHere) { const si = Math.floor((wx - S.area.x0) / S.cell), sj = Math.floor((wz - S.area.z0) / S.cell); if (si < 0 || sj < 0 || si >= S.nx || sj >= S.nz) continue; k = sj * S.nx + si; F = S.h; unit = perS; up = 0; if (sj < lo2) lo2 = sj; if (sj > hi2) hi2 = sj; }
         else { if (i < 0 || j < 0 || i >= n || j >= n) continue; k = j * n + i; if (this.blocked[k]) continue; }
         let target: number;
         const side = Math.abs(u) - hw;
@@ -181,13 +193,13 @@ export class Adhesive {
   near(p: TilePose, x: number, z: number, r = 0.09) { let v = 0, g = 0; this.eachUnder(p, (k, lx, lz) => { if ((lx - x) ** 2 + (lz - z) ** 2 > r * r) return; const a = Math.max(0.0005, p.y + p.ax * lx + p.az * lz); v += Math.min(this.h[k], a); g += a; }); return g ? v / g : 0; }
 
   private eachUnder(p: TilePose, fn: (k: number, lx: number, lz: number) => void) {
-    const c = Math.cos(p.rot), s = Math.sin(p.rot), r = HALF * (Math.abs(c) + Math.abs(s)), { n, cell } = this;
-    const i0 = Math.max(0, Math.floor((p.x - r - FIELD.x0) / cell)), i1 = Math.min(n - 1, Math.ceil((p.x + r - FIELD.x0) / cell));
-    const j0 = Math.max(0, Math.floor((p.z - r - FIELD.z0) / cell)), j1 = Math.min(n - 1, Math.ceil((p.z + r - FIELD.z0) / cell));
+    const c = Math.cos(p.rot), s = Math.sin(p.rot), { hx, hz } = PIECE, rx = hx * Math.abs(c) + hz * Math.abs(s), rz = hx * Math.abs(s) + hz * Math.abs(c), { n, cell } = this;
+    const i0 = Math.max(0, Math.floor((p.x - rx - FIELD.x0) / cell)), i1 = Math.min(n - 1, Math.ceil((p.x + rx - FIELD.x0) / cell));
+    const j0 = Math.max(0, Math.floor((p.z - rz - FIELD.z0) / cell)), j1 = Math.min(n - 1, Math.ceil((p.z + rz - FIELD.z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = FIELD.x0 + (i + 0.5) * cell - p.x, dz = FIELD.z0 + (j + 0.5) * cell - p.z;
       const lx = c * dx - s * dz, lz = s * dx + c * dz;
-      if (Math.abs(lx) < HALF && Math.abs(lz) < HALF) fn(j * n + i, lx, lz);
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) fn(j * n + i, lx, lz);
     }
   }
 
@@ -195,7 +207,7 @@ export class Adhesive {
   settle(p: TilePose) {
     const q = this.tops(p);
     p.y = Math.max(0.0012, (q[0] + q[1] + q[2] + q[3]) / 4);
-    p.ax = (q[1] + q[3] - q[0] - q[2]) / 2 / HALF * 0.8; p.az = (q[2] + q[3] - q[0] - q[1]) / 2 / HALF * 0.8;
+    p.ax = (q[1] + q[3] - q[0] - q[2]) / 2 / PIECE.hx * 0.8; p.az = (q[2] + q[3] - q[0] - q[1]) / 2 / PIECE.hz * 0.8;
   }
   /** Visina na kojoj ljepilo ili pod nosi svaki kut pločice. */
   corners(p: TilePose) { return this.tops(p).map(v => Math.max(0.0012, v * 0.92)); }
@@ -252,7 +264,7 @@ export class Adhesive {
     this.eachUnder(p, (k, lx, lz) => {
       if (only && !only(lx, lz)) return; const g = Math.max(0.0005, p.y + p.ax * lx + p.az * lz); if (g - this.h[k] > 0.0006) return;
       const s = strands(p.x + lx, p.z + lz), split = 0.52 + 0.3 * noise2(lx * 34 + 60, lz * 34 + 60), left = g * split + s * (0.0009 + g * 0.3);
-      back[Math.min(BACK - 1, Math.floor((lz / TILE.size + 0.5) * BACK)) * BACK + Math.min(BACK - 1, Math.floor((lx / TILE.size + 0.5) * BACK))] = Math.min(0.0045, g * (1 - split) * 0.7 + s * 0.0016); this.h[k] = left;
+      back[Math.min(BACK - 1, Math.floor((lz / PIECE.hz / 2 + 0.5) * BACK)) * BACK + Math.min(BACK - 1, Math.floor((lx / PIECE.hx / 2 + 0.5) * BACK))] = Math.min(0.0045, g * (1 - split) * 0.7 + s * 0.0016); this.h[k] = left;
     });
     this.upload(); return back;
   }
@@ -261,7 +273,7 @@ export class Adhesive {
   drawBed(p: TilePose, g: CanvasRenderingContext2D, size: number) {
     const img = g.createImageData(size, size), c = Math.cos(p.rot), s = Math.sin(p.rot);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const lx = ((x + 0.5) / size - 0.5) * TILE.size, lz = ((y + 0.5) / size - 0.5) * TILE.size;
+      const lx = ((x + 0.5) / size - 0.5) * TILE.size, lz = ((y + 0.5) / size - 0.5) * TILE.size; if (Math.abs(lx) > PIECE.hx || Math.abs(lz) > PIECE.hz) continue; // odrezani komad je manji
       const i = Math.floor((p.x + c * lx + s * lz - FIELD.x0) / this.cell), j = Math.floor((p.z - s * lx + c * lz - FIELD.z0) / this.cell);
       const gap = p.y + p.ax * lx + p.az * lz, v = i >= 0 && j >= 0 && i < this.n && j < this.n ? this.h[j * this.n + i] : 0;
       const ok = gap - v < 0.0005, q = noise(x, y) * 14, o = (y * size + x) * 4;

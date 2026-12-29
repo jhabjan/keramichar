@@ -1,7 +1,8 @@
 /** Nazivi koje koristi IT-jevac: isti ključ kao u hr.ts, drugi rječnik. */
 export const itHr = {
   'btn.scoop': 'Povuci ljepilo (pull)', 'btn.unload': 'Vrati višak (revert)', 'btn.takeTile': 'Uzmi pločicu iz backloga', 'btn.level': 'Pokreni testove', 'btn.newLevel': 'Reinstaliraj libelu', 'btn.investor': 'Code review', 'btn.fix': 'Popravi bug', 'btn.grout': 'Deploy fuge',
-  'btn.lift': 'Digni (rollback)', 'btn.wait': 'Čekaj pipeline', 'btn.finish': 'Zatvori ticket', 'btn.new': 'Sljedeći ticket', 'btn.mix': 'Buildaj ljepilo', 'btn.stir': 'Pokreni build', 'btn.mixDone': 'Build prošao', 'btn.break': 'Daily', 'btn.back': 'Natrag u flow', 'btn.clear': 'Počisti cache',
+  'btn.nextTile': 'Merge i sljedeći ticket', 'btn.oneMore': 'Scope creep: još jedna', 'btn.groutNow': 'Deploy MVP-a', 'g.tile': 'Sprint', 'r.titleOf': 'Code review: pločica {n} od {m}',
+  'btn.lift': 'Digni (rollback)', 'btn.wait': 'Čekaj pipeline', 'btn.finish': 'Zatvori ticket', 'btn.new': 'Novi projekt', 'btn.mix': 'Buildaj ljepilo', 'btn.stir': 'Pokreni build', 'btn.mixDone': 'Build prošao', 'btn.break': 'Daily', 'btn.back': 'Natrag u flow', 'btn.clear': 'Počisti cache',
   'g.adh': 'Cache ljepila', 'g.fresh': 'valjan', 'g.skin': 'istječe', 'g.dead': 'istekao', 'g.mixed': 'Build', 'g.shards': 'Obrisano',
   'r.title': 'Code review', 'r.final': 'Retrospektiva', 'r.hits': 'Commitova čekićem', 'r.ruined': 'Bugova u produkciji',
   'hint.scoop': 'Kanta je dependency. Klikni je i povuci ljepilo.', 'hint.spread': 'Vuci gleter preko betona. Q i E prije klika okreću šaku, a copy-paste brazdi je dopušten.', 'hint.spreadTouch': 'Vuci gleter preko betona. „Zglob” prije poteza okreće šaku, a copy-paste brazdi je dopušten.', 'hint.thin': 'Sloj je MVP. Pločica bi potonula, dodaj još ljepila.', 'hint.heap': 'Overengineering: na jednom mjestu je predebelo. Razvuci.', 'hint.bed': 'Klik je mali commit, dugi klik je force push. Pokreni testove prije reviewa.',

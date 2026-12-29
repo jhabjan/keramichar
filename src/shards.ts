@@ -3,7 +3,7 @@ import { TILE } from './layout.ts';
 
 type P = [number, number];
 /** Razbijena pločica: prva točka udarca i svi kasniji udarci (komad, x, z, sjeme, snaga), pa se isti lom može ponoviti iz spremljene igre. */
-export interface Broken { x: number; z: number; seed: number; turn?: number; more?: number[] }
+export interface Broken { x: number; z: number; seed: number; turn?: number; more?: number[]; hx?: number; hz?: number }
 const MOST = 150, CRUMBS = 1600; export const SMALLEST = 0.00016; const H = TILE.size / 2;
 const random = (seed: number) => { let s = Math.floor(seed * 1e6) + 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
 const area2 = (p: P[]) => p.reduce((t, a, i) => { const b = p[(i + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
@@ -19,8 +19,9 @@ const piece = (g: THREE.Group, poly: P[], id: number) => {
 };
 
 const crumbs = (g: THREE.Group, x: number, z: number, n: number, r: number, rnd: () => number) => {
+  const { hx: X, hz: Z } = g.userData as { hx: number; hz: number };
   let c = g.userData.crumbs as THREE.InstancedMesh | undefined; if (!c) { c = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshStandardMaterial({ color: 0xcfc5b4, roughness: 0.9, flatShading: true }), CRUMBS); c.count = 0; c.castShadow = c.receiveShadow = true; c.frustumCulled = false; g.userData.crumbs = c; g.add(c); }
-  const o = new THREE.Object3D(); for (let i = 0; i < n && c.count < CRUMBS; i++) { const a = rnd() * 6.283, d = r * (0.15 + 1.1 * rnd() ** 1.7), q = 0.0009 + 0.0036 * rnd() ** 2.6; o.position.set(THREE.MathUtils.clamp(x + Math.cos(a) * d, -H, H), TILE.thick / 2 + q * 0.5, THREE.MathUtils.clamp(z + Math.sin(a) * d, -H, H)); o.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); o.scale.set(q * 1.4, q * 0.8, q); o.updateMatrix(); c.setMatrixAt(c.count++, o.matrix); } c.instanceMatrix.needsUpdate = true;
+  const o = new THREE.Object3D(); for (let i = 0; i < n && c.count < CRUMBS; i++) { const a = rnd() * 6.283, d = r * (0.15 + 1.1 * rnd() ** 1.7), q = 0.0009 + 0.0036 * rnd() ** 2.6; o.position.set(THREE.MathUtils.clamp(x + Math.cos(a) * d, -X, X), TILE.thick / 2 + q * 0.5, THREE.MathUtils.clamp(z + Math.sin(a) * d, -Z, Z)); o.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); o.scale.set(q * 1.4, q * 0.8, q); o.updateMatrix(); c.setMatrixAt(c.count++, o.matrix); } c.instanceMatrix.needsUpdate = true;
 };
 
 /** Komad na mjestu udarca, ili najbliži do dva centimetra. */
@@ -49,12 +50,12 @@ export function split(g: THREE.Group, m: THREE.Mesh, x: number, z: number, seed:
 
 /** Razbije pločicu od točke udarca (lokalno, u metrima) na zrakaste komade sa zajedničkim nazubljenim rubovima, pa ponovi kasnije udarce. */
 export function shatter(b: Broken, glaze: THREE.Material): THREE.Group {
-  const rnd = random(b.seed), x0 = THREE.MathUtils.clamp(b.x, -H + 0.03, H - 0.03), z0 = THREE.MathUtils.clamp(b.z, -H + 0.03, H - 0.03), n = 6 + Math.floor(rnd() * 3), g = new THREE.Group();
-  Object.assign(g.userData, { b, turn: b.turn ?? 0, next: n, mats: [glaze, new THREE.MeshStandardMaterial({ color: 0x9b8f80, roughness: 0.95 })] });
+  const rnd = random(b.seed), X = b.hx ?? H, Z = b.hz ?? H, x0 = THREE.MathUtils.clamp(b.x, -X + 0.03, X - 0.03), z0 = THREE.MathUtils.clamp(b.z, -Z + 0.03, Z - 0.03), n = 6 + Math.floor(rnd() * 3), g = new THREE.Group();
+  Object.assign(g.userData, { b, hx: X, hz: Z, turn: b.turn ?? 0, next: n, mats: [glaze, new THREE.MeshStandardMaterial({ color: 0x9b8f80, roughness: 0.95 })] });
   const angles = Array.from({ length: n }, (_, i) => (i + rnd() * 0.62) / n * Math.PI * 2);
-  const edge = (a: number) => { const c = Math.cos(a), d = Math.sin(a), t = Math.min(c > 0 ? (H - x0) / c : c < 0 ? (-H - x0) / c : 9, d > 0 ? (H - z0) / d : d < 0 ? (-H - z0) / d : 9); return [x0 + c * t, z0 + d * t, t] as const; };
+  const edge = (a: number) => { const c = Math.cos(a), d = Math.sin(a), t = Math.min(c > 0 ? (X - x0) / c : c < 0 ? (-X - x0) / c : 9, d > 0 ? (Z - z0) / d : d < 0 ? (-Z - z0) / d : 9); return [x0 + c * t, z0 + d * t, t] as const; };
   const rays = angles.map(a => { const [ex, ez, t] = edge(a), pts: P[] = [[x0, z0]]; const m = 5; for (let i = 1; i < m; i++) { const f = i / m, w = (rnd() - 0.5) * 0.05 * t * 1.6; pts.push([x0 + (ex - x0) * f - Math.sin(a) * w, z0 + (ez - z0) * f + Math.cos(a) * w]); } pts.push([ex, ez]); return pts; });
-  const corners = [[H, H], [-H, H], [-H, -H], [H, -H]].map(([x, z]) => ({ x, z, a: (Math.atan2(z - z0, x - x0) + Math.PI * 2) % (Math.PI * 2) }));
+  const corners = [[X, Z], [-X, Z], [-X, -Z], [X, -Z]].map(([x, z]) => ({ x, z, a: (Math.atan2(z - z0, x - x0) + Math.PI * 2) % (Math.PI * 2) }));
   for (let i = 0; i < n; i++) {
     const a = angles[i], e = i + 1 < n ? angles[i + 1] : angles[0] + Math.PI * 2, A = rays[i], B = rays[(i + 1) % n];
     const mid = corners.map(c => ({ ...c, a: c.a < a ? c.a + Math.PI * 2 : c.a })).filter(c => c.a > a && c.a < e).sort((p, q) => p.a - q.a).map(c => [c.x, c.z] as P);

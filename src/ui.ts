@@ -172,6 +172,18 @@ export class UI {
       el('div', { class: 'cols' }, ...(['pro', 'it'] as const).map(m => el('button', { class: `mode ${m}`, onclick: () => { this.close(); pick(m); } }, el('b', {}, t(`mode.${m}`)), el('span', {}, t(`mode.${m}Tag`)), el('ul', {}, ...list(`mode.${m}L`).map(q => el('li', {}, q)))))),
       el('div', { class: 'row' }, el('button', { onclick: () => this.close() }, t('btn.modeBack')))));
   }
+  /** Koliko pločica prije fugiranja: gotovi izbori ili klizač. */
+  howMany(most: number, start: number, pick: (n: number) => void, back: () => void) {
+    let v = Math.min(most, Math.max(1, start));
+    this.show(() => {
+      const out = el('output', { class: 'big' }), what = el('p', { class: 'note' }), inp = el('input', { type: 'range', min: 1, max: most, step: 1, value: String(v), 'aria-label': t('n.title') }), go = el('button', { class: 'main', onclick: () => { this.close(); pick(v); } }, t('n.go'));
+      const picks = ([[1, 'n.one'], [4, 'n.row'], [10, 'n.two'], [most, 'n.all']] as const).map(([n, k]) => ({ n, b: el('button', { onclick: () => set(n) }, el('b', {}, String(n)), el('span', {}, t(k))) }));
+      const set = (n: number) => { v = Math.min(most, Math.max(1, n)); inp.value = String(v); out.value = String(v); what.textContent = t(v === most ? 'n.isAll' : v > 9 ? 'n.isLong' : v > 1 ? 'n.isMid' : 'n.isOne'); for (const p of picks) p.b.setAttribute('aria-pressed', String(p.n === v)); };
+      inp.addEventListener('input', () => set(+inp.value)); set(v);
+      return el('section', { class: 'panel many', role: 'dialog', 'aria-label': t('n.title') }, el('h2', {}, t('n.title')), el('p', { class: 'note' }, t('n.text')), el('div', { class: 'picks' }, ...picks.map(p => p.b)),
+        el('div', { class: 'slider' }, el('button', { 'aria-label': t('n.less'), onclick: () => set(v - 1) }, '−'), inp, el('button', { 'aria-label': t('n.more'), onclick: () => set(v + 1) }, '+'), out), what, el('div', { class: 'row' }, go, el('button', { onclick: () => { this.close(); back(); } }, t('btn.modeBack'))));
+    });
+  }
   /** Majstor prije posla sam izračuna površinu i broj pločica. */
   order(done: (o: Order) => void) {
     let area = '', buy = '', res: Order | null = null; const right = calculate(ROOM);

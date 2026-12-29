@@ -3,7 +3,7 @@ import { RADENSKA } from './logo.ts';
 import { drawLord } from './lord.ts';
 import type { RadioParts } from './radio.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LAID, PROPS, ROOM, SURFACES, TARGET, TILE, WINDOW, tileCenter } from './layout.ts';
+import { CELLS, COLS, HALL, LAID, PIECE, PROPS, ROOM, ROWS, SURFACES, TARGET, TILE, WINDOW, cellD, cellW, colOf, rowOf, tileCenter } from './layout.ts';
 import { floorLit } from './lighting.ts';
 import { list, t } from './i18n/index.ts';
 import { lump, meshSdf } from './sdf.ts';
@@ -14,8 +14,9 @@ import type { SurfName, TexSet } from './textures.ts';
 export type Tex = Record<SurfName, TexSet>;
 export const HAND_FONT = '"Segoe Print","Bradley Hand","Noteworthy","Comic Sans MS",cursive';
 
-export const tileGeometry = () => {
-  const g = new RoundedBoxGeometry(TILE.size, TILE.thick, TILE.size, 3, 0.0013);
+/** Cijela pločica ili komad odrezan po mjeri; uzorak se ne rasteže nego odreže. */
+export const tileGeometry = (w = TILE.size, d = TILE.size) => {
+  const g = new RoundedBoxGeometry(w, TILE.thick, d, 3, 0.0013);
   const p = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / TILE.size + 0.5, p.getZ(i) / TILE.size + 0.5);
   return g;
@@ -34,7 +35,7 @@ const decal = (w: number, h: number, tex: THREE.Texture, lm?: THREE.Texture) => 
 };
 const cyl = (r0: number, r1: number, h: number, seg = 24) => new THREE.CylinderGeometry(r0, r1, h, seg);
 
-export interface Room { group: THREE.Group; crosses: THREE.Object3D; radio: RadioParts; bucket: THREE.Object3D; mortarMat: THREE.MeshStandardMaterial; bottle: { group: THREE.Group; cap: THREE.Object3D; juice: THREE.Object3D }; cigs: THREE.Group; tag: THREE.Object3D; can: THREE.Object3D; pipe: THREE.Object3D; tileMats: THREE.Material[]; tiles: THREE.Mesh[] }
+export interface Room { group: THREE.Group; crosses: THREE.Object3D; radio: RadioParts; bucket: THREE.Object3D; mortarMat: THREE.MeshStandardMaterial; bottle: { group: THREE.Group; cap: THREE.Object3D; juice: THREE.Object3D }; cigs: THREE.Group; tag: THREE.Object3D; can: THREE.Object3D; pipe: THREE.Object3D; tileMats: THREE.Material[]; tiles: THREE.Mesh[]; /** pokaži položene pločice, križiće i crte za sljedeću */ follow: () => void; /** premjesti hrpu pločica s bocom, odnosno vreću */ moveStack: (x: number, z: number) => void; moveBag: (x: number, z: number) => void }
 
 export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: boolean): Room {
   const group = new THREE.Group();
@@ -48,9 +49,10 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   // ---- ovojnica prostorije ----
   const wallTex = tex.plaster;
   for (const s of SURFACES) {
-    const parts = s.name !== 'left' ? [[0, 1, 0, 1]] : (() => {
+    // pod, strop i bočni zidovi nastavljaju se u hodnik, a prednji zid je na njegovu kraju
+    const hall = HALL.end / ROOM.d, parts = s.name === 'front' || s.name === 'back' ? [[0, 1, 0, 1]] : s.name === 'floor' || s.name === 'ceiling' ? [[0, 1, 0, 1], [0, 1, 1, hall]] : s.name === 'right' ? [[0, 1, 0, 1], [1, hall, 0, 1]] : (() => {
       const a = WINDOW.z0 / ROOM.d, b = WINDOW.z1 / ROOM.d, c = WINDOW.y0 / ROOM.h, d = WINDOW.y1 / ROOM.h;
-      return [[0, a, 0, 1], [b, 1, 0, 1], [a, b, 0, c], [a, b, d, 1]];
+      return [[0, a, 0, 1], [b, 1, 0, 1], [a, b, 0, c], [a, b, d, 1], [1, hall, 0, 1]];
     })();
     const pos: number[] = [], uv: number[] = [], uv1: number[] = [], nor: number[] = [], idx: number[] = [];
     const lu = Math.hypot(...s.U), lv = Math.hypot(...s.V);
@@ -58,7 +60,7 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
     for (const [u0, u1, v0, v1] of parts) {
       const o = pos.length / 3;
       for (const [u, v] of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) {
-        pos.push(...[0, 1, 2].map(k => s.o[k] + s.U[k] * u + s.V[k] * v)); nor.push(...s.n); uv.push(u * lu, v * lv); uv1.push(u, v);
+        pos.push(...[0, 1, 2].map(k => s.o[k] + s.U[k] * u + s.V[k] * v)); nor.push(...s.n); uv.push(u * lu, v * lv); uv1.push(Math.min(1, u), Math.min(1, v));
       }
       idx.push(...(cross ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(i => i + o));
     }
@@ -82,17 +84,17 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
         };
       }
     }
-    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; group.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; if (s.name === 'front') mesh.position.z = HALL.end - ROOM.d; group.add(mesh);
   }
 
   // zidovi koji zaklanjaju sunce i špalete prozora
   const W = WINDOW, reveal = std({ color: 0xbdb8ae, roughness: 0.9 });
   const slab = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
     add(new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), reveal), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  const e = 0.002, far = ROOM.d + 0.3;
+  const e = 0.002, far = HALL.end + 0.3;
   slab(-W.depth, -e, -0.1, W.y0, -0.3, far); slab(-W.depth, -e, W.y1, ROOM.h + 0.3, -0.3, far);
   slab(-W.depth, -e, W.y0, W.y1, -0.3, W.z0); slab(-W.depth, -e, W.y0, W.y1, W.z1, far);
-  slab(-W.depth, ROOM.w, ROOM.h + e, ROOM.h + 0.2, -0.3, far); slab(-W.depth, ROOM.w + 0.2, 0, ROOM.h, ROOM.d + e, ROOM.d + 0.2);
+  slab(-W.depth, ROOM.w, ROOM.h + e, ROOM.h + 0.2, -0.3, far); slab(-W.depth, ROOM.w + 0.2, 0, ROOM.h, HALL.end + e, HALL.end + 0.2);
   const frame = std({ color: 0xd9d8d3, roughness: 0.35 });
   const bar = (y: number, z: number, hy: number, hz: number) => add(new THREE.Mesh(new RoundedBoxGeometry(0.06, hy, hz, 2, 0.005), frame), W.frameX, y, z);
   const my = (W.y0 + W.y1) / 2, mz = (W.z0 + W.z1) / 2, f = 0.045;
@@ -111,19 +113,19 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   sky.position.set(-2.6, 1.4, 0.95); sky.rotation.y = Math.PI / 2; group.add(sky);
 
   // ---- postavljene pločice ----
-  const tg = tileGeometry(), tileMats: THREE.Material[] = [], tiles: THREE.Mesh[] = [];
-  LAID.forEach(([c, r], i) => {
-    const m = tileMaterial(tex, lm.floor, i + 1); tileMats.push(m);
-    const q = new THREE.Mesh(tg, m), [x, z] = tileCenter(c, r);
+  const tg = tileGeometry(), tileMats: THREE.Material[] = [], tiles: THREE.Mesh[] = [], looks = Array.from({ length: 13 }, (_, i) => tileMaterial(tex, lm.floor, i + 1));
+  for (let i = 0; i < CELLS; i++) {
+    const c = colOf(i), r = rowOf(i), m = looks[i % 13]; tileMats.push(m);
+    const q = new THREE.Mesh(c < COLS - 1 && r < ROWS - 1 ? tg : tileGeometry(cellW(c), cellD(r)), m), [x, z] = tileCenter(c, r);
     q.rotation.set((i % 3 - 1) * 0.0004, 0, (i % 2 - 0.5) * 0.0005);
     tiles.push(q); add(q, x, TILE.bed + TILE.thick / 2, z);
-  });
+  }
   // križići
   const crosses = new THREE.Group(); group.add(crosses);
   const cm = std({ color: 0xe8e6df, roughness: 0.45 });
   const crossGeo = [new THREE.BoxGeometry(0.026, 0.0095, 0.0026), new THREE.BoxGeometry(0.0026, 0.0095, 0.026)];
   const pitch = TILE.size + TILE.joint, ox = 0.008 + TILE.size + TILE.joint / 2;
-  for (const [i, j] of [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1]]) {
+  for (let j = 0; j < ROWS - 1; j++) for (let i = 0; i < COLS - 1; i++) {
     const cg = new THREE.Group(); crossGeo.forEach(g => { const q = new THREE.Mesh(g, cm); q.castShadow = q.receiveShadow = true; cg.add(q); });
     cg.position.set(ox + i * pitch, 0.0102, ox + j * pitch); crosses.add(cg);
   }
@@ -132,8 +134,15 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   const chalk = (len: number) => decal(len, 0.012, canvasTex(1024, 16, g => {
     for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(28,62,150,${Math.random() * 0.5})`; const y = 8 + (Math.random() + Math.random() + Math.random() - 1.5) * 5; g.fillRect(Math.random() * 1024, y, 2 + Math.random() * 5, 1); }
   }));
-  const l1 = chalk(1.6); l1.material = floorLit(l1.material as THREE.MeshStandardMaterial, lm.floor, { key: 'chalk' }); l1.rotation.x = -Math.PI / 2; add(l1, 0.95, 0.0006, TARGET[1] + 0.2015, false);
-  const l2 = chalk(1.4); l2.material = l1.material; l2.rotation.set(-Math.PI / 2, 0, Math.PI / 2); add(l2, TARGET[0] + 0.2015, 0.0006, 1.12, false);
+  const l1 = chalk(1.6); l1.material = floorLit(l1.material as THREE.MeshStandardMaterial, lm.floor, { key: 'chalk' }); l1.rotation.x = -Math.PI / 2; l1.scale.x = 1.49; add(l1, 1.2, 0.0006, 0, false);
+  const l2 = chalk(1.4); l2.material = l1.material; l2.rotation.set(-Math.PI / 2, 0, Math.PI / 2); add(l2, 0, 0.0006, 0, false);
+  // traka na pragu: dokle ide pod
+  const tape = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.w, 0.045), floorLit(std({ color: 0x2f6f9f, roughness: 0.7 }), lm.floor, { key: 'tape' })); tape.rotation.x = -Math.PI / 2; add(tape, ROOM.w / 2, 0.0008, ROOM.d + 0.024, false);
+  const follow = () => {
+    tiles.forEach((q, i) => { q.visible = !!LAID[i]; }); crosses.children.forEach((q, k) => { q.visible = !!LAID[Math.floor(k / (COLS - 1)) * COLS + k % (COLS - 1)]; });
+    l1.position.z = TARGET[1] + PIECE.hz + 0.0015; l1.visible = PIECE.r < ROWS - 1; l2.position.x = TARGET[0] + PIECE.hx + 0.0015; l2.position.z = Math.min(TARGET[1] + 0.51, ROOM.d - 0.7); l2.visible = PIECE.c < COLS - 1;
+  };
+  follow();
 
   const crumbs = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), floorLit(std({ ...withRepeat(tex.mortar, 0.3), color: 0xd8d2c6 }), lm.floor, { key: 'crumb' }), lowEnd ? 260 : 900);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
@@ -182,6 +191,7 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   // vreća je rasparana na vrhu, a unutra se vidi prah
   const torn = new THREE.Group(), rimG = new THREE.CylinderGeometry(1, 1, 1, 64, 3, true), rp = rimG.attributes.position; for (let i = 0; i < rp.count; i++) { const a = Math.atan2(rp.getZ(i), rp.getX(i)), k = rp.getY(i) + 0.5, jag = 0.6 + 0.3 * Math.sin(a * 7 + 1) * Math.sin(a * 3) + 0.22 * Math.sin(a * 17); rp.setXYZ(i, Math.cos(a) * (0.13 + 0.014 * k * k), -0.02 + k * (0.022 + 0.026 * jag), Math.sin(a) * (0.058 + 0.016 * k * k)); } rimG.computeVertexNormals();
   torn.add(new THREE.Mesh(rimG, std({ color: 0xb9a888, roughness: 0.92, side: THREE.DoubleSide }))); const pg = new THREE.CircleGeometry(1, 48); pg.rotateX(-Math.PI / 2); pg.scale(0.131, 1, 0.059); torn.add(new THREE.Mesh(pg, std({ color: 0xb4b1a8, roughness: 1 }))); torn.children[1].position.y = 0.008; torn.rotation.y = bag.rotation.y; add(torn, G.x - 0.02, G.h - 0.002, G.z);
+  const moveBag = (x: number, z: number) => { G.x = x; G.z = z; for (const o of [bag, torn]) { o.position.x = x - 0.02; o.position.z = z; } };
 
   // ---- složene pločice u kartonu ----
   const S = PROPS.stack, stack = new THREE.Group();
@@ -222,6 +232,7 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   add(btl, S.x - 0.09, top, S.z - 0.1); btl.rotation.y = -0.75;
   const cg = new THREE.Group(), front = canvasTex(560, 870, drawLord);
   const plain = std({ color: 0xf0ebde, roughness: 0.55 }), face1 = std({ map: front, roughness: 0.4 }), pk = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.022, 0.087), [plain, plain, face1, plain, plain, plain]); pk.position.y = 0.011; cg.add(pk); cg.rotation.y = 0.38; add(cg, S.x + 0.02, top, S.z + 0.09);
+  const moveStack = (x: number, z: number) => { S.x = x; S.z = z; stack.position.set(x, 0, z); gem.position.set(x + 0.12, top, z - 0.11); btl.position.set(x - 0.09, top, z - 0.1); cg.position.set(x + 0.02, top, z + 0.09); };
 
   // ---- radio ----
   const R = PROPS.radio, radio = new THREE.Group();
@@ -275,5 +286,5 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
     add(new THREE.Mesh(new THREE.TubeGeometry(cu, 24, 0.0022, 8), std({ color: c, roughness: 0.4 })), 1.52, 0.52, 0);
   });
 
-  return { tag, can, pipe, group, crosses, radio: { group: radio, face: fp.material, shell: rm, chrome, antenna: ant }, bucket, mortarMat, bottle: { group: btl, cap, juice }, cigs: cg, tileMats, tiles };
+  return { tag, can, pipe, group, crosses, radio: { group: radio, face: fp.material, shell: rm, chrome, antenna: ant }, bucket, mortarMat, bottle: { group: btl, cap, juice }, cigs: cg, tileMats, tiles, follow, moveStack, moveBag };
 }

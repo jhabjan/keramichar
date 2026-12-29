@@ -12,8 +12,8 @@ export const LIMITS: Record<Mode, Limits> = {
   pro: { fill: 0.92, tilt: 0.0015, lip: 0.0007, joint: 0.0006, mess: 4, mix: [0.92, 1.08], mean: 0.93, min: 0.75, haze: 0.03, fill5: 0.95, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
   it: { fill: 0.88, tilt: 0.002, lip: 0.001, joint: 0.0008, mess: 6, mix: [0.88, 1.13], mean: 0.9, min: 0.7, haze: 0.05, fill5: 0.94, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
 };
-/** Rok za jednu pločicu u sekundama. */
-export const DEADLINE = 900;
+/** Rok za jednu pločicu u sekundama, a za fugiranje raste s brojem pločica. */
+export const DEADLINE = 900, groutDue = (tiles: number) => 600 + 30 * tiles;
 export const UNDOS = 3;
 /** Kod majstora se ljepilo suši brže. */
 export const DRY = 1.25;
@@ -27,9 +27,13 @@ export interface Career {
   ticket: number; xp: number; debt: number; undos: number; ask: Ask | null; askAt: number; turnTo: number; loud: number; lastAsk: Ask | null; paid: boolean; deployed: boolean; fast: boolean;
   /** Pločica je prošla bez zamjerke (majstor); testovi su već jednom vratili dug (IT-jevac). */
   tidy: boolean | null; greened: boolean;
+  /** Zbroj za cijeli pod: položeno, ukupno vrijeme, prekoračeni rokovi i pločice koje su prošle uz zamjerku. */
+  placed: number; total: number; lates: number; rough: number; wrecked: number;
 }
-export const career = (mode: Mode): Career => ({ mode, clock: 0, order: null, late: false, ticket: 0, xp: 0, debt: 0, undos: UNDOS, ask: null, askAt: 14 + Math.random() * 22, turnTo: 0, loud: 0, lastAsk: null, paid: false, deployed: false, fast: false, tidy: null, greened: false });
-/** Nova pločica: rok i zadatak kreću ispočetka, a iskustvo i narudžba ostaju. */
+export const career = (mode: Mode): Career => ({ mode, clock: 0, order: null, late: false, ticket: 0, xp: 0, debt: 0, undos: UNDOS, ask: null, askAt: 14 + Math.random() * 22, turnTo: 0, loud: 0, lastAsk: null, paid: false, deployed: false, fast: false, tidy: null, greened: false, placed: 0, total: 0, lates: 0, rough: 0, wrecked: 0 });
+/** Pločica je prihvaćena, na redu je sljedeća na istom podu. */
+export const nextTile = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp + (c.tidy ? 2 : 1), debt: c.debt, lastAsk: c.ask ?? c.lastAsk, placed: c.placed + 1, total: c.total + c.clock, lates: c.lates + (c.late ? 1 : 0), rough: c.rough + (c.tidy ? 0 : 1), wrecked: c.wrecked });
+/** Novi pod: rok i zadatak kreću ispočetka, a iskustvo i narudžba ostaju. */
 export const nextJob = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp, lastAsk: c.ask ?? c.lastAsk });
 
 export const rank = (c: Career): Rank => c.xp >= 20 ? 'senior' : c.xp >= 8 ? 'medior' : 'junior';
@@ -40,5 +44,5 @@ export const weekday = (c: Career) => (3 + c.ticket) % 5;
 export const friday = (c: Career) => weekday(c) === 4;
 /** Zahtjev koji još ima smisla: pločicu se ne okreće kad već leži. */
 export const pickAsk = (c: Career, laid: boolean): Ask => { const bag = (laid ? ['quiet', 'clean'] : ['turn', 'quiet', 'clean'] as Ask[]).filter(a => a !== c.lastAsk) as Ask[]; return bag[Math.floor(Math.random() * bag.length)]; };
-/** Svaka dva boda tehničkog duga nose jednu zvjezdicu. */
-export const interest = (c: Career) => Math.floor(c.debt / 2);
+/** Svaka dva boda tehničkog duga nose jednu zvjezdicu; na većem podu podnosi se malo više. */
+export const interest = (c: Career) => Math.floor(c.debt / (2 + c.placed / 6));

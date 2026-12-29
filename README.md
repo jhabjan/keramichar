@@ -23,13 +23,14 @@ Besplatno, u pregledniku, na računalu i mobitelu
 
 ## O igri
 
-Realistična 3D igra keramičara iz prvog lica. Imaš prazan pod, kantu, gleter i investitora koji uvijek gleda.
+Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, kantu, gleter i investitora koji uvijek gleda. Na početku biraš koliko pločica slažeš prije fugiranja: od jedne do cijelog poda (28).
 
 1. 🪣 **Zamiješaj ljepilo.** Prvo voda, pa prah.
 2. 🧱 **Nanesi ga gleterom.** Premalo i pločica je šuplja, previše i strši.
 3. 🔨 **Spusti pločicu i kucni čekićem.** Nježno. Ako nisi kucnuo nježno, pokupi krhotine.
 4. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
-5. 🧽 **Zafugiraj, operi i zovi investitora.** Pet zvjezdica ili reklamacija.
+5. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
+6. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
 
 <div align="center">
 <img src="docs/razbijanje.webp" alt="Animacija: čekić udarac po udarac savije i razbije libelu, a zatim pukne i pločica" width="100%"><br>
@@ -93,7 +94,7 @@ Posao je isti, ali pravila i rječnik nisu.
 | --- | --- |
 | Pomak miša | vodi ruku |
 | Lijevi klik | radi alatom; drži i vuci |
-| Drži klik i vuci s pločicom | okreće pločicu na mjestu, a kratki klik je spušta |
+| Klik s pločicom | spušta je; ako si blizu, križići je sami navedu |
 | Desna tipka | pogled oko sebe |
 | Kotačić | nagni se bliže, a s pločicom u ruci je okreće |
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ili strelice | hodanje na koljenima |
@@ -169,7 +170,7 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 ## In English
 
-A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Mix the adhesive, spread it, lay the tile, tap it level (gently), grout, wash and face the client. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, lay each tile, tap it level (gently), then grout, wash and face the client. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
 **[Play it here](https://beegoesmoo.co.uk/keramichar/)** and switch the language in the settings.
 

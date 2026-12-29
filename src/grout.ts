@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { LAID, PROPS, TILE, tileCenter } from './layout.ts';
+import { CELLS, COLS, LAID, PROPS, ROOM, ROWS, TILE, cellD, cellW, colOf, rowOf, tileCenter } from './layout.ts';
 import { floorLit } from './lighting.ts';
 import type { TexSet } from './textures.ts';
 
 /** Iza radija ni ruka ni investitor ne dosežu, pa se tamo ništa ne ocjenjuje. */
 const hidden = (x: number, z: number) => { const R = PROPS.radio; return Math.abs(x - R.x) < R.w / 2 + 0.075 && z < R.z + 0.12; };
-const N = 200, TOP = TILE.bed + TILE.thick, HW = 512, HH = 208, AREA = { w: 2.05, d: 0.832 };
+const N = 200, TOP = TILE.bed + TILE.thick, HW = 600, HH = 550, AREA = { w: ROOM.w, d: ROOM.d };
 /** Najdeblji sloj viška (m), površina jedne ćelije u litrama po metru debljine i litre u 2 mm pune fuge. */
 const FMAX = 0.003, CELL = AREA.w / HW * AREA.d / HH * 1000, JOINT = TILE.joint * (TOP - 0.0036) * TILE.size / N * 1000;
 /** Koliko mase stane na gleter prije nego što curi sa strane (l). */
 export const FULL_FLOAT = 0.2;
-interface Seg { x: number; z: number; alongX: boolean; len: number; fill: Float32Array; cut: Float32Array; geo: THREE.BufferGeometry }
-export interface GroutStats { mean: number; min: number; haze: number; film: number }
+interface Seg { x: number; z: number; alongX: boolean; /** duljina stranice uz fugu, i zajedno s križanjem */ size: number; len: number; a: number; b: number; on: boolean; mesh: THREE.Mesh; fill: Float32Array; cut: Float32Array; geo: THREE.BufferGeometry }
+export interface GroutStats { mean: number; min: number; haze: number; film: number; /** pločica uz najpliće mjesto */ worst: number }
 export interface GroutState { fills: Float32Array[]; haze: Uint8Array; set: number; film?: Uint8Array; cuts?: Float32Array[]; load?: number; pot?: number }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 0 = položen gleter utiskuje masu, 1 = strmi gleter skida višak. Kut je u stupnjevima. */
@@ -41,8 +41,7 @@ export class Grout {
   /** Litre na gleteru i koliko je zadnji potez išao uzduž fuge (izvlači masu). */
   load = 0; dragged = 0;
 
-  constructor(lm: THREE.Texture, t: TexSet) {
-    const all: [number, number][] = [...LAID, [2, 1]], half = TILE.size / 2, has = (c: number, r: number) => all.some(q => q[0] === c && q[1] === r);
+  constructor(lm: THREE.Texture, t: TexSet, low = false) {
     const skinned = (key: string, vertexColors: boolean) => floorLit(new THREE.MeshStandardMaterial({ map: t.map, roughness: 0.92, vertexColors, color: 0xd9d6cf }), lm, {
       key, extra: s => {
         // masa u zdjeli ne smije dobiti sjenu same zdjele
@@ -56,22 +55,19 @@ export class Grout {
       },
     });
     this.material = skinned('grout', true); this.paste = skinned('paste', false);
-    const seg = (x: number, z: number, alongX: boolean, len: number) => {
+    const seg = (x: number, z: number, alongX: boolean, size: number, a0: number, b0: number) => {
       const geo = new THREE.BufferGeometry(), idx: number[] = [], W = 5;
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * W * 3), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((N + 1) * W * 3), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((N + 1) * W * 2), 2));
       for (let i = 0; i < N; i++) for (let j = 0; j < W - 1; j++) { const a = i * W + j, b = a + 1, c = a + W, d = c + 1; if (alongX) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
-      geo.setIndex(idx); const s: Seg = { x, z, alongX, len, fill: new Float32Array(N), cut: new Float32Array(N), geo }; this.segs.push(s);
-      const m = new THREE.Mesh(geo, this.material); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); this.rebuild(s);
+      geo.setIndex(idx); const m = new THREE.Mesh(geo, this.material); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; this.group.add(m); this.segs.push({ x, z, alongX, size, len: size, a: a0, b: b0, on: false, mesh: m, fill: new Float32Array(N), cut: new Float32Array(N), geo });
     };
-    for (const [c, r] of all) {
-      const [x, z] = tileCenter(c, r);
-      if (has(c + 1, r)) seg(x + half + TILE.joint / 2, z - half, false, TILE.size);
-      if (has(c, r + 1)) seg(x - half, z + half + TILE.joint / 2, true, TILE.size + (has(c + 1, r) || has(c + 1, r + 1) ? TILE.joint : 0)); // i križanje fuga
-      for (let j = 0; j < HH; j++) for (let i = 0; i < HW; i++) if (Math.abs((i + 0.5) / HW * AREA.w - x) < half && Math.abs((j + 0.5) / HH * AREA.d - z) < half && !hidden((i + 0.5) / HW * AREA.w, (j + 0.5) / HH * AREA.d)) this.mask[j * HW + i] = 1;
+    for (let i = 0; i < CELLS; i++) {
+      const c = colOf(i), r = rowOf(i), [x, z] = tileCenter(c, r), hx = cellW(c) / 2, hz = cellD(r) / 2;
+      if (c < COLS - 1) seg(x + hx + TILE.joint / 2, z - hz, false, 2 * hz, i, i + 1);
+      if (r < ROWS - 1) seg(x - hx, z + hz + TILE.joint / 2, true, 2 * hx, i, i + COLS);
     }
-    this.segs.forEach((s, q) => { for (let i = 0; i < N; i++) for (const o of [-0.0015, 0.0015]) { const a = (i + 0.5) / N * TILE.size, x = s.x + (s.alongX ? a : o), z = s.z + (s.alongX ? o : a), k = Math.floor(z / AREA.d * HH) * HW + Math.floor(x / AREA.w * HW); if (this.mask[k] !== 1 && !hidden(x, z)) this.mask[k] = 2; this.at[k] = q * N + i; } });
     this.tex = new THREE.DataTexture(this.rg, HW, HH, THREE.RGFormat, THREE.UnsignedByteType); this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
-    const g = new THREE.PlaneGeometry(AREA.w, AREA.d, HW / 2, HH / 2); g.rotateX(-Math.PI / 2); g.translate(AREA.w / 2, TOP + 0.0011, AREA.d / 2);
+    const g = new THREE.PlaneGeometry(AREA.w, AREA.d, HW / (low ? 4 : 2), HH / (low ? 4 : 2)); g.rotateX(-Math.PI / 2); g.translate(AREA.w / 2, TOP + 0.0011, AREA.d / 2);
     const area = `vec2(${AREA.w},${AREA.d})`, px = `vec2(${AREA.w / HW},${AREA.d / HH})`;
     const m = floorLit(new THREE.MeshStandardMaterial({ map: t.map, transparent: true, depthWrite: false, roughness: 0.9, color: 0xd9d6cf }), lm, {
       key: 'haze', extra: s => {
@@ -90,7 +86,21 @@ export class Grout {
       },
     });
     this.hazeMesh = new THREE.Mesh(g, m); this.hazeMesh.receiveShadow = true; this.hazeMesh.renderOrder = 1; this.hazeMesh.visible = false; this.group.add(this.hazeMesh);
-    this.tex.needsUpdate = true;
+    this.follow();
+  }
+  /** Fuge postoje samo između pločica koje već leže. */
+  follow() {
+    this.mask.fill(0); this.at.fill(-1);
+    for (let i = 0; i < CELLS; i++) {
+      if (!LAID[i]) continue; const c = colOf(i), r = rowOf(i), [x, z] = tileCenter(c, r), hx = cellW(c) / 2, hz = cellD(r) / 2, cx = AREA.w / HW, cz = AREA.d / HH;
+      for (let j = Math.ceil((z - hz) / cz - 0.5); (j + 0.5) * cz < z + hz; j++) for (let k = Math.ceil((x - hx) / cx - 0.5); (k + 0.5) * cx < x + hx; k++) if (!hidden((k + 0.5) * cx, (j + 0.5) * cz)) this.mask[j * HW + k] = 1;
+    }
+    this.segs.forEach((s, q) => {
+      s.on = s.mesh.visible = !!(LAID[s.a] && LAID[s.b]); if (!s.on) return;
+      s.len = s.size + (s.alongX && colOf(s.a) < COLS - 1 && LAID[s.a + 1] ? TILE.joint : 0); this.rebuild(s); // i križanje fuga
+      for (let i = 0; i < N; i++) for (const o of [-0.0015, 0.0015]) { const a = (i + 0.5) / N * s.size, x = s.x + (s.alongX ? a : o), z = s.z + (s.alongX ? o : a), k = Math.floor(z / AREA.d * HH) * HW + Math.floor(x / AREA.w * HW); if (this.mask[k] !== 1 && !hidden(x, z)) this.mask[k] = 2; this.at[k] = q * N + i; }
+    });
+    this.memo = null; this.sync();
   }
   set wetness(v: number) { this.wet.value = v; }
 
@@ -110,10 +120,11 @@ export class Grout {
   private put(k: number) { this.rg[k * 2] = this.haze[k] * 255 + 0.5; this.rg[k * 2 + 1] = Math.min(255, this.filmH[k] / FMAX * 255 + 0.5); }
   private eachSample(cx: number, cz: number, yaw: number, hx: number, hz: number, fn: (s: Seg, i: number) => void) {
     const co = Math.cos(yaw), si = Math.sin(yaw);
+    const R = Math.hypot(hx, hz);
     for (const s of this.segs) {
-      let hit = false;
+      if (!s.on || cx + R < s.x || cz + R < s.z || cx - R > s.x + (s.alongX ? s.size : 0) || cz - R > s.z + (s.alongX ? 0 : s.size)) continue; let hit = false;
       for (let i = 0; i < N; i++) {
-        const a = Math.max((i + 0.5) / N * TILE.size, (s.alongX ? s.x : s.z) < 0.03 ? 0.034 : 0), dx = s.x + (s.alongX ? a : 0) - cx, dz = s.z + (s.alongX ? 0 : a) - cz; // uz zid alat utisne masu i u zadnje centimetre
+        const a = Math.min(Math.max((i + 0.5) / N * s.size, (s.alongX ? s.x : s.z) < 0.03 ? 0.034 : 0), s.alongX && s.x + s.size > ROOM.w - 0.02 ? s.size - 0.026 : 9), dx = s.x + (s.alongX ? a : 0) - cx, dz = s.z + (s.alongX ? 0 : a) - cz; // uz zid alat utisne masu i u zadnje centimetre
 
         if (Math.abs(co * dx + si * dz) < hx && Math.abs(-si * dx + co * dz) < hz) { fn(s, i); hit = true; }
       }
@@ -167,15 +178,18 @@ export class Grout {
     this.eachSample(x, z, 0, 0.075, 0.05, (s, i) => { if (soft > 0) s.fill[i] = Math.max(Math.min(s.fill[i], 0.15), s.fill[i] - d * 1.5 * soft); s.cut[i] += (1 - s.cut[i]) * Math.min(1, d * 7 * (1 - hard)); });
     this.dirt = Math.min(1, this.dirt + took * 0.00014);
   }
-  stats(): GroutStats {
-    let sum = 0, min = 1, n = 0; for (const s of this.segs) for (let i = 0, run = 1; i < N; i++) { const a = (i + 0.5) / N * TILE.size, f = s.fill[i]; if (hidden(s.x + (s.alongX ? a : 0), s.z + (s.alongX ? 0 : a))) continue; sum += f; n++; run += (f - run) * 0.12; if (run < min) min = run; }
+  private memo: { at: number; v: GroutStats } | null = null;
+  /** Zbroj za cijeli pod; prikaz ga osvježava nekoliko puta u sekundi, a zapisnik traži točan (`now`). */
+  stats(now = false): GroutStats { const t = performance.now(); if (now || !this.memo || t - this.memo.at > 180) this.memo = { at: t, v: this.count() }; return this.memo.v; }
+  private count(): GroutStats {
+    let sum = 0, min = 1, n = 0, worst = 0; for (const s of this.segs) if (s.on) for (let i = 0, run = 1; i < N; i++) { const a = (i + 0.5) / N * s.size, f = s.fill[i]; if (hidden(s.x + (s.alongX ? a : 0), s.z + (s.alongX ? 0 : a))) continue; sum += f; n++; run += (f - run) * 0.12; if (run < min) { min = run; worst = s.a; } }
     let hz = 0, m = 0, fl = 0; for (let k = 0; k < this.mask.length; k++) if (this.mask[k] === 1) { const f = this.filmH[k]; hz += Math.max(this.haze[k], Math.min(1, f / 0.0002)); if (f > 0.00008) fl++; m++; }
-    return { mean: sum / n, min, haze: hz / m, film: fl / m };
+    return { mean: sum / Math.max(1, n), min, haze: hz / Math.max(1, m), film: fl / Math.max(1, m), worst };
   }
   /** Litre mase koje leže na pločicama. */
   get spread() { let s = 0; for (const f of this.filmH) s += f; return s * CELL; }
   private sync() { for (let k = 0; k < this.mask.length; k++) this.put(k); this.tex.needsUpdate = true; }
   save(): GroutState { return { fills: this.segs.map(s => s.fill.slice()), cuts: this.segs.map(s => s.cut.slice()), haze: Uint8Array.from(this.haze, v => v * 255 + 0.5), film: Uint8Array.from(this.filmH, v => Math.min(255, v / FMAX * 255 + 0.5)), set: this.set, load: this.load }; }
-  restore(g: GroutState) { this.segs.forEach((s, i) => { s.fill.set(g.fills[i]); if (g.cuts) s.cut.set(g.cuts[i]); else s.cut.fill(0); this.rebuild(s); }); for (let k = 0; k < this.haze.length; k++) { this.haze[k] = g.haze[k] / 255; this.filmH[k] = (g.film?.[k] ?? 0) / 255 * FMAX; } this.set = g.set; this.load = g.load ?? 0; this.sync(); }
-  clear() { for (const s of this.segs) { s.fill.fill(0); s.cut.fill(0); this.rebuild(s); } this.haze.fill(0); this.filmH.fill(0); this.set = this.dirt = this.load = this.dragged = 0; this.sync(); }
+  restore(g: GroutState) { if (g.haze.length !== this.haze.length || g.fills.length !== this.segs.length) return; /* igra spremljena dok je pod još bio jedna pločica */ this.memo = null; this.segs.forEach((s, i) => { s.fill.set(g.fills[i]); if (g.cuts) s.cut.set(g.cuts[i]); else s.cut.fill(0); this.rebuild(s); }); for (let k = 0; k < this.haze.length; k++) { this.haze[k] = g.haze[k] / 255; this.filmH[k] = (g.film?.[k] ?? 0) / 255 * FMAX; } this.set = g.set; this.load = g.load ?? 0; this.sync(); }
+  clear() { this.memo = null; for (const s of this.segs) { s.fill.fill(0); s.cut.fill(0); this.rebuild(s); } this.haze.fill(0); this.filmH.fill(0); this.set = this.dirt = this.load = this.dragged = 0; this.sync(); }
 }
