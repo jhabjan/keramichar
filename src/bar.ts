@@ -4,7 +4,7 @@ import type { Look, P2 } from './debris.ts';
 import { Gablec, PARIZER } from './gablec.ts';
 import { Rag } from './krpa.ts';
 import { Grease, SLICES, Slices } from './parizer.ts';
-import { KAJ_H, KAJ_IN, KAJ_S, TAG, makeKaj } from './kaj.ts';
+import { BELLY, KAJ_H, KAJ_IN, KAJ_S, TAG, makeKaj } from './kaj.ts';
 
 const V = THREE.Vector3, UP = new V(0, 1, 0), TAU = Math.PI * 2, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 type Prof = [number, number][];
@@ -19,11 +19,12 @@ export class Liquid {
   readonly mesh: THREE.Mesh; readonly cap: number; litres = 0;
   private P: number[] = []; private W: number[] = []; private sum = 0; private plane = { value: new THREE.Vector4(0, 1, 0, 0) }; private bins = new Float32Array(160);
   private at = new V(); private vel = new V(); private acc = new V(); private s = new THREE.Vector2(); private sv = new THREE.Vector2(); private fresh = true; private key = ''; private m: THREE.MeshStandardMaterial;
-  constructor(prof: Prof, color: number, opacity: number) {
+  /** `room` je obujam u litrama ako se razlikuje od nacrtanog. */
+  constructor(prof: Prof, color: number, opacity: number, room = 0) {
     const y0 = prof[0][1], y1 = prof[prof.length - 1][1], NY = 40, dy = (y1 - y0) / NY; let cap = 0;
     const rad = (y: number) => { for (let i = 1; i < prof.length; i++) if (prof[i][1] >= y && prof[i][1] > prof[i - 1][1]) { const [a, b] = [prof[i - 1], prof[i]]; return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / (b[1] - a[1]), 0, 1); } return prof[prof.length - 1][0]; };
     for (let i = 0; i < NY; i++) { const y = y0 + (i + 0.5) * dy, R = rad(y); cap += Math.PI * R * R * dy * 1000; for (let j = 0; j < 5; j++) for (let k = 0; k < 14; k++) { const r = R * Math.sqrt((j + 0.5) / 5), a = (k + (j & 1) * 0.5 + i * 0.31) / 14 * TAU; this.P.push(Math.cos(a) * r, y + (k / 14 - 0.5) * dy, Math.sin(a) * r); this.W.push(R * R); this.sum += R * R; } }
-    this.cap = cap; const m = this.m = new THREE.MeshStandardMaterial({ color, roughness: 0.04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); m.emissive.setHex(color).multiplyScalar(0.11); // svjetlo prolazi kroz tekućinu
+    this.cap = room || cap; const m = this.m = new THREE.MeshStandardMaterial({ color, roughness: 0.04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); m.emissive.setHex(color).multiplyScalar(0.11); // svjetlo prolazi kroz tekućinu
     m.onBeforeCompile = s => {
       s.uniforms.uP = this.plane; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec4 uP;')
@@ -71,7 +72,7 @@ export const GRIP = { btl: 0.14, glass: 0.056, jug: new V(0.0935, 0.112, 0) }, L
 export class Bar {
   readonly things: Record<Key, Thing>; readonly wine: Liquid; readonly soda: Liquid; readonly mixed: Liquid; readonly debris = new Debris(); readonly food: Gablec; readonly slices: Slices;
   /** Pivo KAJ: tekućina u boci, čep i je li otvoreno. */
-  readonly beer = new Liquid(KAJ_IN, 0x7a3a0c, 0.74); readonly kaj: ReturnType<typeof makeKaj>; opened = false; private brownShard: Look;
+  readonly beer = new Liquid(KAJ_IN, 0x7a3a0c, 0.74, 0.535); readonly kaj: ReturnType<typeof makeKaj>; opened = false; private brownShard: Look;
   /** Vino i mineralna u čaši (l). */
   w = 0; m = 0; private fizz = 0; private beads: THREE.InstancedMesh; private bp: { a: number; r: number; y: number; v: number; s: number }[] = [];
   readonly grease = new Grease(); readonly rag: Rag; private blobs: { o: THREE.Mesh; k: Key; r: number }[] = []; private glassM: THREE.MeshPhysicalMaterial; private shard: Look; private greenShard: Look; private label: THREE.Material; private mt = new THREE.Matrix4(); private q = new THREE.Quaternion(); private c0 = new THREE.Color(0xffe39a); private c1 = new THREE.Color(0xdcecea); private c = new THREE.Color(); private cap: THREE.Object3D;
@@ -90,7 +91,7 @@ export class Bar {
     const glass = new THREE.Group(), gm = new THREE.Mesh(lathe([[0.0001, 0], [0.0345, 0], [0.036, 0.003], [0.0392, 0.1078], [0.0384, 0.1086], [0.0376, 0.1078], [0.0346, 0.0112], [0.0001, 0.0096]]), clear); glass.add(gm, this.mixed.mesh); for (const o of [jm, ear, gm]) { o.renderOrder = 2; o.receiveShadow = true; }
     this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false }), 70); this.beads.frustumCulled = false; this.beads.renderOrder = 2; glass.add(this.beads); for (let i = 0; i < 70; i++) this.bp.push({ a: Math.random() * TAU, r: Math.sqrt(Math.random()), y: Math.random() * 0.1, v: 0.02 + 0.06 * Math.random(), s: 0.00035 + 0.0006 * Math.random() });
     const food = this.food = new Gablec(low), kaj = this.kaj = makeKaj(edge); food.rest(); kaj.group.add(this.beer.mesh); kaj.group.traverse(o => { if (o !== this.beer.mesh) o.renderOrder = 2; }); this.slices = new Slices(food.pink); const rag = this.rag = new Rag(knit); scene.add(this.grease.group, rag.group, rag.fire.root, jug, glass, this.debris.group, this.slices.group, food.plate, food.crumbs.group, kaj.group); const T = (key: Key, group: THREE.Group, r: number, h: number, home: [number, number, number]): Thing => ({ key, group, r, h, on: true, x: home[0], z: home[1], rot: home[2], home, gone: false, p: new V() });
-    this.things = { cigs: T('cigs', cigs, 0.045, 0.022, [0.156, -0.06, 0.3]), btl: T('btl', btl.group, 0.043, 0.29, [0.11, 0.16, -0.1]), glass: T('glass', glass, 0.04, 0.109, [0.05, 0.03, 0]), jug: T('jug', jug, 0.06, 0.2, [-0.135, 0.1, 0.3]), gablec: T('gablec', food.plate, 0.08, 0.074, [-0.076, -0.122, 0.14 - Math.PI / 2]), beer: T('beer', kaj.group, 0.035, KAJ_H + 0.003, [0.015, 0.168, Math.PI / 2 - 0.02]), slices: T('slices', this.slices.group, 0.047, 0.0275, [0.152, 0.036, 0.35]), krpa: T('krpa', rag.group, 0.05, 0.02, [0.112, -0.15, 0.1]) };
+    this.things = { cigs: T('cigs', cigs, 0.045, 0.022, [0.156, -0.06, 0.3]), btl: T('btl', btl.group, 0.043, 0.29, [0.11, 0.16, -0.1]), glass: T('glass', glass, 0.04, 0.109, [0.05, 0.03, 0]), jug: T('jug', jug, 0.06, 0.2, [-0.135, 0.1, 0.3]), gablec: T('gablec', food.plate, 0.08, 0.074, [-0.076, -0.122, 0.14 - Math.PI / 2]), beer: T('beer', kaj.group, 0.0353 * KAJ_S * BELLY, KAJ_H + 0.003, [0.015, 0.168, Math.PI / 2 - 0.02]), slices: T('slices', this.slices.group, 0.047, 0.0275, [0.152, 0.036, 0.35]), krpa: T('krpa', rag.group, 0.05, 0.02, [0.112, -0.15, 0.1]) };
     // dodir s podlogom: staklo ne baca pravu sjenu, ali uz dno je uvijek tamnije
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d')!, gr = g.createRadialGradient(32, 32, 14, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.62)'); gr.addColorStop(0.45, 'rgba(0,0,0,.34)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const bt = new THREE.CanvasTexture(cv);
     for (const [k, r] of [['glass', 0.058], ['jug', 0.084]] as const) { const o = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); scene.add(o); this.blobs.push({ o, k, r }); }
@@ -134,7 +135,7 @@ export class Bar {
     const wall = (r: number, y0: number, y1: number, n: number, look: Look, arc = TAU, mid = 0) => { const h = y1 - y0; for (const poly of crack(rect(arc * r, h), n, [(rnd() - 0.5) * r, 0], rnd)) fly(this.debris.addPlate(poly, [0, 0], 0.0022, look, (o, c) => { const a = mid + c[0] / r; o.position.set(Math.sin(a) * r, (y0 + y1) / 2 + c[1], Math.cos(a) * r).applyMatrix4(g.matrixWorld); o.quaternion.setFromAxisAngle(UP, a).premultiply(g.quaternion); }, new V(), new V())); };
     const disc = (r: number, y: number, n: number) => { const ring = Array.from({ length: 14 }, (_, i): P2 => [Math.cos(i / 14 * TAU) * r, Math.sin(i / 14 * TAU) * r]); for (const poly of crack(ring, n, [0, 0], rnd)) fly(this.debris.addPlate(poly, [0, 0], 0.005, base, (o, c) => { o.position.set(c[0], y, c[1]).applyMatrix4(g.matrixWorld); o.quaternion.setFromAxisAngle(new V(1, 0, 0), Math.PI / 2); }, new V(), new V())); };
     if (k === 'glass') { wall(0.037, 0.008, 0.108, 22, base); disc(0.034, 0.005, 3); } else if (k === 'jug') { wall(0.055, 0.006, 0.11, 24, base); wall(0.043, 0.11, 0.197, 14, base); disc(0.044, 0.004, 4); } else if (k === 'beer') {
-      const { y0, y1, arc } = TAG, r = 0.035 * KAJ_S, S = KAJ_S; wall(r, 0.004, y0, 5, base); wall(r, y0, y1, 13, { ...base, face: { mat: this.kaj.tag, w: arc * r, h: y1 - y0 } }, arc); wall(r, y0, y1, 11, base, TAU - arc, Math.PI); wall(0.032 * S, y1, 0.156 * S, 8, base); wall(0.022 * S, 0.156 * S, 0.196 * S, 7, base); wall(0.0165 * S, 0.196 * S, 0.254 * S, 6, base); disc(0.033 * S, 0.004, 3); if (!this.opened) this.popCap(g, new V(), power);
+      const { y0, y1, arc } = TAG, r = 0.035 * KAJ_S * BELLY, S = KAJ_S; wall(r, 0.004, y0, 5, base); wall(r, y0, y1, 13, { ...base, face: { mat: this.kaj.tag, w: arc * r, h: y1 - y0 } }, arc); wall(r, y0, y1, 11, base, TAU - arc, Math.PI); wall(0.032 * S * BELLY, y1, 0.156 * S, 8, base); wall(0.022 * S, 0.156 * S, 0.196 * S, 7, base); wall(0.0165 * S, 0.196 * S, 0.254 * S, 6, base); disc(0.033 * S * BELLY, 0.004, 3); if (!this.opened) this.popCap(g, new V(), power);
     } else {
       wall(0.041, 0.143, 0.19, 9, base); wall(0.041, 0.068, 0.143, 14, { ...base, face: { mat: this.label, w: TAU * 0.041, h: 0.075 } }); wall(0.041, 0.004, 0.068, 9, base); wall(0.022, 0.2, 0.25, 6, base); wall(0.0135, 0.25, 0.284, 3, base); disc(0.036, 0.004, 3);
       const c = this.cap.clone(); c.position.set(0, 0.285, 0).applyMatrix4(g.matrixWorld); c.visible = true; fly(this.debris.add(c, [0.0148, 0.0065, 0.0148], new V(), new V()));

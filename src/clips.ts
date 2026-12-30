@@ -49,7 +49,7 @@ export class Clips {
   }
   /** Mjesta za pločicu koja je na redu: po dvije klipse na svaku stranu koja ima susjeda, 5 do 7 cm od kuta da se klinovi u kutu ne dodiruju. */
   plan() {
-    const { hx, hz, c } = PIECE, put = (a: 0 | 1, v: number): Clip => ({ x: a ? TARGET[0] + v : TARGET[0] - hx - TILE.joint / 2, z: a ? TARGET[1] - hz - TILE.joint / 2 : TARGET[1] + v, a, n: 0, lx: a ? v : -hx, lz: a ? -hz : v, off: (Math.random() - 0.5) * 0.00016, gone: false, set: 0, out: 0, held: null });
+    const { hx, hz, c } = PIECE, put = (a: 0 | 1, v: number): Clip => ({ x: a ? TARGET[0] + v : TARGET[0] - hx - TILE.joint / 2, z: a ? TARGET[1] - hz - TILE.joint / 2 : TARGET[1] + v, a, n: 0, lx: a ? v : -hx, lz: a ? -hz : v, off: (Math.random() - 0.5) * 0.00016 * Math.min(1, Math.min(hx, hz) / 0.2) /* na uskom komadu ista razlika znači veći nagib */, gone: false, set: 0, out: 0, held: null });
     this.mine = [...(c ? (hz > 0.12 ? [hz - 0.07, 0.07 - hz] : [-0.02]).map(v => put(0, v)) : []), ...[0.05 - hx, hx - 0.05].map(v => put(1, v))];
   }
   get tight() { return this.mine.filter(c => c.n && !c.gone); }

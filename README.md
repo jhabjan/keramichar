@@ -9,7 +9,7 @@ Ovo je simulator za one koji prvo žele testirati.
 
 <a href="https://beegoesmoo.co.uk/keramichar/"><img src="docs/igraj.svg" alt="Igraj odmah" width="240"></a>
 
-Besplatno, u pregledniku, na računalu i mobitelu
+Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave, bez prašine.
 
 ![Verzija: 1.0.1](https://img.shields.io/badge/verzija-1.0.1-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
@@ -23,17 +23,29 @@ Besplatno, u pregledniku, na računalu i mobitelu
 
 ## O igri
 
-Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, kantu, gleter i investitora koji uvijek gleda. Na početku biraš koliko pločica slažeš prije fugiranja: od jedne do cijelog poda (28).
+Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, kantu, gleter, ručni rezač i investitora koji uvijek gleda. Ljepilo se suši, pločice pucaju, a radio svira uživo. Na početku biraš koliko pločica slažeš prije fugiranja: od jedne do cijelog poda (28).
 
 1. 🪣 **Zamiješaj ljepilo.** Prvo voda, pa prah, pa mješalica.
-2. 🧱 **Nanesi ga gleterom.** Premalo i pločica je šuplja, previše i strši.
-3. 🔨 **Spusti pločicu i kucni čekićem.** Nježno. Ako nisi kucnuo nježno, pokupi krhotine.
-4. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
-5. 📐 **Zategni nivelatore.** Povuku milimetar ili dva, a ostalo je na čekiću.
-6. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
-7. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
+2. 🔪 **Odreži rubnu pločicu.** Mjera, crta, jedan miran potez i krc.
+3. 🧱 **Nanesi ljepilo gleterom.** Premalo i pločica je šuplja, previše i strši.
+4. 🔨 **Spusti pločicu, utisni je i kucni čekićem.** Nježno. Ako nisi kucnuo nježno, pokupi krhotine.
+5. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
+6. 📐 **Zategni nivelatore.** Povuku milimetar ili dva, a ostalo je na čekiću.
+7. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
+8. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
 
 🆘 **Zapelo je?** Klikni „Završi postavljanje pločice”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
+
+### Novo: dvaput mjeri, jednom reži
+
+<div align="center">
+<img src="docs/rezanje.webp" alt="Animacija: ruka vuče kotačić ručnog rezača po pločici, a zatim je poluga slomi točno po crti" width="100%"><br>
+<sub><b>Krc.</b> Zvuk koji plaća kredit.</sub>
+</div>
+
+Rubne pločice sad režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzmeš fugu, zarežeš kotačićem i slomiš preko hrpta. Juriš li, kotačić preskače. Zarežeš li pola crte, pukne kako ona hoće. Izmjeriš li krivo, ne stane, a Štef to zna i prije tebe.
+
+### Marenda
 
 <div align="center">
 <img src="docs/pauza.webp" alt="Animacija pauze: keramičar zagrize sendvič s parizerom, pojede šnitu, popije KAJ, složi gemišt, zapali cigaretu, zapali krpu i ugasi je vodom" width="100%"><br>
@@ -63,6 +75,10 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
     <td width="50%"><img src="docs/nivelatori.jpg" alt="Ruka gura crveni klin nivelatora u klipsu između pločica"><br><sub>Pitali ste gdje su nivelatori. Evo ih.</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/pritisak.jpg" alt="Ruka držačem utiskuje pločicu u svježe ljepilo"><br><sub>Prvo ruka, onda čekić. Pločica nije bubanj.</sub></td>
+    <td width="50%"><img src="docs/puklo.jpg" alt="Pločica na rezaču pukla je vijugavo, mimo crte"><br><sub>Zarezao pola crte. Dobio Jadransku magistralu.</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/libela.jpg" alt="Libela na pločici i gumeni čekić u ruci"><br><sub>Libela nije čekić. Čekić nije libela.</sub></td>
     <td width="50%"><img src="docs/krhotine.jpg" alt="Ruka skuplja komade razbijene pločice"><br><sub>Tko razbije, taj i kupi.</sub></td>
   </tr>
@@ -87,9 +103,16 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 
 📻 **Nema gradilišta bez radija.** Svira pravi radio uživo, a postaju i glasnoću biraš sam. Ako ti se pjesma ne sviđa, tu je i čekić.
 
+🔪 **Rubne pločice režeš sam.** Izmjeri do zida, oduzmi fugu, zareži kotačićem u jednom potezu i slomi preko hrpta. Dvaput mjeri, jednom reži, a Štef i dalje ima mišljenje.
+
 📐 **Radi se kao danas: križići i nivelatori.** Križići čuvaju širinu fuge, a klipse i klinovi visinu. Zategneš ih dok je ljepilo svježe, a kad se stvrdne, odbiješ ih čekićem uzduž fuge.
 
 🥂 **Gemišt slažeš sam.** Vrč bijelog vina, boca Radenske i čaša čekaju na hrpi pločica. Natoči, dolij, popij. Sve možeš premjestiti kamo želiš, i na gotove pločice, ali čekić ne pita čija je čaša.
+
+<div align="center">
+<img src="docs/hrpa.jpg" alt="Na hrpi pločica: vrč bijelog vina, boca KAJ-a, Radenska, čaša, šnite parizera, cigarete, krpa i sendvič" width="100%"><br>
+<sub>Hrpa pločica je i stol, i šank, i krčma.</sub>
+</div>
 
 🥪 **Gablec je svetinja.** Pol kruha s parizerom (ili podrigušom, tko voli), par šnita parizera na pločicama i boca KAJ-a. Čep se skida upaljačem, a podriguša se javi i kad se vratiš na posao. Tko pretjera s KAJ-em i gemištom, neko vrijeme gleda dvije libele.
 
@@ -101,6 +124,9 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 
 ### 1.0.1
 
+- 🔪 **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
+- 🤲 **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
+- 🎬 **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
 - 🆘 **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
 - 📐 **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
 - 🥪 **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
@@ -124,6 +150,8 @@ Posao je isti, ali pravila i rječnik nisu.
 | --- | --- |
 | Zamiješaj ljepilo | Buildaj ljepilo |
 | Uzmi pločicu | Uzmi pločicu iz backloga |
+| Odreži pločicu | Refaktoriraj pločicu |
+| Slomi pločicu | Razbij monolit |
 | Libela | Pokreni testove |
 | Digni pločicu | Rollback |
 | Fugiraj | Deploy fuge |
@@ -137,6 +165,7 @@ Posao je isti, ali pravila i rječnik nisu.
 | --- | --- |
 | Pomak miša | vodi ruku |
 | Lijevi klik | radi alatom; drži i vuci |
+| Drži klik i vuci na rezaču | kotačić zareže crtu; jedan miran potez od ruba do ruba |
 | Drži klik s pločicom i povuci | okreće je; puštanje je ne spušta |
 | Dvoklik ili <kbd>Enter</kbd> | spušta pločicu; ako si blizu, križići je sami navedu |
 | Kratak klik na libelu | pokupi je; duži je udarac čekićem |
@@ -193,7 +222,7 @@ TypeScript, [Three.js](https://threejs.org/) i Vite. Nema gotovih 3D modela, tek
 | `src/adhesive.ts`, `src/grout.ts`, `src/mortar.ts` | ljepilo, fuga i miješanje |
 | `src/arm.ts`, `src/body.ts`, `src/tools.ts` | ruka, tijelo i alati |
 | `src/shards.ts`, `src/debris.ts`, `src/radio.ts` | sve što se može razbiti |
-| `src/clips.ts`, `src/suta.ts` | nivelatori i kanta za šutu |
+| `src/rezac.ts`, `src/clips.ts`, `src/suta.ts` | rezač, nivelatori i kanta za šutu |
 | `src/bar.ts`, `src/gablec.ts`, `src/krpa.ts` | gemišt, KAJ, sendvič i krpa |
 | `src/dvor.ts`, `src/rublje.ts` | dvorište iza prozora i rublje na štriku |
 | `src/audio.ts`, `src/stations.ts` | zvukovi i radio stanice |
@@ -222,9 +251,9 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 ## In English
 
-A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
-**New in 1.0.1:** the finish button, levelling clips and wedges, a lunch break with a parizer sandwich, KAJ beer and a wine spritzer (go easy, the room starts to move), a kitchen towel that wipes, washes and burns, a rubble bin, a trowel that pushes things around and can be washed, a bigger window onto a sunlit yard with an olive tree, and radio volume.
+**New in 1.0.1:** a real manual tile cutter (measure, score, snap, or watch it break off the line), the finish button, levelling clips and wedges, a lunch break with a parizer sandwich, KAJ beer and a wine spritzer (go easy, the room starts to move), a kitchen towel that wipes, washes and burns, a rubble bin, a trowel that pushes things around and can be washed, a bigger window onto a sunlit yard with an olive tree, and radio volume.
 
 **[Play it here](https://beegoesmoo.co.uk/keramichar/)** and switch the language in the settings.
 

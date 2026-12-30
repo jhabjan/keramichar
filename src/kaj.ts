@@ -3,8 +3,8 @@ import { canvasTex } from './textures.ts';
 
 type Prof = [number, number][];
 const TAU = Math.PI * 2, smooth = (p: Prof, n: number): Prof => new THREE.SplineCurve(p.map(q => new THREE.Vector2(...q))).getPoints(n).map(q => [Math.max(0.0001, q.x), q.y]);
-/** Pivska boca u koju stane točno pola litre i malo zraka: visina 24,7 cm, promjer 6,8 cm. Crtana je u omjeru 1 : `KAJ_S`. */
-export const KAJ_S = 0.97; const real = (p: Prof): Prof => p.map(([r, y]) => [r * KAJ_S, y * KAJ_S]);
+/** Pivska boca od pola litre: visina 21,7 cm, promjer 6,8 cm. Niska i zdepasta, da se uz litrenu Radensku odmah vidi koja je manja. Crtana je u omjeru 1 : `KAJ_S`, a trbuh je još širi za `BELLY`. */
+export const KAJ_S = 0.85, BELLY = 1.14; const wide = (y: number) => { const q = Math.min(1, Math.max(0, (0.212 - y) / 0.085)); return 1 + (BELLY - 1) * q * q * (3 - 2 * q); }, real = (p: Prof): Prof => p.map(([r, y]) => [r * KAJ_S * wide(y), y * KAJ_S]);
 const SIDE: Prof = real(smooth([[0.0351, 0.012], [0.0351, 0.06], [0.0351, 0.118], [0.0342, 0.134], [0.0303, 0.152], [0.0243, 0.169], [0.0208, 0.186], [0.0186, 0.206], [0.0162, 0.23], [0.0152, 0.239]], 60));
 const LIP: Prof = real([[0.0153, 0.2395], [0.0162, 0.2412], [0.0163, 0.2436], [0.0154, 0.2452], [0.0148, 0.247], [0.0148, 0.2525], [0.0141, 0.2543], [0.0128, 0.255], [0.0114, 0.2543]]);
 export const KAJ_H = 0.255 * KAJ_S, KAJ_GRIP = 0.108 * KAJ_S, KAJ_LIP: [number, number] = [0.0128 * KAJ_S, KAJ_H], CAP_Y = 0.2482 * KAJ_S;
@@ -12,7 +12,7 @@ export const KAJ_H = 0.255 * KAJ_S, KAJ_GRIP = 0.108 * KAJ_S, KAJ_LIP: [number, 
 export const KAJ_IN: Prof = [...real([[0.0001, 0.0065], [0.027, 0.005], [0.0318, 0.009]]), ...SIDE.filter((_, i) => i % 3 === 0).map(([r, y]): [number, number] => [r - 0.0024, y]), [0.0116 * KAJ_S, 0.254 * KAJ_S]];
 const radius = (y: number) => { for (let i = 1; i < SIDE.length; i++) if (SIDE[i][1] >= y) { const [a, b] = [SIDE[i - 1], SIDE[i]]; return a[0] + (b[0] - a[0]) * Math.max(0, (y - a[1]) / (b[1] - a[1] || 1)); } return SIDE[SIDE.length - 1][0]; };
 /** Glavna etiketa: gdje je na boci i koliki luk pokriva. */
-export const TAG = { y0: 0.0215 * KAJ_S, y1: 0.1235 * KAJ_S, arc: 2.02 };
+export const TAG = { y0: 0.0215 * KAJ_S, y1: 0.1235 * KAJ_S, arc: 2.02 / BELLY };
 
 /** Slova KAJ: debeo zaobljen potez, a iza njih crna sjena s bijelim rubom. `k` je veličina, izvorno široka 640. */
 const logo = (g: CanvasRenderingContext2D, x: number, y: number, k: number) => {

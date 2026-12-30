@@ -114,6 +114,27 @@ export class Adhesive {
     for (let j = 0; j < nz; j += B) for (let i = 0; i < nx; i += B) { let n = 0, x = 0, z = 0; for (let b = j; b < Math.min(nz, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) if (h[b * nx + a] > 0.00015) { n++; x += a; z += b; } if (n > best) { best = n; at = [area.x0 + (x / n + 0.5) * cell, area.z0 + (z / n + 0.5) * cell]; } }
     return at;
   }
+  /** Koliko je mrlja oko točke, u cm². */
+  messAt(x: number, z: number, r: number) { const { h, nx, nz, cell, area } = this.smear, q = 5; let n = 0; for (let j = Math.max(0, Math.floor((z - r - area.z0) / cell)); j < Math.min(nz, (z + r - area.z0) / cell); j += q) for (let i = Math.max(0, Math.floor((x - r - area.x0) / cell)); i < Math.min(nx, (x + r - area.x0) / cell); i += q) if (h[j * nx + i] > 0.00015 && Math.hypot(area.x0 + i * cell - x, area.z0 + j * cell - z) < r) n++; return n * q * q * cell * cell * 1e4; }
+  /** Nekoliko dugih poteza spužvom [xa, za, xb, zb], poprijeko ili uzduž, koji pokupe najviše mrlja. `skip` su pravokutnici [x0, z0, x1, z1] do kojih spužva ne može. */
+  sweeps(most: number, skip: [number, number, number, number][]): [number, number, number, number][] {
+    const { h, nx, nz, cell, area } = this.smear, d = new Uint8Array(h.length), out: [number, number, number, number][] = [], step = Math.max(1, Math.round(0.02 / cell)), gap = Math.round(0.22 / cell); for (let k = 0; k < h.length; k++) if (h[k] > 0.00015) d[k] = 1;
+    const cellX = (x: number) => Math.min(nx, Math.max(0, Math.round((x - area.x0) / cell))), cellZ = (z: number) => Math.min(nz, Math.max(0, Math.round((z - area.z0) / cell))), wipeBox = (a: number, c: number, b: number, e: number) => { if (b > a) for (let k = c; k < e; k++) d.fill(0, k * nx + a, k * nx + b); };
+    for (const [a, c, b, e] of skip) wipeBox(cellX(a), cellZ(c), cellX(b), cellZ(e));
+    for (let n = 0; n < most; n++) {
+      let best = 0, B: [boolean, number, number, number] | null = null;
+      for (const up of [false, true]) {
+        const len = up ? nz : nx, wide = up ? nx : nz, H = Math.round((up ? 0.12 : 0.08) / cell), sum = new Uint16Array(len);
+        for (let j = 0; j + H <= wide; j += step) {
+          sum.fill(0); if (up) for (let i = 0; i < len; i++) for (let b = j, k = i * nx + j; b < j + H; b++, k++) sum[i] += d[k]; else for (let b = j; b < j + H; b++) for (let i = 0, k = b * nx; i < len; i++, k++) sum[i] += d[k];
+          for (let i = 0; i < len;) { if (!sum[i]) { i++; continue; } let e = i, all = 0, last = i; for (; e < len && e - last <= gap; e++) if (sum[e]) { all += sum[e]; last = e; } const v = all / (last - i + gap); if (v > best && all * cell * cell * 1e4 > 0.4) { best = v; B = [up, i, last + 1, j]; } i = e; }
+        }
+      }
+      if (!B) break; const [up, a, e, j] = B, H = Math.round((up ? 0.12 : 0.08) / cell), m = (j + H / 2) * cell;
+      if (up) { wipeBox(j, a, j + H, e); out.push([area.x0 + m, area.z0 + a * cell, area.x0 + m, area.z0 + e * cell]); } else { wipeBox(a, j, e, j + H); out.push([area.x0 + a * cell, area.z0 + m, area.x0 + e * cell, area.z0 + m]); }
+    }
+    return out;
+  }
   /** Brisanje spužvom. `dry` 0 svježe, 1 stvrdnuto. Vraća skinutu masu u litrama. */
   wipe(x: number, z: number, d: number, dry: number, dirt: number, on?: (u: number, w: number, a: number) => void): number {
     const { h, nx, nz, cell, area } = this.smear; let took = 0; x -= area.x0; z -= area.z0;
