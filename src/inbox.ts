@@ -1,7 +1,7 @@
 import { list } from './i18n/index.ts';
 import { read, write } from './save.ts';
 
-type Pool = 'sms.spread' | 'sms.place' | 'sms.bed' | 'sms.grout' | 'sms.wash' | 'sms.any' | 'sms.hairline' | 'sms.crack' | 'sms.level' | 'sms.radio' | 'sms.drip' | 'sms.empty' | 'sms.pro' | 'sms.it' | 'sms.late' | 'sms.askTurn' | 'sms.askQuiet' | 'sms.askClean' | 'sms.incident' | 'sms.fridayOk' | 'sms.promo';
+type Pool = 'sms.spread' | 'sms.place' | 'sms.bed' | 'sms.grout' | 'sms.wash' | 'sms.any' | 'sms.hairline' | 'sms.crack' | 'sms.level' | 'sms.radio' | 'sms.drip' | 'sms.empty' | 'sms.pro' | 'sms.it' | 'sms.late' | 'sms.askTurn' | 'sms.askQuiet' | 'sms.askClean' | 'sms.incident' | 'sms.fridayOk' | 'sms.promo' | 'sms.gem' | 'sms.glass' | 'sms.clip' | 'sms.old' | 'sms.podri' | 'sms.pariz' | 'sms.beer' | 'sms.burp' | 'sms.squash' | 'sms.spill' | 'sms.drunk' | 'sms.fire' | 'sms.help';
 /** Poruke idu nasumično i ne ponavljaju se dok se ne izredaju sve; viđene se pamte i između igranja. */
 export class Inbox {
   private seen = new Set<string>(); private who = ''; private last = '';

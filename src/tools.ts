@@ -16,7 +16,7 @@ const cyl = (r0: number, r1: number, h: number, seg = 32) => new THREE.CylinderG
 
 /** Desna ruka u radnoj rukavici koja drži dršku duž osi X. Palac je na -X, zapešće prema +Z, nadlanica prema +Y. */
 export class Hand {
-  private glove: THREE.BufferGeometry[]; private wide: THREE.BufferGeometry[];
+  private glove: THREE.BufferGeometry[]; private wide: THREE.BufferGeometry[]; private loose: THREE.BufferGeometry[];
   private mats: THREE.Material[];
   readonly sleeve: THREE.Material;
 
@@ -55,6 +55,8 @@ export class Hand {
     this.glove = shape(false); this.wide = shape(true);
     // raširena šaka: prsti i palac se odmaknu od valjka, što dalje od dlana to više
     const ss = THREE.MathUtils.smoothstep; for (const g of this.wide) { g.translate(0, -C[1], -C[2]); const p = g.attributes.position, m = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { let y = p.getY(i), z = p.getZ(i), r = Math.hypot(y, z); if (r < 0.0396) { y *= 0.0396 / r; z *= 0.0396 / r; r = 0.0396; p.setY(i, y); p.setZ(i, z); } /* rukavica se spljošti o staklo */ const d = Math.atan2(y, z) * 180 / Math.PI, a = d < -110 ? d + 360 : d, k = 0.036 * ss(a, 88, 195) + 0.03 * (1 - ss(a, -50, 22)) * (1 - ss(r, 0.072, 0.09)); m[i * 3 + 1] = y / r * k; m[i * 3 + 2] = z / r * k; } g.morphAttributes.position = [new THREE.BufferAttribute(m, 3)]; g.morphTargetsRelative = true; }
+    // ista šaka na dršci koja se zna i otvoriti: prsti se odmotaju, palac se odmakne
+    this.loose = this.glove.map(g0 => { const g = g0.clone(), p = g.attributes.position, m = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i), r = Math.hypot(y, z) || 1e-4, d = Math.atan2(y, z) * 180 / Math.PI, a = d < -110 ? d + 360 : d, k = 0.044 * ss(a, 95, 235) + 0.022 * (1 - ss(a, -40, 25)) * (1 - ss(r, 0.045, 0.065)); m[i * 3 + 1] = y / r * k; m[i * 3 + 2] = z / r * k; } g.morphAttributes.position = [new THREE.BufferAttribute(m, 3)]; g.morphTargetsRelative = true; return g; });
     this.mats = [
       new THREE.MeshStandardMaterial({ ...withRepeat(tex.knit, 9), normalScale: new THREE.Vector2(0.8, 0.8) }),
       new THREE.MeshStandardMaterial({ ...withRepeat(tex.rubber, 7) }),
@@ -92,7 +94,7 @@ export class Hand {
     const G = new THREE.Group(); [f, coat].forEach((s, i) => { const geo = meshSdf(s, lo, hi, cell), T = [(c: number) => c < 2 ? shut[c] : null, (c: number) => c === 2 || c === 3 ? shut[c] : null, (c: number) => c === 4 ? tShut : null, (c: number) => c === 2 || c === 3 ? curl[c] : null].map(t => bend(geo, t)); geo.morphAttributes.position = T.map(t => t[0]); geo.morphAttributes.normal = T.map(t => t[1]); geo.morphTargetsRelative = true; const m = new THREE.Mesh(geo, this.mats[i]); m.frustumCulled = false; G.add(m); });
     return shadow(G);
   }
-  make(wide = false): THREE.Group { const g = new THREE.Group(); (wide ? this.wide : this.glove).forEach((geo, i) => g.add(new THREE.Mesh(geo, this.mats[i]))); return shadow(g); }
+  make(kind: 'fist' | 'wide' | 'loose' = 'fist'): THREE.Group { const g = new THREE.Group(); (kind === 'wide' ? this.wide : kind === 'loose' ? this.loose : this.glove).forEach((geo, i) => g.add(new THREE.Mesh(geo, this.mats[i]))); return shadow(g); }
 }
 
 /** Gola šaka u rukavici, za hvatanje ruba pločice. */
@@ -253,6 +255,11 @@ const mat = new THREE.MeshStandardMaterial({ color: 0xe0a83a, roughness: 0.95, n
   return Object.assign(held(root, h, -1.0, 0.45), { skin });
 }
 
+/** Krpa skupljena u šaci; ponaša se kao spužva, samo je platno. */
+export function makeRag(hand: Hand, g: THREE.BufferGeometry, m: THREE.Material, skin: SpongeSkin): ReturnType<typeof makeSponge> {
+  const root = new THREE.Group(), o = new THREE.Mesh(g, m); o.frustumCulled = false; root.add(o); const h = hand.make(); h.position.set(0, 0.066, 0.004); h.rotation.x = -0.12; root.add(h); shadow(root); return Object.assign(held(root, h, -1.0, 0.45), { skin });
+}
+
 /** Šaka na uspravnoj dršci: palac gore, zapešće prema igraču. */
 const pole = (h: THREE.Object3D) => h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)));
 /** Obujam vrča (l) i nagib pri kojem voda dođe točno do izljeva kad je u njemu `l` litara. */
@@ -298,7 +305,15 @@ export function makeMixer(tex: Tex, hand: Hand): Tool & { shaft: THREE.Object3D;
   const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.0, 0.612, 0.01], [0.02, 0.64, 0.05], [0.1, 0.6, 0.13], [0.2, 0.42, 0.24]].map(v => new THREE.Vector3(...v as [number, number, number]))), 40, 0.0036, 8), dark); root.add(cable);
   const h = hand.make(); h.position.set(0.118, 0.55, 0); root.add(h); shadow(root); const leftGrip = new THREE.Object3D(); leftGrip.position.set(-0.118, 0.55, 0); root.add(leftGrip); return { ...held(root, h, -0.8, 0.6), shaft, leftGrip };
 }
-/** Prazna šaka oko uspravne boce. */
-/** Šaka za bocu: `open` 1 raširena, 0 stisnuta oko tijela boce. Os Y je os boce. */
-export function makeGrasp(hand: Hand): Tool & { open: number } { const root = new THREE.Group(), h = hand.make(true), ms = h.children as THREE.Mesh[]; pole(h); root.add(h); return { ...held(root, h, -0.35, 0.35), wrist: new THREE.Vector3(0.004, 0.0495, 0.0907), get open() { return ms[0].morphTargetInfluences![0]; }, set open(v: number) { for (const m of ms) m.morphTargetInfluences![0] = v; } }; }
+/** Koliko su prsti skupljeni i koliko je dlan odmaknut da staklo legne točno u šaku: izmjereno za svaki predmet. */
+export const FITS = { btl: [0.1, 0.004, 0.001], beer: [-0.15, -0.005, 0.001], glass: [-0.05, 0, 0], none: [0, 0, 0] };
+/** Šaka za bocu: `open` 1 raširena, 0 prsti uz staklo. Os Y je os boce, a `fit` je namjesti prema debljini predmeta. */
+/** Ovako raširena šaka može se odozgo spustiti oko boce, a da je ne takne. */
+const WIDE_OPEN = 1.3;
+export function makeGrasp(hand: Hand): Tool & { open: number; fit: (k: keyof typeof FITS) => void } {
+  const root = new THREE.Group(), h = hand.make('wide'), ms = h.children as THREE.Mesh[]; let shut = 0, v = 0; pole(h); root.add(h); const set = () => { for (const m of ms) m.morphTargetInfluences![0] = shut + (WIDE_OPEN - shut) * v; };
+  return { ...held(root, h, -0.35, 0.35), wrist: new THREE.Vector3(0.004, 0.0495, 0.0907), get open() { return v; }, set open(q: number) { v = q; set(); }, fit(k) { const [o, x, z] = FITS[k]; shut = o; h.position.set(x, 0, z); set(); } };
+}
+/** Šaka na uspravnoj ručki vrča: `open` 1 otvorena, 0 stisnuta. */
+export function makeHook(hand: Hand): Tool & { open: number } { const root = new THREE.Group(), h = hand.make('loose'), ms = h.children as THREE.Mesh[]; pole(h); root.add(h); return { ...held(root, h, -0.7, 0.7), get open() { return ms[0].morphTargetInfluences![0]; }, set open(v: number) { for (const m of ms) m.morphTargetInfluences![0] = v; } }; }
 export function makeBottleHand(hand: Hand): Tool { const root = new THREE.Group(), h = hand.make(); pole(h); root.add(h); return held(root, h, -0.8, 0.8); }

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { PROPS, ROOM } from './layout.ts';
+import { Mud } from './fish.ts';
 
 export type P2 = [number, number];
 /** Izgled ploče: lice, jezgra (rubovi loma) i, po želji, slika na licu u mjeri cijele stijenke. */
 export interface Look { skin: THREE.Material; core: THREE.Material; face?: { mat: THREE.Material; w: number; h: number } }
-interface Bit { o: THREE.Object3D; hx: number; hy: number; hz: number; v: THREE.Vector3; w: THREE.Vector3; lift: number; still: number; poly?: P2[]; at?: P2; depth: number; look?: Look; squash: number }
+export interface Bit { /** u ruci je */ held?: boolean; mud?: Mud; o: THREE.Object3D; hx: number; hy: number; hz: number; v: THREE.Vector3; w: THREE.Vector3; lift: number; still: number; poly?: P2[]; at?: P2; depth: number; look?: Look; squash: number }
 const MOST = 170, MAXC = 1400, TINY = 2.4e-5, size = (p: P2[]) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 
 /** Konveksni lom: mnogokut se redom lomi po slučajnim crtama, gušće oko mjesta udarca. */
@@ -25,6 +26,8 @@ export class Debris {
   readonly group = new THREE.Group(); private bits: Bit[] = []; private count = 0;
   /** Visina podloge na točki. */
   ground: (x: number, z: number) => number = () => 0;
+  /** Debljina svježeg ljepila na točki; u njemu komadi tonu i zamažu se. */
+  soft: (x: number, z: number) => number = () => 0; clay: THREE.Material | null = null;
   private dust: THREE.InstancedMesh; private dp = new Float32Array(MAXC * 3); private dv = new Float32Array(MAXC * 3); private dr = new Float32Array(MAXC); private live = new Uint8Array(MAXC); private dn = 0; private moving = false;
   private m = new THREE.Matrix4(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private c = new THREE.Color();
   constructor() {
@@ -34,6 +37,16 @@ export class Debris {
   get left() { return { komada: this.bits.length, mrvica: this.dn }; }
   clear() { for (const b of this.bits) { b.o.traverse(o => (o as THREE.Mesh).geometry?.dispose()); b.o.removeFromParent(); } this.bits = []; this.count = this.dn = this.dust.count = 0; }
 
+  /** Najstariji predmeti nestanu kad ih je previše. */
+  trim(n: number) { while (this.bits.length > n) { const b = this.bits.shift()!; b.o.traverse(o => (o as THREE.Mesh).geometry?.dispose()); b.o.removeFromParent(); } }
+  /** Gdje leže komadi, po tri točke uzduž svakoga. */
+  spots() { return this.bits.flatMap(b => { const u = this.n.set(b.hx - 0.008, 0, 0).applyQuaternion(b.o.quaternion), { x, z } = b.o.position; return [[x, z], [x + u.x, z + u.z], [x - u.x, z - u.z]]; }); }
+  /** Položaj komada za spremanje, ili prazno ako ga više nema. */
+  pose(o: THREE.Object3D) { return this.bits.some(b => b.o === o) ? [...o.position.toArray(), ...o.quaternion.toArray()].map(v => +v.toFixed(4)) : []; }
+  /** Podloga ili kanta se pomaknula: komadi do `d` od točke ponovno padaju. */
+  wake(x: number, z: number, d: number) { for (const b of this.bits) if (Math.hypot(b.o.position.x - x, b.o.position.z - z) < d) b.still = 0; }
+  /** Makni komade za koje vrijedi `f`. */
+  drop(f: (x: number, z: number) => boolean) { this.bits = this.bits.filter(b => { if (!f(b.o.position.x, b.o.position.z)) return true; b.o.traverse(o => (o as THREE.Mesh).geometry?.dispose()); b.o.removeFromParent(); return false; }); }
   /** Dodaj gotov predmet s poluosima `half`. */
   add(o: THREE.Object3D, half: [number, number, number], v: THREE.Vector3, w: THREE.Vector3, more: Partial<Bit> = {}) {
     o.traverse(c => { if ((c as THREE.Mesh).isMesh) c.castShadow = c.receiveShadow = true; }); this.group.add(o);
@@ -51,7 +64,37 @@ export class Debris {
     const { o, own, at, half } = this.plate(poly, depth, look), on: P2 = [at0[0] + at[0], at0[1] + at[1]]; this.print(o, own, on, depth, look); place(o, at); return this.add(o, half, v, w, { poly: own, at: on, depth, look });
   }
 
-  private crumb(p: THREE.Vector3, n: number, mat: THREE.Material, power: number, r = 0.012) {
+  get list(): readonly Bit[] { return this.bits; }
+  /** Zamaži komad; ljepilo se na njega stavi tek kad zatreba. */
+  soil(b: Bit, amount: number) { if (!this.clay) return; if (!b.mud) { const all: THREE.Mesh[] = []; b.o.traverse(m => { if ((m as THREE.Mesh).isMesh) all.push(m as THREE.Mesh); }); b.mud = new Mud(b.o, all, [b.hx, b.hy, b.hz], this.clay); } b.mud.amount = Math.max(b.mud.amount, amount); b.mud.update(); }
+  /** Poluširina komada u smjeru (x, z). */
+  private wide(b: Bit, x: number, z: number) { const q = this.dq.copy(b.o.quaternion).invert(), a = this.r.set(x, 0, z).applyQuaternion(q); return Math.abs(a.x) * b.hx + Math.abs(a.y) * b.hy + Math.abs(a.z) * b.hz; }
+  /**
+   * Oštrica gletera od (x0, z0) do (x1, z1) gura pred sobom sve na što naiđe. `hu` je pola njezine duljine, a `stop` kaže je li ondje nešto čvrsto.
+   * Vraća koliko je komada gurnula i koliko je visok onaj koji nema kamo.
+   */
+  sweep(x0: number, z0: number, x1: number, z1: number, yaw: number, hu: number, dt: number, stop: (x: number, z: number, r: number) => boolean) {
+    const ux = Math.cos(yaw), uz = Math.sin(yaw), nx = -uz, nz = ux, dx = x1 - x0, dz = z1 - z0, dist = Math.hypot(dx, dz), mv = dx * nx + dz * nz, mu = dx * ux + dz * uz, steps = Math.min(30, Math.ceil(dist / 0.006)), out = { n: 0, jam: 0 }; if (!steps) return out; const got = new Set<Bit>();
+    for (const b of this.bits) {
+      if (b.held) continue; const p = b.o.position; if (Math.hypot(p.x - x1, p.z - z1) > hu + dist + 0.12 || p.y - this.ground(p.x, p.z) > 0.045) continue;
+      const en = this.wide(b, nx, nz) + 0.002, eu = this.wide(b, ux, uz);
+      for (let s = 1; s <= steps; s++) {
+        const cx = x0 + dx * s / steps, cz = z0 + dz * s / steps, rx = p.x - cx, rz = p.z - cz, u = rx * ux + rz * uz, v = rx * nx + rz * nz; if (Math.abs(u) > hu + eu * 0.7 || Math.abs(v) >= en) continue;
+        let u1 = u, v1 = v; if (Math.abs(u) > hu - 0.004 && mu * u > 0 && Math.abs(mu) > Math.abs(mv) * 0.6) u1 = Math.sign(u) * (hu + eu * 0.72); else { const f = Math.abs(mv) > 1e-6 ? Math.sign(mv) : Math.sign(v) || 1; v1 = (v * f > -en * 0.35 ? f : -f) * en; }
+        const X = cx + ux * u1 + nx * v1, Z = cz + uz * u1 + nz * v1; if (stop(X, Z, Math.max(b.hx, b.hz) * 0.6) && !(stop(p.x, p.z, Math.max(b.hx, b.hz) * 0.6) && (X - p.x) * (1.2 - p.x) + (Z - p.z) * (1 - p.z) > 0)) { out.jam = Math.max(out.jam, p.y + 0.012); break; }
+        p.x = X; p.z = Z; got.add(b);
+      }
+      if (!got.has(b)) continue; out.n++; b.still = 0; const q = Math.min(1, 1.1 / Math.max(0.01, dist / dt)); b.v.x = dx / dt * q * 0.9; b.v.z = dz / dt * q * 0.9; this.u.set(b.hx >= b.hz && b.hx >= b.hy ? 1 : 0, b.hy > b.hx && b.hy > b.hz ? 1 : 0, b.hz > b.hx && b.hz >= b.hy ? 1 : 0).applyQuaternion(b.o.quaternion); const { x: lx, z: lz } = this.u; b.w.y = 26 * Math.min(1, dist / dt) * (Math.sign(lx * ux + lz * uz) || 1) * (lz * ux - lx * uz); /* komad se poravna s oštricom */ const g = this.soft(p.x, p.z); if (g > 0.0012) this.soil(b, Math.min(1, (b.mud?.amount ?? 0.2) + dist * 6));
+    }
+    // dva komada pred oštricom ne mogu biti na istom mjestu
+    const A = [...got]; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i].o.position, c = A[j].o.position, du = (c.x - a.x) * ux + (c.z - a.z) * uz, need = (this.wide(A[i], ux, uz) + this.wide(A[j], ux, uz)) * 0.8, k = need - Math.abs(du); if (k <= 0) continue; const e = (Math.sign(du) || 1) * Math.min(k / 2, 0.004); a.x -= ux * e; a.z -= uz * e; c.x += ux * e; c.z += uz * e; }
+    // i sitne mrvice idu s njima
+    let any = false; for (let i = 0; i < this.dn; i++) { const j = i * 3, rx = this.dp[j] - x1, rz = this.dp[j + 2] - z1, u = rx * ux + rz * uz, v = rx * nx + rz * nz, f = Math.sign(mv); if (Math.abs(u) > hu || !f || v * f > 0.003 || v * f < 0.003 - Math.abs(mv)) continue; const e = f * (0.003 + 0.004 * ((i * 7) % 5) / 5) - v; this.dp[j] += nx * e; this.dp[j + 2] += nz * e; this.live[i] = 1; any = true; } if (any) this.moving = true;
+    return out;
+  }
+
+  /** Mrvice oko točke. */
+  crumb(p: THREE.Vector3, n: number, mat: THREE.Material, power: number, r = 0.012) {
     const col = (mat as THREE.MeshStandardMaterial).color ?? this.c.set(0x888888); for (let k = 0; k < n; k++) { const i = this.dn < MAXC ? this.dn++ : Math.floor(Math.random() * MAXC), a = Math.random() * 6.283, d = r * Math.random(), sp = (0.15 + 0.7 * Math.random()) * (0.4 + power); this.dp.set([p.x + Math.cos(a) * d, p.y + 0.003, p.z + Math.sin(a) * d], i * 3); this.dv.set([Math.cos(a) * sp, 0.2 + 0.8 * Math.random() * power, Math.sin(a) * sp], i * 3); this.dr[i] = 0.0006 + 0.0019 * Math.random() ** 2; this.live[i] = 1; this.dust.setColorAt(i, this.c.copy(col).multiplyScalar(0.8 + 0.35 * Math.random())); this.put(i); }
     this.dust.count = this.dn; this.dust.instanceMatrix.needsUpdate = true; this.dust.instanceColor!.needsUpdate = true; this.moving = true;
   }
@@ -100,19 +143,19 @@ export class Debris {
   /** Kruta tijela: svaki kut komada udara u podlogu, odbija se i tare. */
   update(dt: number) {
     if (this.moving) { let any = false; const { dp, dv } = this; for (let i = 0; i < this.dn; i++) { if (!this.live[i]) continue; const j = i * 3; dv[j + 1] -= 9.81 * dt; for (let k = 0; k < 3; k++) dp[j + k] += dv[j + k] * dt; dp[j] = Math.min(ROOM.w - 0.003, Math.max(0.003, dp[j])); dp[j + 2] = Math.max(0.003, dp[j + 2]); const y = this.ground(dp[j], dp[j + 2]) + this.dr[i] * 0.4; if (dp[j + 1] < y) { dp[j + 1] = y; if (dv[j + 1] > -0.25) this.live[i] = 0; dv[j + 1] *= -0.25; dv[j] *= 0.45; dv[j + 2] *= 0.45; } if (this.live[i]) any = true; this.put(i); } this.dust.instanceMatrix.needsUpdate = true; this.moving = any; }
-    if (!this.bits.some(p => p.still < 0.4)) return; const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps, { r, u, n, dq } = this;
+    if (!this.bits.some(p => p.still < 0.4 && !p.held)) return; const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps, { r, u, n, dq } = this;
     for (const p of this.bits) {
-      if (p.still >= 0.4) continue; const { o, v, w } = p, I = Math.max(2e-5, (p.hx ** 2 + p.hy ** 2 + p.hz ** 2) * 0.222);
+      if (p.still >= 0.4 || p.held) continue; const { o, v, w } = p, glue = this.soft(o.position.x, o.position.z); const inGlue = glue > 0.0012 && o.position.y - Math.min(p.hx, p.hy, p.hz) < glue + 0.004; if (inGlue) { const k = Math.exp(-dt * 16); v.x *= k; v.z *= k; w.multiplyScalar(k); if (!p.mud || p.mud.amount < 0.42) this.soil(p, Math.min(0.42, (p.mud?.amount ?? 0.12) + dt * 1.6)); } const sink = inGlue ? Math.min(0.004, glue * 0.4) : 0,  I = Math.max(2e-5, (p.hx ** 2 + p.hy ** 2 + p.hz ** 2) * 0.222);
       for (let s = 0; s < steps; s++) {
         v.y -= 9.81 * h; o.position.addScaledVector(v, h); const a = w.length(); if (a > 1e-4) o.quaternion.premultiply(dq.setFromAxisAngle(n.copy(w).divideScalar(a), a * h)); let deep = 0;
         for (let c = 0; c < 8; c++) {
-          r.set(c & 1 ? p.hx : -p.hx, c & 2 ? p.hy : -p.hy, c & 4 ? p.hz : -p.hz).applyQuaternion(o.quaternion); const x = o.position.x + r.x, z = o.position.z + r.z, pen = this.ground(x, z) + p.lift - o.position.y - r.y; if (pen <= 0) continue; deep = Math.max(deep, pen);
+          r.set(c & 1 ? p.hx : -p.hx, c & 2 ? p.hy : -p.hy, c & 4 ? p.hz : -p.hz).applyQuaternion(o.quaternion); const x = o.position.x + r.x, z = o.position.z + r.z, pen = this.ground(x, z) + sink + p.lift - o.position.y - r.y; if (pen <= 0) continue; deep = Math.max(deep, pen);
           u.crossVectors(w, r).add(v); if (u.y >= 0) continue; const kn = 1 + (r.x * r.x + r.z * r.z) / I, j = -(1 + (u.y < -0.35 ? 0.28 : 0)) * u.y / kn; u.y = 0; const slip = u.length();
           v.y += j; w.x += -r.z * j / I; w.z += r.x * j / I;
           if (slip > 1e-4) { const f = Math.min(0.5 * j, slip / (1 + r.lengthSq() / I)); u.multiplyScalar(-f / slip); v.add(u); w.addScaledVector(n.crossVectors(r, u), 1 / I); }
         }
         if (deep > 0) { o.position.y += deep * 0.4; w.multiplyScalar(1 - 5 * h); v.x *= 1 - 2 * h; v.z *= 1 - 2 * h; }
-        const m = Math.max(p.hx, p.hy, p.hz) * 0.7; if (o.position.z < m) { o.position.z = m; v.z = Math.abs(v.z) * 0.3; } if (o.position.x > ROOM.w - m) { o.position.x = ROOM.w - m; v.x = -Math.abs(v.x) * 0.3; }
+        const m = Math.max(p.hx, p.hy, p.hz) * 0.7; if (o.position.x < m) { o.position.x = m; v.x = Math.abs(v.x) * 0.3; } if (o.position.z < m) { o.position.z = m; v.z = Math.abs(v.z) * 0.3; } if (o.position.x > ROOM.w - m) { o.position.x = ROOM.w - m; v.x = -Math.abs(v.x) * 0.3; }
         for (const B of [PROPS.bucket, PROPS.water]) { const bx = o.position.x - B.x, bz = o.position.z - B.z, bd = Math.hypot(bx, bz) || 1e-6, br = B.r + m; if (bd < br && o.position.y < B.h) { o.position.x = B.x + bx / bd * br; o.position.z = B.z + bz / bd * br; const k = (v.x * bx + v.z * bz) / bd; if (k < 0) { v.x -= 1.3 * k * bx / bd; v.z -= 1.3 * k * bz / bd; } } }
         if (w.length() > 60) w.setLength(60);
       }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RADENSKA } from './logo.ts';
 import { drawLord } from './lord.ts';
+import { Dvor } from './dvor.ts';
+import { Sack } from './vreca.ts';
 import type { RadioParts } from './radio.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CELLS, COLS, HALL, LAID, PIECE, PROPS, ROOM, ROWS, SURFACES, TARGET, TILE, WINDOW, cellD, cellW, colOf, rowOf, tileCenter } from './layout.ts';
@@ -35,7 +37,7 @@ const decal = (w: number, h: number, tex: THREE.Texture, lm?: THREE.Texture) => 
 };
 const cyl = (r0: number, r1: number, h: number, seg = 24) => new THREE.CylinderGeometry(r0, r1, h, seg);
 
-export interface Room { group: THREE.Group; crosses: THREE.Object3D; radio: RadioParts; bucket: THREE.Object3D; mortarMat: THREE.MeshStandardMaterial; bottle: { group: THREE.Group; cap: THREE.Object3D; juice: THREE.Object3D }; cigs: THREE.Group; tag: THREE.Object3D; can: THREE.Object3D; pipe: THREE.Object3D; tileMats: THREE.Material[]; tiles: THREE.Mesh[]; /** pokaži položene pločice, križiće i crte za sljedeću */ follow: () => void; /** premjesti hrpu pločica s bocom, odnosno vreću */ moveStack: (x: number, z: number) => void; moveBag: (x: number, z: number) => void }
+export interface Room { group: THREE.Group; yard: Dvor; sack: Sack; crosses: THREE.Object3D; radio: RadioParts; bucket: THREE.Object3D; mortarMat: THREE.MeshStandardMaterial; /** visina hrpe pločica */ top: number; bottle: { group: THREE.Group; cap: THREE.Object3D; glass: THREE.Material; label: THREE.Material }; cigs: THREE.Group; tag: THREE.Object3D; can: THREE.Object3D; pipe: THREE.Object3D; tileMats: THREE.Material[]; tiles: THREE.Mesh[]; /** pokaži položene pločice, križiće i crte za sljedeću */ follow: () => void; /** premjesti hrpu pločica, odnosno vreću */ moveStack: (x: number, z: number) => void; moveBag: (x: number, z: number) => void }
 
 export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: boolean): Room {
   const group = new THREE.Group();
@@ -70,7 +72,7 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
     let m: THREE.MeshStandardMaterial;
     if (s.name === 'floor') m = floorLit(std({ ...withRepeat(tex.concrete, 1 / 1.5) }), lm.floor, { shade: true, key: 'floor' });
     else {
-      m = std({ ...withRepeat(wallTex, 1 / 1.7) }); lm[s.name].channel = 1; m.lightMap = lm[s.name];
+      m = std({ ...withRepeat(wallTex, 1 / 1.7) }); lm[s.name].channel = 1; m.lightMap = lm[s.name]; m.lightMapIntensity = 1.3;
       if (s.name === 'back') {
         // hidroizolacijski premaz do visine od 30 cm
         m.onBeforeCompile = sh => {
@@ -101,16 +103,10 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   bar(my, mz, W.y1 - W.y0, W.mullion); bar(my, W.z0 + f / 2, W.y1 - W.y0, f); bar(my, W.z1 - f / 2, W.y1 - W.y0, f);
   bar(W.y0 + f / 2, mz, f, W.z1 - W.z0); bar(W.y1 - f / 2, mz, f, W.z1 - W.z0);
 
-  // pogled kroz prozor: susjedova fasada i nebo
-  const out = canvasTex(256, 256, g => {
-    const gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, '#a9c8ec'); gr.addColorStop(0.55, '#dbe6ee'); gr.addColorStop(0.6, '#d8c09a'); gr.addColorStop(1, '#b89a74');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); g.filter = 'blur(3px)';
-    g.fillStyle = '#a4553a'; g.beginPath(); g.moveTo(20, 150); g.lineTo(110, 105); g.lineTo(200, 150); g.fill();
-    g.fillStyle = '#6d6a60'; for (const x of [55, 95, 135]) g.fillRect(x, 165, 20, 28);
-  });
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: out, color: new THREE.Color(5, 5, 5) }));
-  sky.position.set(-2.6, 1.4, 0.95); sky.rotation.y = Math.PI / 2; group.add(sky);
+  // kvaka, klupčica i pogled kroz prozor
+  const steel = std({ color: 0xb9bab8, metalness: 1, roughness: 0.34 }), knob = new THREE.Group(), rose = new THREE.Mesh(new RoundedBoxGeometry(0.012, 0.062, 0.026, 2, 0.004), steel), lever = new THREE.Mesh(new RoundedBoxGeometry(0.013, 0.1, 0.017, 3, 0.006), steel); lever.position.set(0.024, -0.042, 0); const neck = new THREE.Mesh(cyl(0.006, 0.006, 0.026, 12), steel); neck.rotation.z = Math.PI / 2; neck.position.x = 0.013; knob.add(rose, lever, neck); add(knob, W.frameX + 0.034, my - 0.06, mz);
+  add(new THREE.Mesh(new RoundedBoxGeometry(0.175, 0.022, W.z1 - W.z0 + 0.05, 2, 0.004), std({ color: 0xd2cfc6, roughness: 0.5 })), -0.012, W.y0 + 0.002, mz);
+  const yard = new Dvor(lowEnd); group.add(yard.group);
 
   // ---- postavljene pločice ----
   const tg = tileGeometry(), tileMats: THREE.Material[] = [], tiles: THREE.Mesh[] = [], looks = Array.from({ length: 13 }, (_, i) => tileMaterial(tex, lm.floor, i + 1));
@@ -168,30 +164,8 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   bucket.rotation.y = 0.5; add(bucket, B.x, 0, B.z);
 
   // ---- vreća ljepila ----
-  const G = PROPS.bag;
-  const bagTex = canvasTex(768, 1024, g => {
-    g.fillStyle = '#d8d0bf'; g.fillRect(0, 0, 768, 1024);
-    g.fillStyle = '#b5301c'; g.fillRect(0, 130, 768, 330); g.fillStyle = '#1d2a35'; g.fillRect(0, 460, 768, 90);
-    g.textAlign = 'center'; g.fillStyle = '#f3ecdc'; g.font = '900 132px "Arial Black",Arial,sans-serif'; g.fillText(t('w.bag'), 384, 290, 700);
-    g.font = '700 58px Arial,sans-serif'; g.fillText(t('w.bag1'), 384, 390, 690); g.font = 'italic 700 50px Georgia,serif'; g.fillText(t('w.bag2'), 384, 522, 690);
-    g.fillStyle = '#2b2620'; g.font = '700 40px Arial,sans-serif'; g.fillText(t('w.bag3'), 384, 640, 690);
-    g.font = '32px Arial,sans-serif'; list('w.bagL').forEach((q, i) => g.fillText(q, 384, 720 + i * 52, 690));
-    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${190 + Math.random() * 50},${185 + Math.random() * 50},175,${Math.random() * 0.16})`; g.fillRect(Math.random() * 768, Math.random() * 1024, Math.random() * 10, Math.random() * 5); }
-  });
-  const bg = new RoundedBoxGeometry(G.d, G.h, G.w, 14, 0.055), bp = bg.attributes.position, bu = bg.attributes.uv;
-  for (let i = 0; i < bp.count; i++) {
-    let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i); bu.setXY(i, x / G.d + 0.5, y / G.h + 0.5);
-    const t = y / G.h + 0.5, pinch = 1 - 0.55 * Math.pow(Math.max(0, t - 0.72) / 0.28, 1.6);
-    z = z * pinch * (1.05 - 0.15 * t) + 0.02 * Math.sin(t * 5) + 0.006 * lump(x, y, z, 26); x += 0.006 * lump(z, x, y, 22); y += 0.012 * Math.sin(x * 14) * t;
-    bp.setXYZ(i, x, y, z);
-  }
-  bg.computeVertexNormals();
-  const bag = new THREE.Mesh(bg, std({ map: bagTex, roughness: 0.86, normalMap: tex.plaster.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) }));
-  bag.rotation.y = -Math.PI / 2 + 0.38; add(bag, G.x - 0.02, G.h / 2, G.z);
-  // vreća je rasparana na vrhu, a unutra se vidi prah
-  const torn = new THREE.Group(), rimG = new THREE.CylinderGeometry(1, 1, 1, 64, 3, true), rp = rimG.attributes.position; for (let i = 0; i < rp.count; i++) { const a = Math.atan2(rp.getZ(i), rp.getX(i)), k = rp.getY(i) + 0.5, jag = 0.6 + 0.3 * Math.sin(a * 7 + 1) * Math.sin(a * 3) + 0.22 * Math.sin(a * 17); rp.setXYZ(i, Math.cos(a) * (0.13 + 0.014 * k * k), -0.02 + k * (0.022 + 0.026 * jag), Math.sin(a) * (0.058 + 0.016 * k * k)); } rimG.computeVertexNormals();
-  torn.add(new THREE.Mesh(rimG, std({ color: 0xb9a888, roughness: 0.92, side: THREE.DoubleSide }))); const pg = new THREE.CircleGeometry(1, 48); pg.rotateX(-Math.PI / 2); pg.scale(0.131, 1, 0.059); torn.add(new THREE.Mesh(pg, std({ color: 0xb4b1a8, roughness: 1 }))); torn.children[1].position.y = 0.008; torn.rotation.y = bag.rotation.y; add(torn, G.x - 0.02, G.h - 0.002, G.z);
-  const moveBag = (x: number, z: number) => { G.x = x; G.z = z; for (const o of [bag, torn]) { o.position.x = x - 0.02; o.position.z = z; } };
+  const G = PROPS.bag, sack = new Sack(lm.floor, lowEnd); group.add(sack.root);
+  const moveBag = (x: number, z: number) => { G.x = x; G.z = z; sack.root.position.set(x - 0.02, 0, z); };
 
   // ---- složene pločice u kartonu ----
   const S = PROPS.stack, stack = new THREE.Group();
@@ -207,32 +181,30 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
   const card = std({ map: cardTex, roughness: 0.9 }), box = new THREE.Mesh(new RoundedBoxGeometry(0.412, 0.062, 0.412, 2, 0.003), [card, card, std({ ...tex.card }), card, card, card]);
   box.position.y = 0.0312; stack.add(box); stack.rotation.y = 0.09; add(stack, S.x, 0, S.z);
 
-  // boca mineralne i gemišt na pločicama
-  const glassM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transparent: true, opacity: 0.16, specularIntensity: 1, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
-  const wineM = new THREE.MeshPhysicalMaterial({ color: 0xe9d778, roughness: 0.02, transparent: true, opacity: 0.55, depthWrite: false });
+  // boca mineralne i cigarete na pločicama; vrč i čaša su u bar.ts
   const top = 0.004 + count * th;
-  const gem = new THREE.Group();
-  gem.add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0.002], [0.027, 0.002], [0.029, 0.006], [0.035, 0.115], [0.0338, 0.115], [0.0272, 0.012], [0, 0.011]].map(p => new THREE.Vector2(...p as [number, number])), 40), glassM));
-  const wine = new THREE.Mesh(cyl(0.0318, 0.0271, 0.068, 40), wineM); wine.position.y = 0.0465; gem.add(wine);
-  add(gem, S.x + 0.12, top, S.z - 0.11, false);
+  const run = (g: CanvasRenderingContext2D, x: number, y: number, k: number, polys: number[][], c: string) => { g.fillStyle = c; g.beginPath(); for (const p of polys) { g.moveTo(x + p[0] * k, y + p[1] * k); for (let i = 2; i < p.length; i += 2) g.lineTo(x + p[i] * k, y + p[i + 1] * k); g.closePath(); } g.fill('evenodd'); };
+  const heart = (g: CanvasRenderingContext2D, x: number, y: number, q: number, c: string, rim: number) => { g.beginPath(); g.moveTo(x, y + q); g.lineTo(x - q * 0.88, y + q * 0.1); g.bezierCurveTo(x - q * 1.45, y - q * 0.55, x - q * 0.62, y - q * 1.25, x, y - q * 0.52); g.bezierCurveTo(x + q * 0.62, y - q * 1.25, x + q * 1.45, y - q * 0.55, x + q * 0.88, y + q * 0.1); g.closePath(); if (rim) { g.lineJoin = 'round'; g.lineWidth = rim; g.strokeStyle = '#ffffff'; g.stroke(); } g.fillStyle = c; g.fill(); };
   const btl = new THREE.Group(), bm = new THREE.MeshPhysicalMaterial({ color: 0x1f6b3a, roughness: 0.05, transparent: true, opacity: 0.62 });
-  btl.add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.039, 0.006], [0.039, 0.17], [0.034, 0.205], [0.015, 0.25], [0.0135, 0.285], [0, 0.286]].map(p => new THREE.Vector2(...p as [number, number])), 40), bm));
-  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0394, 0.0394, 0.075, 40, 1, true), std({ roughness: 0.6, map: canvasTex(2048, 640, g => {
+  btl.add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.0385, 0], [0.0418, 0.006], [0.0418, 0.17], [0.0364, 0.205], [0.0153, 0.25], [0.0135, 0.285], [0, 0.286]].map(p => new THREE.Vector2(...p as [number, number])), 40), bm));
+  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0422, 0.0422, 0.075, 40, 1, true), std({ roughness: 0.6, map: canvasTex(2048, 640, g => {
     // etiketa prema pravom logu: zelena podloga, bijeli natpis s crnim rubom i tri srca, srednje niže
     const bgG = g.createLinearGradient(0, 0, 0, 640); bgG.addColorStop(0, '#3b9a6b'); bgG.addColorStop(1, '#2f8459'); g.fillStyle = bgG; g.fillRect(0, 0, 2048, 640); g.fillStyle = '#ffffff'; g.fillRect(0, 14, 2048, 7); g.fillRect(0, 619, 2048, 7);
-    const run = (x: number, y: number, k: number, polys: number[][], c: string) => { g.fillStyle = c; g.beginPath(); for (const p of polys) { g.moveTo(x + p[0] * k, y + p[1] * k); for (let i = 2; i < p.length; i += 2) g.lineTo(x + p[i] * k, y + p[i + 1] * k); g.closePath(); } g.fill('evenodd'); };
-    const heart = (x: number, y: number, q: number) => { g.beginPath(); g.moveTo(x, y + q); g.lineTo(x - q * 0.88, y + q * 0.1); g.bezierCurveTo(x - q * 1.45, y - q * 0.55, x - q * 0.62, y - q * 1.25, x, y - q * 0.52); g.bezierCurveTo(x + q * 0.62, y - q * 1.25, x + q * 1.45, y - q * 0.55, x + q * 0.88, y + q * 0.1); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#ffffff'; g.stroke(); g.fillStyle = '#bd3e38'; g.fill(); };
     g.textAlign = 'center'; for (const x of [512, 1536]) {
-      const k = 0.262, ox = x - 1750 * k, oy = 62; run(ox, oy, k, RADENSKA.edge, '#16201b'); run(ox, oy, k, RADENSKA.fill, '#ffffff'); const px = (v: number) => ox + (v - 40) * 10 * k, py = (v: number) => oy + (v - 50) * 10 * k;
-      heart(px(172), py(171), 50); heart(px(215.5), py(184), 50); heart(px(259), py(171), 50); g.fillStyle = '#eef6f0'; g.font = '700 46px Georgia,"Times New Roman",serif'; g.fillText(t('w.water'), x, 532, 700); g.font = '500 32px Arial'; g.fillText(t('w.water1'), x, 580, 860);
+      const k = 0.262, ox = x - 1750 * k, oy = 62; run(g, ox, oy, k, RADENSKA.edge, '#16201b'); run(g, ox, oy, k, RADENSKA.fill, '#ffffff'); const px = (v: number) => ox + (v - 40) * 10 * k, py = (v: number) => oy + (v - 50) * 10 * k;
+      heart(g, px(172), py(171), 50, '#bd3e38', 9); heart(g, px(215.5), py(184), 50, '#bd3e38', 9); heart(g, px(259), py(171), 50, '#bd3e38', 9); g.fillStyle = '#eef6f0'; g.font = '700 46px Georgia,"Times New Roman",serif'; g.fillText(t('w.water'), x, 532, 700); g.font = '500 32px Arial'; g.fillText(t('w.water1'), x, 580, 860);
     }
   }) }));
   lab.position.y = 0.105; btl.add(lab);
-  const cap = new THREE.Mesh(cyl(0.0148, 0.0148, 0.013, 24), std({ color: 0xc23a30, roughness: 0.4 })); cap.position.y = 0.285; btl.add(cap); const juice = new THREE.Mesh(cyl(0.0355, 0.0355, 1, 32), new THREE.MeshPhysicalMaterial({ color: 0x9fc4ae, roughness: 0.02, transparent: true, opacity: 0.4, depthWrite: false })); juice.scale.y = 0.165; juice.position.y = 0.088; btl.add(juice);
+  // zeleni plastični čep: nazubljen sa strane, a na vrhu bijeli natpis i tri crvena srca, srednje niže
+  const capG = new THREE.LatheGeometry([[0.0001, -0.0068], [0.0146, -0.0068], [0.0149, -0.0064], [0.0149, 0.0042], [0.0146, 0.0056], [0.0138, 0.0064], [0.0128, 0.0067], [0.0001, 0.0067]].map(p => new THREE.Vector2(...p as [number, number])), 240), cq = capG.attributes.position; for (let i = 0; i < cq.count; i++) { const x = cq.getX(i), z = cq.getZ(i); if (Math.hypot(x, z) > 0.0148 && Math.floor(i / 8) % 4 < 2) cq.setXYZ(i, x * 0.965, cq.getY(i), z * 0.965); } capG.computeVertexNormals();
+  const cap = new THREE.Mesh(capG, std({ color: 0x0b8a3c, roughness: 0.42 })), capTop = new THREE.Mesh(new THREE.CircleGeometry(0.0134, 48).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), std({ roughness: 0.4, map: canvasTex(512, 512, g => {
+    g.fillStyle = '#0b8a3c'; g.fillRect(0, 0, 512, 512); g.save(); g.translate(256, 180); g.rotate(-0.07); run(g, -1750 * 0.118, -62, 0.118, RADENSKA.fill, '#f4f7f3'); g.restore(); for (const [x, y] of [[190, 292], [256, 310], [322, 292]]) heart(g, x, y, 25, '#e0362c', 0); g.fillStyle = 'rgba(0,50,20,.35)'; g.beginPath(); g.arc(256, 262, 5, 0, 7); g.fill();
+  }) })); capTop.position.y = 0.0068; cap.add(capTop); cap.position.y = 0.285; btl.add(cap);
   add(btl, S.x - 0.09, top, S.z - 0.1); btl.rotation.y = -0.75;
   const cg = new THREE.Group(), front = canvasTex(560, 870, drawLord);
   const plain = std({ color: 0xf0ebde, roughness: 0.55 }), face1 = std({ map: front, roughness: 0.4 }), pk = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.022, 0.087), [plain, plain, face1, plain, plain, plain]); pk.position.y = 0.011; cg.add(pk); cg.rotation.y = 0.38; add(cg, S.x + 0.02, top, S.z + 0.09);
-  const moveStack = (x: number, z: number) => { S.x = x; S.z = z; stack.position.set(x, 0, z); gem.position.set(x + 0.12, top, z - 0.11); btl.position.set(x - 0.09, top, z - 0.1); cg.position.set(x + 0.02, top, z + 0.09); };
+  const moveStack = (x: number, z: number) => { S.x = x; S.z = z; stack.position.set(x, 0, z); };
 
   // ---- radio ----
   const R = PROPS.radio, radio = new THREE.Group();
@@ -286,5 +258,5 @@ export function buildRoom(tex: Tex, lm: Record<string, THREE.Texture>, lowEnd: b
     add(new THREE.Mesh(new THREE.TubeGeometry(cu, 24, 0.0022, 8), std({ color: c, roughness: 0.4 })), 1.52, 0.52, 0);
   });
 
-  return { tag, can, pipe, group, crosses, radio: { group: radio, face: fp.material, shell: rm, chrome, antenna: ant }, bucket, mortarMat, bottle: { group: btl, cap, juice }, cigs: cg, tileMats, tiles, follow, moveStack, moveBag };
+  return { yard, sack, tag, can, pipe, group, crosses, radio: { group: radio, face: fp.material, shell: rm, chrome, antenna: ant }, bucket, mortarMat, top, bottle: { group: btl, cap, glass: bm, label: lab.material as THREE.Material }, cigs: cg, tileMats, tiles, follow, moveStack, moveBag };
 }

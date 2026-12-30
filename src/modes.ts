@@ -30,11 +30,11 @@ export interface Career {
   mode: Mode; clock: number; order: Order | null; late: boolean;
   ticket: number; xp: number; debt: number; undos: number; ask: Ask | null; askAt: number; turnTo: number; loud: number; lastAsk: Ask | null; paid: boolean; deployed: boolean; fast: boolean;
   /** Pločica je prošla bez zamjerke (majstor); testovi su već jednom vratili dug (IT-jevac). */
-  tidy: boolean | null; greened: boolean;
+  tidy: boolean | null; greened: boolean; /** Pločicu je dovršio Štef. */ helped: boolean;
   /** Zbroj za cijeli pod: položeno, ukupno vrijeme, prekoračeni rokovi i pločice koje su prošle uz zamjerku. */
   placed: number; total: number; lates: number; rough: number; wrecked: number;
 }
-export const career = (mode: Mode): Career => ({ mode, clock: 0, order: null, late: false, ticket: 0, xp: 0, debt: 0, undos: UNDOS, ask: null, askAt: 14 + Math.random() * 22, turnTo: 0, loud: 0, lastAsk: null, paid: false, deployed: false, fast: false, tidy: null, greened: false, placed: 0, total: 0, lates: 0, rough: 0, wrecked: 0 });
+export const career = (mode: Mode): Career => ({ mode, clock: 0, order: null, late: false, ticket: 0, xp: 0, debt: 0, undos: UNDOS, ask: null, askAt: 14 + Math.random() * 22, turnTo: 0, loud: 0, lastAsk: null, paid: false, deployed: false, fast: false, tidy: null, greened: false, helped: false, placed: 0, total: 0, lates: 0, rough: 0, wrecked: 0 });
 /** Pločica je prihvaćena, na redu je sljedeća na istom podu. */
 export const nextTile = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp + (c.tidy ? 2 : 1), debt: c.debt, lastAsk: c.ask ?? c.lastAsk, placed: c.placed + 1, total: c.total + c.clock, lates: c.lates + (c.late ? 1 : 0), rough: c.rough + (c.tidy ? 0 : 1), wrecked: c.wrecked });
 /** Novi pod: rok i zadatak kreću ispočetka, a iskustvo i narudžba ostaju. */

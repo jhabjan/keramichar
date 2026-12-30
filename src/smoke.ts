@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BEAM_GLSL } from './lighting.ts';
 
-const MAX = 190;
+const MAX = 640;
 /** Dim cigarete: tanka nit koja se zakovrča i oblak izdaha; zasvijetli kad uđe u snop svjetla. */
 export class Smoke {
   readonly points: THREE.Points; private p: { x: THREE.Vector3; v: THREE.Vector3; t: number; life: number; s: number; a: number }[] = []; private pos: THREE.BufferAttribute; private look: THREE.BufferAttribute; private head = 0; readonly scale = { value: 1 }; private live = 0;

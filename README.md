@@ -11,13 +11,13 @@ Ovo je simulator za one koji prvo žele testirati.
 
 Besplatno, u pregledniku, na računalu i mobitelu
 
-![Verzija: 1.0.0 alpha](https://img.shields.io/badge/verzija-1.0.0_alpha-d9a106)
+![Verzija: 1.0.1](https://img.shields.io/badge/verzija-1.0.1-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
 ![Pull requestovi su dobrodošli](https://img.shields.io/badge/PR-dobrodo%C5%A1li-5b8c3a)
 
-[O igri](#o-igri) · [Dva lika](#dva-lika) · [Kontrole](#kontrole) · [Pokretanje](#pokretanje) · [Pridruži se](#pridruži-se) · [English](#in-english)
+[O igri](#o-igri) · [Što je novo](#što-je-novo) · [Dva lika](#dva-lika) · [Kontrole](#kontrole) · [Pokretanje](#pokretanje) · [Pridruži se](#pridruži-se) · [English](#in-english)
 
 </div>
 
@@ -29,12 +29,22 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 2. 🧱 **Nanesi ga gleterom.** Premalo i pločica je šuplja, previše i strši.
 3. 🔨 **Spusti pločicu i kucni čekićem.** Nježno. Ako nisi kucnuo nježno, pokupi krhotine.
 4. 📏 **Provjeri libelom.** Ravno je stvar mišljenja. Libela nema mišljenje.
-5. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
-6. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
+5. 📐 **Zategni nivelatore.** Povuku milimetar ili dva, a ostalo je na čekiću.
+6. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
+7. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
+
+🆘 **Zapelo je?** Klikni „Završi postavljanje pločice”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
+
+<div align="center">
+<img src="docs/pauza.webp" alt="Animacija pauze: keramičar zagrize sendvič s parizerom, pojede šnitu, popije KAJ, složi gemišt, zapali cigaretu, zapali krpu i ugasi je vodom" width="100%"><br>
+<sub><b>Kratka pauza.</b> Ljepilo može čekati, parizer ne.</sub>
+</div>
+
+### Rekao sam nježno
 
 <div align="center">
 <img src="docs/razbijanje.webp" alt="Animacija: čekić udarac po udarac savije i razbije libelu, a zatim pukne i pločica" width="100%"><br>
-<sub><b>Rekao sam nježno!</b></sub>
+<sub>Libela nije preživjela. Pločica isto.</sub>
 </div>
 
 ### S gradilišta
@@ -42,34 +52,67 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 <table>
   <tr>
     <td width="50%"><img src="docs/voda.jpg" alt="Voda se ulijeva u kantu"><br><sub>Prvo voda, pa prah. Nikad obrnuto.</sub></td>
+    <td width="50%"><img src="docs/prah.jpg" alt="Prah za ljepilo pada s lopatice u kantu"><br><sub>Prah ide polako. Tko žuri, taj kiše.</sub></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/mijesanje.jpg" alt="Bušilica s mješalicom miješa ljepilo u kanti"><br><sub>Miješaj dok ne bude kao puding.</sub></td>
+    <td width="50%"><img src="docs/gleter.jpg" alt="Nazubljeni gleter razvlači ljepilo po podu"><br><sub>Brazde u istom smjeru. Kao u crtankama.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/ljepilo.jpg" alt="Ruka gleterom grabi ljepilo iz kante"><br><sub>Zagrabi. Ne štedi, nije tvoje.</sub></td>
-    <td><img src="docs/gleter.jpg" alt="Nazubljeni gleter razvlači ljepilo po podu"><br><sub>Brazde u istom smjeru. Kao u crtankama.</sub></td>
+    <td width="50%"><img src="docs/polaganje.jpg" alt="Ruka vakuumskim držačem spušta pločicu na ljepilo"><br><sub>Milimetar lijevo. Ne, drugi lijevo.</sub></td>
+    <td width="50%"><img src="docs/nivelatori.jpg" alt="Ruka gura crveni klin nivelatora u klipsu između pločica"><br><sub>Pitali ste gdje su nivelatori. Evo ih.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/polaganje.jpg" alt="Ruka vakuumskim držačem spušta pločicu na ljepilo"><br><sub>Milimetar lijevo. Ne, drugi lijevo.</sub></td>
-    <td><img src="docs/libela.jpg" alt="Libela na pločici i gumeni čekić u ruci"><br><sub>Libela nije čekić. Čekić nije libela.</sub></td>
+    <td width="50%"><img src="docs/libela.jpg" alt="Libela na pločici i gumeni čekić u ruci"><br><sub>Libela nije čekić. Čekić nije libela.</sub></td>
+    <td width="50%"><img src="docs/krhotine.jpg" alt="Ruka skuplja komade razbijene pločice"><br><sub>Tko razbije, taj i kupi.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/krhotine.jpg" alt="Ruka skuplja krhotine razbijene pločice"><br><sub>Tko razbije, taj i kupi.</sub></td>
-    <td><img src="docs/fugiranje.jpg" alt="Ruka gumenom gladilicom utiskuje fugu"><br><sub>Fuga je važnija od priče.</sub></td>
+    <td width="50%"><img src="docs/fugiranje.jpg" alt="Ruka gumenom gladilicom utiskuje fugu"><br><sub>Fuga je važnija od priče.</sub></td>
+    <td width="50%"><img src="docs/cijedenje.jpg" alt="Dvije ruke cijede spužvu iznad kante"><br><sub>Iscijedi je k’o investitor majstora.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/cijedenje.jpg" alt="Dvije ruke cijede spužvu iznad kante"><br><sub>Iscijedi je k’o investitor majstora.</sub></td>
-    <td><img src="docs/pauza.jpg" alt="Keramičar na pauzi drži bocu mineralne vode"><br><sub>Pauza je dio tehnologije.</sub></td>
+    <td width="50%"><img src="docs/gablec.jpg" alt="Zagrizen sendvič s parizerom u ruci, a investitor piše: Radiš li ili jedeš?"><br><sub>Investitor uvijek piše u pravo vrijeme.</sub></td>
+    <td width="50%"><img src="docs/gemist.jpg" alt="Mineralna voda ulijeva se u čašu s bijelim vinom, pokraj su KAJ i cigarete"><br><sub>Pola-pola. Jedina mjera koju svi znaju napamet.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/vatra.jpg" alt="Krpa gori pokraj sendviča, a vrč s vodom stiže"><br><sub>Čik na suhu krpu. Što bi moglo poći po zlu?</sub></td>
+    <td width="50%"><img src="docs/prozor.jpg" alt="Pogled kroz prozor na dvorište s maslinom, kuću i rublje na užetu"><br><sub>Susjed suši rublje i broji ti pauze.</sub></td>
   </tr>
 </table>
 
 <div align="center">
-<img src="docs/grafit.jpg" alt="Grafit Developers Hrvatska Relaxed na zidu iznad svježeg ljepila" width="100%"><br>
+<img src="docs/grafit.jpg" alt="Grafit Developers Hrvatska Relaxed na zidu kupaonice" width="100%"><br>
 <sub>Umjetnost je ostala od prethodne ekipe.</sub>
 </div>
 
-📻 **Nema gradilišta bez radija.** Svira pravi radio uživo, a postaju biraš sam. Ako ti se pjesma ne sviđa, tu je i čekić.
+📻 **Nema gradilišta bez radija.** Svira pravi radio uživo, a postaju i glasnoću biraš sam. Ako ti se pjesma ne sviđa, tu je i čekić.
+
+📐 **Radi se kao danas: križići i nivelatori.** Križići čuvaju širinu fuge, a klipse i klinovi visinu. Zategneš ih dok je ljepilo svježe, a kad se stvrdne, odbiješ ih čekićem uzduž fuge.
+
+🥂 **Gemišt slažeš sam.** Vrč bijelog vina, boca Radenske i čaša čekaju na hrpi pločica. Natoči, dolij, popij. Sve možeš premjestiti kamo želiš, i na gotove pločice, ali čekić ne pita čija je čaša.
+
+🥪 **Gablec je svetinja.** Pol kruha s parizerom (ili podrigušom, tko voli), par šnita parizera na pločicama i boca KAJ-a. Čep se skida upaljačem, a podriguša se javi i kad se vratiš na posao. Tko pretjera s KAJ-em i gemištom, neko vrijeme gleda dvije libele.
+
+🧺 **Međimurska krpa briše sve.** Mast od parizera, ljepilo i dokaze. Operi je u kanti i iscijedi, a čik drži podalje od nje dok je suha.
 
 🥚 **Ima i easter eggova.** Tko čita kod, neka ne spoila.
+
+## Što je novo
+
+### 1.0.1
+
+- 🆘 **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
+- 📐 **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
+- 🥪 **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
+- 🍺 **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
+- 🧺 **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
+- 🧹 **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
+- 🗑️ **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
+- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i rublje na užetu.
+- 📻 **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
+- 💻 **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
+- 🪣 Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
+- 🐛 Grudice uz rub kante više ne koče miješanje, a zlatni gleter opet radi.
 
 ## Dva lika
 
@@ -97,6 +140,8 @@ Posao je isti, ali pravila i rječnik nisu.
 | Drži klik s pločicom i povuci | okreće je; puštanje je ne spušta |
 | Dvoklik ili <kbd>Enter</kbd> | spušta pločicu; ako si blizu, križići je sami navedu |
 | Kratak klik na libelu | pokupi je; duži je udarac čekićem |
+| Klik na klin prije fugiranja | čekić ga odbije; povuci preko više njih |
+| Kotačić iznad radija | glasnoća |
 | Desna tipka | pogled oko sebe |
 | Kotačić | okreće šaku s gleterom (i dok vučeš) ili pločicu; inače te naginje bliže |
 | <kbd>Ctrl</kbd> + kotačić | nagni se bliže |
@@ -148,6 +193,9 @@ TypeScript, [Three.js](https://threejs.org/) i Vite. Nema gotovih 3D modela, tek
 | `src/adhesive.ts`, `src/grout.ts`, `src/mortar.ts` | ljepilo, fuga i miješanje |
 | `src/arm.ts`, `src/body.ts`, `src/tools.ts` | ruka, tijelo i alati |
 | `src/shards.ts`, `src/debris.ts`, `src/radio.ts` | sve što se može razbiti |
+| `src/clips.ts`, `src/suta.ts` | nivelatori i kanta za šutu |
+| `src/bar.ts`, `src/gablec.ts`, `src/krpa.ts` | gemišt, KAJ, sendvič i krpa |
+| `src/dvor.ts` | dvorište iza prozora |
 | `src/audio.ts`, `src/stations.ts` | zvukovi i radio stanice |
 | `src/lighting.ts`, `src/post.ts`, `tools/bake.ts` | svjetlo i filmska slika |
 | `src/i18n/` | tekstovi na hrvatskom i engleskom, posebno za IT-jevca |
@@ -174,7 +222,9 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 ## In English
 
-A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, lay each tile, tap it level (gently), then grout, wash and face the client. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+
+**New in 1.0.1:** the finish button, levelling clips and wedges, a lunch break with a parizer sandwich, KAJ beer and a wine spritzer (go easy, the room starts to move), a kitchen towel that wipes, washes and burns, a rubble bin, a trowel that pushes things around and can be washed, a bigger window onto a sunlit yard with an olive tree, and radio volume.
 
 **[Play it here](https://beegoesmoo.co.uk/keramichar/)** and switch the language in the settings.
 

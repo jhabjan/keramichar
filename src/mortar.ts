@@ -34,6 +34,14 @@ const falling = (time: { value: number }, water: boolean) => {
   }; m.customProgramCacheKey = () => water ? 'fallW' : 'fallP'; return m;
 };
 
+/** Tanak mlaz iz vrča ili boce, u boji onoga što se toči. */
+export class Jet {
+  readonly mesh: THREE.Mesh; private time = { value: 0 };
+  constructor(color: number) { const m = falling(this.time, true); m.color.setHex(color); this.mesh = new THREE.Mesh(tube(), m); this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; }
+  /** Vraća koliko daleko od izljeva mlaz padne. */
+  pour(from: THREE.Vector3 | null, r = 0, dir?: THREE.Vector3, floor = 0, dt = 0): number { this.mesh.visible = !!from; if (!from || !dir) return 0; this.time.value = (this.time.value + dt) % 1000; return shape(this.mesh, from, dir, floor, 0.13, t => [r * (0.7 + 0.3 * Math.min(1, t * 4)) / Math.sqrt(1 + t * 1.4), r * (1.5 - 0.5 * Math.min(1, t * 4)) / Math.sqrt(1 + t * 1.4)], this.time.value, 0.08); }
+}
+
 /** Ljepilo u kanti: prah i voda se važu, a površina pamti svaki zahvat gleterom. */
 export class Mortar {
   readonly mesh: THREE.Mesh; readonly grains: THREE.InstancedMesh; readonly puffs: THREE.InstancedMesh; readonly stream: THREE.Mesh; readonly powder: THREE.Mesh;
@@ -107,11 +115,13 @@ export class Mortar {
   stir(x: number, z: number, speed: number, dt: number, now: number): number {
     const [cx, cz] = this.loc(x, z), R = this.radius, stiff = clamp(1.25 - this.ratio * 0.5, 0.25, 1.1); if (speed < 0.02 || this.litres < 0.05) return 0; const at = (f: Float32Array, u: number, v: number) => { const a = clamp((u + 1) / 2 * (N - 1), 0, N - 1.001), b = clamp((v + 1) / 2 * (N - 1), 0, N - 1.001), i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, k = j * N + i; return (f[k] * (1 - s) + f[k + 1] * s) * (1 - t) + (f[k + N] * (1 - s) + f[k + N + 1] * s) * t; };
     // vrtlog nosi sve sa sobom
-    for (const f of [this.d, this.pw, this.lu]) { this.t0.set(f); for (const k of this.inn) { const u = this.un(k % N) - cx, v = this.un(Math.floor(k / N)) - cz, r2 = u * u + v * v, a = -9 * speed * dt * Math.exp(-r2 / 0.2), c = Math.cos(a), s = Math.sin(a), qx = cx + c * u - s * v, qz = cz + s * u + c * v, l = Math.max(1, Math.hypot(qx, qz)); f[k] = at(this.t0, qx / l, qz / l); } }
+    for (const f of [this.d, this.pw, this.lu]) { this.t0.set(f); for (const k of this.inn) { const u = this.un(k % N) - cx, v = this.un(Math.floor(k / N)) - cz, r2 = u * u + v * v, a = -9 * speed * dt * Math.exp(-r2 / 0.2), c = Math.cos(a), s = Math.sin(a), qx = cx + c * u - s * v, qz = cz + s * u + c * v, l = Math.max(1, Math.hypot(qx, qz) / (1 - 3 / N)); /* uz stijenku se ne uzima iz ćelija izvan kante, ondje bi grudice ostale zauvijek */ f[k] = at(this.t0, qx / l, qz / l); } }
     const hasWater = clamp(this.ratio * 1.4, 0.15, 1), hasPowder = this.p > 0.02 ? 1 : 0, ease = clamp(dt * 7 * speed, 0, 1); let sp = 0, sl = 0;
     for (const k of this.inn) { const u = this.un(k % N) - cx, v = this.un(Math.floor(k / N)) - cz, r = Math.hypot(u, v), w = (Math.exp(-((r / 0.48) ** 2)) + 0.1) * speed * dt; const eat = Math.min(this.pw[k], this.pw[k] * 2.6 * w * hasWater + 0.02 * w); this.pw[k] -= eat; this.lu[k] = clamp(this.lu[k] + eat * 0.7 - this.lu[k] * 1.15 * w * hasWater - 0.03 * w, 0, 1); const near = Math.exp(-((r / 0.62) ** 2)), form = -0.02 * Math.exp(-((r / 0.17) ** 2)) + 0.007 * Math.exp(-(((r - 0.42) / 0.16) ** 2)) + 0.0022 * Math.sin(r * 26 - Math.atan2(v, u) * 2 + now * 26) * near; this.d[k] += (form * (0.6 + 0.4 * stiff) - this.d[k]) * ease * near; sp += this.pw[k]; sl += this.lu[k]; }
     this.loose *= Math.exp(-dt * 0.9 * speed * hasWater); if (hasPowder) this.free *= Math.exp(-dt * 1.3 * speed); const n = this.inn.length; sp /= n; sl /= n; this.mixed = hasPowder ? clamp(1 - Math.max(sp * 1.2, sl * 1.6, this.free / 0.22), 0, 1) : 0; if (this.mixed > 0.965) { this.mixed = 1; this.free = this.loose = 0; this.pw.fill(0); this.lu.fill(0); /* glatka masa zadrži spiralu koju je ostavila mješalica */ const amp = 0.0034 * (1 - this.runny); for (const k of this.inn) { const u = this.un(k % N), v = this.un(Math.floor(k / N)), r = Math.hypot(u, v), a = Math.atan2(v, u); this.d[k] = this.d[k] * 0.3 + amp * (Math.sin(r * 15 + a * 2 + 1.3 * Math.sin(u * 4.1 + 1) * Math.sin(v * 3.3)) * (0.55 + 0.45 * Math.sin(a + r * 5)) + 0.7 * Math.sin(u * 9 + 2 * v) * Math.sin(v * 8 - u * 3)) * Math.min(1, r * 4); } } this.awake = 2; return clamp(stiff * (0.35 + 0.65 * Math.min(1, this.litres / 3)) + 0.25 * sp, 0, 1);
   }
+  /** Smjer od sredine prema mjestu gdje je ostalo najviše praha i grudica, u udjelu polumjera. */
+  lumps(): [number, number] { let best = -1, at: [number, number] = [0, 0]; for (let i = 0; i < 17; i++) { const r = i ? i < 7 ? 0.45 : 0.85 : 0, a = i * (i < 7 ? Math.PI / 3 : Math.PI / 5), cu = Math.cos(a) * r, cv = Math.sin(a) * r; let s = 0; for (const k of this.inn) { const u = this.un(k % N) - cu, v = this.un(Math.floor(k / N)) - cv; if (u * u + v * v < 0.12) s += this.pw[k] * 1.2 + this.lu[k] * 1.6; } if (s > best) { best = s; at = [cu, cv]; } } return at; }
   /** Prah padne kao zrnca, a nad kantom ostane oblačić. */
   dust(x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) { const f = this.g.find(q => !q.live); if (!f) break; f.live = true; f.s = 0.0008 + 0.0022 * Math.random() ** 2; f.p.set(x + (Math.random() - 0.5) * 0.075, y - Math.random() * 0.03, z + (Math.random() - 0.5) * 0.05); f.v.set((Math.random() - 0.5) * 0.12, -0.3 - Math.random() * 0.5, (Math.random() - 0.5) * 0.12); } }
   puff(x: number, y: number, z: number, s: number) { const f = this.u.find(q => q.t > 1.7); if (!f) return; f.t = Math.random() * 0.2; f.s = s; f.p.set(x + (Math.random() - 0.5) * 0.1, y, z + (Math.random() - 0.5) * 0.1); }

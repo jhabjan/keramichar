@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { Adhesive, BACK, FIELD } from './adhesive.ts';
+import { Adhesive, BACK, BLADE, FIELD } from './adhesive.ts';
 import type { TilePose } from './adhesive.ts';
 import { Arm } from './arm.ts';
 import { Body } from './body.ts';
@@ -9,15 +9,19 @@ import { countVisit, visits } from './counter.ts';
 import { FULL_FLOAT, Grout, steepness } from './grout.ts';
 import { Pot } from './pot.ts';
 import { current, list, num, onLang, setJargon, setLang, t } from './i18n/index.ts';
-import { CELLS, EDGE_GAP, HALL, LAID, PIECE, PROPS, START, TARGET, TILE, TO_LAY, cellD, cellW, colOf, laidAt, laidCount, rowOf, setFloor, tileCenter } from './layout.ts';
+import { CELLS, EDGE_GAP, HALL, LAID, PIECE, PROPS, START, TARGET, TILE, TO_LAY, WINDOW, cellD, cellW, colOf, laidAt, laidCount, rowOf, setFloor, tileCenter } from './layout.ts';
 import { BEAM_GLSL, bucketAO, ENV_POS, loadLightmaps, makeSun, patchChunks, tileHalf, tileShade } from './lighting.ts';
 import { Post } from './post.ts';
 import { Eggs } from './eggs.ts';
 import { Radio } from './radio.ts';
 import { Water } from './water.ts';
-import { FULL, IDEAL, Mortar } from './mortar.ts';
+import { FULL, IDEAL, Jet, Mortar } from './mortar.ts';
 import { Smoke, makeCig, makeLighter } from './smoke.ts';
-import { eject, flat, outward, refresh, solids } from './solid.ts';
+import { clearTwist, handPoints, overTop } from './handpath.ts';
+import { Mud, Strings } from './fish.ts';
+import { Skip } from './suta.ts';
+import { SACK } from './vreca.ts';
+import { eject, flat, outward, refresh, solids, standAt } from './solid.ts';
 import { buildRoom, tileGeometry } from './room.ts';
 import type { Tex } from './room.ts';
 import { persist, read, remove, write } from './save.ts';
@@ -26,9 +30,16 @@ import { TextureForge, compiled, redrawLabels } from './textures.ts';
 import type { SurfName } from './textures.ts';
 import { SMALLEST, inPoly, pieceAt, pieces, shatter, split } from './shards.ts';
 import type { Broken } from './shards.ts';
-import { Hand, makeBottleHand, makeGrasp, makeFloat, makeGrab, makePinch, makeJug, jugTilt, makeMixer, makeScoop, makeHammer, makeLevel, makeSponge, makeSucker, makeTrowel } from './tools.ts';
+import { BEER, Bar, GRIP, LIP, pinchy } from './bar.ts';
+import type { Key, Thing } from './bar.ts';
+import { BITES, PARIZER, PODRIGUSA, biteAt, holdAt } from './gablec.ts';
+import { SLICES, SLICE_EDGE } from './parizer.ts';
+import { CAP_Y, KAJ_GRIP, KAJ_H, KAJ_LIP } from './kaj.ts';
+import { Hand, makeHook, makeBottleHand, makeGrasp, makeFloat, makeGrab, makePinch, makeJug, jugTilt, makeMixer, makeScoop, makeHammer, makeLevel, makeRag, makeSponge, makeSucker, makeTrowel } from './tools.ts';
 import type { Dent } from './tools.ts';
-import { Debris } from './debris.ts';
+import { type Bit, Debris } from './debris.ts';
+import { Clips, PULL, SEAT, TAIL, tail } from './clips.ts';
+import type { Clip } from './clips.ts';
 import type { Tool } from './tools.ts';
 import { bridge, ledge } from './bridge.ts';
 import { UI, bootFail } from './ui.ts';
@@ -38,7 +49,7 @@ import type { Career, Mode } from './modes.ts';
 import { ORDER, STATIONS } from './stations.ts';
 import type { Btn } from './ui.ts';
 
-type Phase = 'title' | 'spread' | 'place' | 'bed' | 'report' | 'grout' | 'wash' | 'done';
+type Phase = 'title' | 'spread' | 'place' | 'bed' | 'report' | 'knock' | 'grout' | 'wash' | 'done';
 const TOP = TILE.bed + TILE.thick, REST = Math.PI / 180;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(ms); };
@@ -49,9 +60,9 @@ const paint = () => new Promise<void>(r => { const t = setTimeout(r, 80); reques
 
 async function main() {
   const inbox = new Inbox();
-  const settings: Settings = { lang: null, sound: true, radio: true, assist: true, pad: true, grab: true, station: 'max', ...(await read<Settings>('settings')) };
+  const settings: Settings = { lang: null, sound: true, radio: true, assist: true, pad: true, grab: true, station: 'max', volume: 0.6, ...(await read<Settings>('settings')) };
   if (settings.lang) setLang(settings.lang); else document.documentElement.lang = current();
-  const ui = new UI(), sound = new Sound(); sound.on = settings.sound; sound.radio = settings.radio; sound.station = settings.station; ui.padOn = settings.pad;
+  const ui = new UI(), sound = new Sound(); sound.on = settings.sound; sound.radio = settings.radio; sound.station = settings.station; sound.volume = settings.volume; ui.padOn = settings.pad;
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch { ui.fail(t('load.gl')); return; }
@@ -68,7 +79,7 @@ async function main() {
   for (const k of Object.keys(world) as SurfName[]) { tex[k] = forge.make(k, texSize * world[k][1], world[k][0]); }
   forge.compile(); const lm = await light; ui.progress(0.12, 'load.room'); await paint();
 
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.03, 12);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 1, 0.03, 90);
   const room = buildRoom(tex, lm, low); scene.add(room.group);
   const sun = makeSun(low ? 1536 : 3072); scene.add(sun, sun.target);
   const adhesive = new Adhesive(low ? 400 : 640, low ? 200 : 400, lm.floor, tex.mortar); scene.add(adhesive.mesh);
@@ -79,11 +90,13 @@ async function main() {
   tileMesh.visible = false; const shell = new Set(scene.children); ui.progress(0.15); await paint();
 
   // ---- alati ----
-  const hand = new Hand(tex, low), trowel = makeTrowel(tex, hand, room.mortarMat, low), hammer = makeHammer(tex, hand), sucker = makeSucker(hand), level = makeLevel(tex), grab = makeGrab(hand), picker = makePinch(hand, low), jug = makeJug(hand), ladle = makeScoop(tex, hand), mixer = makeMixer(tex, hand), fist = makeBottleHand(hand), grasp = makeGrasp(hand);
-  const floatT = makeFloat(tex, hand, grout.paste), sponge = makeSponge(hand, tex, low);
-  const tools: Tool[] = [trowel, hammer, sucker, floatT, sponge, grab, picker, jug, ladle, mixer, fist, grasp];
+  const hand = new Hand(tex, low), trowel = makeTrowel(tex, hand, room.mortarMat, low), hammer = makeHammer(tex, hand), sucker = makeSucker(hand), level = makeLevel(tex), grab = makeGrab(hand), picker = makePinch(hand, low), jug = makeJug(hand), ladle = makeScoop(tex, hand), mixer = makeMixer(tex, hand), fist = makeBottleHand(hand), grasp = makeGrasp(hand), hook = makeHook(hand);
+  const floatT = makeFloat(tex, hand, grout.paste), spongeT = makeSponge(hand, tex, low); /** Što briše: spužva ili krpa. */ let sponge = spongeT;
+  const tools: Tool[] = [trowel, hammer, sucker, floatT, spongeT, grab, picker, jug, ladle, mixer, fist, grasp, hook];
   for (const q of tools) { scene.add(q.root); q.root.visible = false; }
-  const pot = new Pot(tex, grout.paste, low); scene.add(pot.group); const mortar = new Mortar(room.mortarMat); room.bucket.add(mortar.mesh); scene.add(mortar.grains, mortar.puffs, mortar.stream, mortar.powder); const smoke = new Smoke(); scene.add(smoke.points); const cig = makeCig(), lighter = makeLighter(); cig.root.visible = lighter.root.visible = false; scene.add(cig.root); lighter.root.position.y = 0.022; fist.root.add(lighter.root);
+  const clips = new Clips(); scene.add(clips.group);
+  const bar = new Bar(scene, room.bottle, room.cigs, low, tex.jersey.normalMap), rag = bar.rag, ragT = makeRag(hand, rag.wad, rag.mat, rag.skin), jetW = new Jet(0xe9dc9c), jetS = new Jet(0xcfe0de); scene.add(jetW.mesh, jetS.mesh, ragT.root); tools.push(ragT); ragT.root.visible = false;
+  const pot = new Pot(tex, grout.paste, low); scene.add(pot.group); const mortar = new Mortar(room.mortarMat); room.bucket.add(mortar.mesh); scene.add(mortar.grains, mortar.puffs, mortar.stream, mortar.powder); const skip = new Skip(tex, low); skip.root.rotation.y = 0.5; scene.add(skip.root); const smoke = new Smoke(); scene.add(smoke.points); const cig = makeCig(), lighter = makeLighter(); cig.root.visible = lighter.root.visible = false; scene.add(cig.root); lighter.root.position.y = 0.022; fist.root.add(lighter.root);
   const arm = new Arm(hand.sleeve); scene.add(arm.mesh); const person = new Body(tex, hand, low); scene.add(person.root); const radio = new Radio(room.radio), water = new Water(low); water.addTo(scene); water.onDrip = (w, r) => { sound.drip(w, r); if (w === 'floor' && water.fallen > 24) { water.fallen = -200; ui.sms(inbox.next('sms.drip')); smsAt = now + 20; } };
   scene.add(level.root); level.root.visible = false;
 
@@ -113,7 +126,7 @@ async function main() {
   let levelBroken = false, tileBroken: Broken | null = null, shards: THREE.Group | null = null; const laidBroken = new Map<number, THREE.Group>(); let ruined = 0;
   const levelPos = { x: 0, z: 0, rot: 0 };
   /** Šteta na libeli raste sa svakim udarcem: ampula, udubine i savijen profil, ispale kape, pa komadi i mrvice. */
-  const bits = new Debris(); scene.add(bits.group); let levelHurt = 0, levelGone = false; const dents: Dent[] = [], laidHurt = new Map<number, number>();
+  const bits = new Debris(), /* što je ostalo iza prošlog majstora */ old = new Debris(); scene.add(bits.group, old.group); let hello = false; let levelHurt = 0, levelGone = false; const dents: Dent[] = [], laidHurt = new Map<number, number>();
   const newLevel = () => { levelBroken = levelGone = false; levelHurt = 0; dents.length = 0; level.bend(dents, 2); level.setBroken(false); bits.clear(); };
   // tko kleči: majstor ili IT-jevac
   let job: Career = career('pro'), tireWas = 0.1; const setJob = (c: Career) => { job = c; setJargon(c.mode === 'it'); };
@@ -136,8 +149,10 @@ async function main() {
     const { p, l } = shots.report, clear = (sx: number, h: number) => { const x = 1.02 + dx + sx, z = 1.16 + dz; if (x < 0.15 || x > 2.25) return false; return (['bucket', 'water', 'stack', 'bag'] as const).every(k => { const B = PROPS[k], ux = l.x - x, uz = l.z - z, u = clamp(((B.x - x) * ux + (B.z - z) * uz) / (ux * ux + uz * uz), 0, 1); return Math.hypot(x + ux * u - B.x, z + uz * u - B.z) > ('r' in B ? B.r : 0.24) + 0.09 || h * (1 - u) > B.h + 0.12; }); };
     for (const h of [0.3, 0.5, 0.75]) for (const s of [side, -side, 0]) if (clear(s, h)) { p.x = 1.02 + dx + s; p.y = h; return; } p.y = 0.75;
   };
+  /** Sve su pločice položene: skidaju se nivelatori, fugira se i pere. */
+  const after = () => phase === 'knock' || phase === 'grout' || phase === 'wash';
   /** Oko se privikne na dio sobe u koji sunce ne dopire. */
-  const dusk = () => { const all = phase === 'grout' || phase === 'wash', k = clamp((Math.hypot((all ? hp.x : TARGET[0]) - 0.95, ((all ? hp.z : TARGET[1]) - 0.6) * 0.8) - 0.25) / 0.75, 0, 1); return 0.78 + 0.7 * k * k * (3 - 2 * k); };
+  const dusk = () => { const all = after(), k = clamp((Math.hypot((all ? hp.x : TARGET[0]) - 0.95, ((all ? hp.z : TARGET[1]) - 0.6) * 0.8) - 0.25) / 0.75, 0, 1); return 0.78 + 0.7 * k * k * (3 - 2 * k); };
   /** Gdje majstor kleči: uvijek na još praznom betonu, pa se s redovima povlači unatrag prema hodniku. */
   const free = (k: 'work' | 'grout') => { const [x, z] = TARGET; return k === 'work' ? { x: clamp(x + 0.086, 0.3, 2.02), z: z + 0.589, h: 0.72, at: [x + 0.016, z - 0.031] } : { x: 0.98, z: z + 0.509, h: 0.86, at: [0.95, z - 0.191] }; };
   const stayOut = () => {
@@ -148,11 +163,11 @@ async function main() {
   const sway = new THREE.Euler(), drift = new THREE.Vector3(), follow = new THREE.Vector3(), pull = new THREE.Vector3();
   const stand = (k: 'work' | 'grout') => { drift.set(0, 0, 0); follow.set(0, 0, 0); const f = free(k), dx = f.at[0] - f.x, dz = f.at[1] - f.z; Object.assign(body, { x: f.x, z: f.z, h: f.h, yaw: Math.atan2(-dx, -dz), pitch: -Math.atan2(f.h, Math.hypot(dx, dz)) }); };
   const isShot = (p: Phase): p is keyof typeof shots => p in shots;
-  const camQ = new THREE.Quaternion(); let blend = 1, entering = false; cam.position.copy(shots.title.p); cam.lookAt(shots.title.l); camQ.copy(cam.quaternion); let cf = 38, ca = 0.011;
+  const camQ = new THREE.Quaternion(); let blend = 1, entering = false; cam.position.copy(shots.title.p); cam.lookAt(shots.title.l); camQ.copy(cam.quaternion); let cf = 38, ca = 0.011, outside = 0;
 
   const save = () => {
     if (phase === 'title') return;
-    const g: SaveGame = { v: 2, at: Date.now(), phase: phase === 'report' ? 'bed' : phase, adhesive: adhesive.save(), career: { ...job }, levelBroken, radioBroken: radio.broken, buckets: spots(), mortar: { p: mortar.p, w: mortar.w, mixed: mortar.mixed }, bedRatio, loadRatio, gone: [...gone], rubble: { ...heapAt, list: rubbleList }, drunk, stubs: stubs.flat(), tileBroken, laidBroken: [...laidBroken.keys()], laidHits: [...laidBroken].map(([i, q]) => ({ i, ...(q.userData.b as Broken) })), turn: spun, ruined, load, angle, age, tile: { ...tile }, laid, hits, cracked, grout: { ...grout.save(), pot: pot.l }, best, jobs, floor: { n: laidCount(), want: wanted, poses: [...poses].map(([i, p]) => [i, p.x, p.z, p.rot, p.y, p.ax, p.az, p.turn]), props: [PROPS.stack.x, PROPS.stack.z, PROPS.bag.x, PROPS.bag.z] } };
+    const g: SaveGame = { v: 2, at: Date.now(), phase: phase === 'report' ? 'bed' : phase, adhesive: adhesive.save(), career: { ...job }, levelBroken, radioBroken: radio.broken, buckets: spots(), mortar: { p: mortar.p, w: mortar.w, mixed: mortar.mixed }, bedRatio, loadRatio, gone: [...gone], sack: +room.sack.left.toFixed(1), rubble: { ...heapAt, list: rubbleList, n: tippedN }, skip: tipped, drunk: bar.things.btl.gone ? 0 : drunk, grime: +grime.toFixed(2), bar: { turn: bar.turn, at: things.map(T => T.gone && !(T.key === 'krpa' && sponge === ragT) ? [] : [T.on ? 1 : 0, T.x, T.z, T.rot]), wine: bar.things.jug.gone ? 1 : bar.wine.litres, w: bar.w, m: bar.m, food: food.save(), beer: [bar.things.beer.gone ? BEER : +bar.beer.litres.toFixed(4), bar.opened && !bar.things.beer.gone ? 1 : 0], slices: bar.slices.left, grease: bar.grease.save(), rag: (sponge === ragT ? [grout.dirt, soak] : [other.dirt, other.soak]).concat(rag.char, rag.skin.fat).map(v => +v.toFixed(3)) }, stubs: stubs.flat(), clips: clips.save(), old: clips.strewn(old), tileBroken, laidBroken: [...laidBroken.keys()], laidHits: [...laidBroken].map(([i, q]) => ({ i, ...(q.userData.b as Broken) })), turn: spun, ruined, load, angle, age, tile: { ...tile }, laid, hits, cracked, grout: { ...grout.save(), pot: pot.l }, best, jobs, floor: { n: laidCount(), want: wanted, poses: [...poses].map(([i, p]) => [i, p.x, p.z, p.rot, p.y, p.ax, p.az, p.turn]), props: [PROPS.stack.x, PROPS.stack.z, PROPS.bag.x, PROPS.bag.z] } };
     void write('game', g).then(ok => { canSave = ok; });
   };
   // ---- pod: položene pločice ostaju kako su legle, a sve ostalo ide za onom koja je na redu ----
@@ -176,17 +191,17 @@ async function main() {
     commit = null; tests[0] = tests[1] = null; for (const q of seen) { q.sig = ''; q.v = 9; } age = hits = covered = levelAxis = stress = bedL = 0; bedRatio = 1; laid = riding = wiping = false; tip = null; dropT = scoopT = -1; info = { fill: 0, contact: 0, meanGap: 0 };
     Object.assign(tile, { x: TARGET[0] + 0.03, z: TARGET[1] + 0.05, rot: 0, y: 0.06, ax: 0, az: 0 });
   };
-  const moveProps = (a: number[]) => { room.moveStack(a[0], a[1]); room.moveBag(a[2], a[3]); bHome.copy(btl.position); };
+  const moveProps = (a: number[]) => { room.moveStack(a[0], a[1]); room.moveBag(a[2], a[3]); placeThings(); };
   /**
    * Što stoji na mjestu gdje se radi, makne se na najbliže slobodno mjesto; ostalo se ne dira.
    * Vreća i hrpa uvijek stoje na betonu, a dok se fugira sve je izvan pločica.
    */
   const arrange = (grouting = false) => {
     const K = free(grouting ? 'grout' : 'work'), side = K.x > 1.35 ? -1 : 1, box = (x: number, z: number, cx: number, cz: number, hx: number, hz: number) => Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz)), R = radio.broken ? null : room.radio.group.position;
-    const things = [{ p: PROPS.stack, r: 0.29, body: 0.42, want: grouting ? [0.75, 0.8] : [-0.8 * side, -0.08], dry: true, far: 1.7 }, { p: PROPS.bag, r: 0.2, body: 0.62, want: grouting ? [-0.7, 0.8] : [0.95 * side, 0.1], dry: true, far: 1.7 }, { p: PROPS.bucket, r: 0.155, body: 0.38, want: grouting ? [-0.1, 0.85] : [0.52 * side, -0.54], dry: grouting, far: 1 }, { p: PROPS.water, r: 0.15, body: 0.34, want: [0.64 * side, 0.1], dry: false, far: 1 }], done: typeof things = [];
+    const things = [{ p: PROPS.stack, r: 0.29, body: 0.42, want: grouting ? [0.75, 0.8] : [-0.8 * side, -0.08], dry: true, far: 1.7 }, { p: PROPS.bag, r: 0.2, body: 0.62, want: grouting ? [-0.7, 0.8] : [0.95 * side, 0.1], dry: true, far: 1.7 }, { p: PROPS.bucket, r: 0.155, body: grouting ? 0.38 : 0.58 /* lakat pri kucanju ne smije u kantu */, want: grouting ? [-0.1, 0.85] : [0.56 * side, -0.54], dry: grouting, far: 1 }, { p: PROPS.water, r: 0.15, body: 0.34, want: [0.64 * side, 0.1], dry: false, far: 1 }, { p: PROPS.skip, r: 0.205, body: 0.42, want: grouting ? [0.5, 0.95] : [-0.76 * side, 0.46], dry: false, far: 1.5 }], done: typeof things = [];
     for (const T of things) {
       const cost = (x: number, z: number) => {
-        if (x < T.r || x > 2.4 - T.r || z < T.r || z > HALL.end - 0.3) return 99; if (!grouting && box(x, z, TARGET[0], TARGET[1], PIECE.hx, PIECE.hz) < T.r + 0.015) return 99; if (Math.hypot(x - K.x, z - K.z) < T.body || (R && box(x, z, R.x, R.z, 0.14, 0.09) < T.r)) return 99;
+        if (x < T.r || x > 2.4 - T.r || z < T.r || z > HALL.end - 0.3) return 99; if (!grouting && box(x, z, TARGET[0], TARGET[1], PIECE.hx, PIECE.hz) < T.r + 0.055 /* uz rub treba mjesta za klinove */) return 99; if (Math.hypot(x - K.x, z - K.z) < T.body || (R && box(x, z, R.x, R.z, 0.14, 0.09) < T.r)) return 99;
         for (const O of done) if (Math.hypot(x - O.p.x, z - O.p.z) < T.r + O.r + 0.01) return 99; if (T.dry) for (let a = 0; a < 8; a++) if (laidAt(x + Math.cos(a * 0.785) * T.r, z + Math.sin(a * 0.785) * T.r) >= 0) return 99;
         // ne smije stajati između koljena i pločice
         const ux = TARGET[0] - K.x, uz = TARGET[1] - K.z, l = Math.hypot(ux, uz), along = ((x - K.x) * ux + (z - K.z) * uz) / l, across = Math.abs((x - K.x) * uz - (z - K.z) * ux) / l; if (!grouting && along > 0 && along < l && across < T.r + 0.16) return 99;
@@ -196,11 +211,12 @@ async function main() {
       done.push(T);
     }
     moveProps([PROPS.stack.x, PROPS.stack.z, PROPS.bag.x, PROPS.bag.z]); placeBuckets(spots());
-    if (rubble.children.length && (box(heapAt.x, heapAt.z, TARGET[0], TARGET[1], PIECE.hx, PIECE.hz) < 0.2 || Math.hypot(heapAt.x - K.x, heapAt.z - K.z) < 0.35 || grouting)) clearRubble();
+    tidyThings(grouting, K); old.wake(0, 0, 9); old.drop((x, z) => box(x, z, PROPS.stack.x, PROPS.stack.z, 0.2, 0.2) < 0.05 || box(x, z, PROPS.bag.x, PROPS.bag.z, 0.1, 0.2) < 0.05);
+    if (rubble.children.length && (box(heapAt.x, heapAt.z, TARGET[0], TARGET[1], PIECE.hx, PIECE.hz) < 0.2 || Math.hypot(heapAt.x - K.x, heapAt.z - K.z) < 0.35 || grouting)) tipAll(); newSack(); if (skip.full > 0.8) { skip.clear(); tipped.length = 0; tippedN = 0; note = { text: 'skip.gone', till: now + 6 }; }
     for (let i = stubs.length - 1; i >= 0; i--) if (grouting || box(stubs[i][0], stubs[i][1], TARGET[0], TARGET[1], PIECE.hx, PIECE.hz) < 0.06) { stubG.remove(stubG.children[i]); stubs.splice(i, 1); }
   };
   /** Investitor je prihvatio pločicu. */
-  const accept = () => { const i = PIECE.i; job.wrecked += ruined; ruined = 0; levelAxis = 0; if (levelGone) newLevel(); poses.set(i, { ...tile, turn: spun }); putTile(i, poses.get(i)!); setFloor(i + 1); floorSync(true); setJob(nextTile(job)); freshPiece(); };
+  const accept = () => { const i = PIECE.i; job.wrecked += ruined; ruined = 0; levelAxis = 0; if (levelGone) newLevel(); clips.keep(); poses.set(i, { ...tile, turn: spun }); putTile(i, poses.get(i)!); setFloor(i + 1); floorSync(true); setJob(nextTile(job)); freshPiece(); };
   /** Kratko zatamnjenje: dok se ne vidi, majstor složi stvari za sljedeći korak. */
   let veil: { t: number; run: (() => void) | null } | null = null; const cut = (run: () => void) => { if (veil) return; ui.close(); sound.click(); veil = { t: 0, run }; };
   const veilStep = (dt: number) => { const V = veil!; V.t += dt; if (V.t > 0.3 && V.run) { V.run(); V.run = null; } post.fade = V.t < 0.3 ? V.t / 0.3 : clamp(1 - (V.t - 0.42) / 0.5, 0, 1); if (V.t > 0.95) { veil = null; post.fade = 0; } };
@@ -214,11 +230,13 @@ async function main() {
     } return at;
   };
   const nextPiece = () => { accept(); arrange(); coverage(); go('spread'); note = { text: PIECE.c === 0 ? 'hint.nextRow' : PIECE.hx < 0.2 || PIECE.hz < 0.2 ? 'hint.nextCut' : 'hint.next', till: now + 6, v: { n: String(PIECE.i - START + 1), m: String(wanted) } }; };
-  const toGrout = () => { const { fast } = job; wanted = nth(); accept(); job.fast = fast; job.deployed = true; pot.fill(1.4); arrange(true); go('grout'); };
-  const fresh = (next = false) => {
-    if (next) setJob(nextJob(job)); commit = null; tests[0] = tests[1] = null; if (pick) for (const q of pick.parts) { q.m.removeFromParent(); q.m.geometry.dispose(); } mix = rest = pick = null; gone.clear(); clearRubble(); if (!next) { mortar.reset(); drunk = 0; clearStubs(); bottleLook(); } loadRatio = bedRatio = 1; bedL = 0; consistency(); mortar.pour(null, 0); mortar.fall(null); cig.root.visible = false;
-    handOn = true; wy = 0; adhesive.clear(); grout.clear(); pot.fill(1.4); pot.group.visible = false; gBias = 0; water.clear(); placeBuckets(HOME); skin.clear(); soak = 0.3; breakTile(null); for (const [i, g] of laidBroken) { scene.remove(g); room.tiles[i].visible = true; } laidBroken.clear(); if (radio.broken) { radio.repair(); sound.radioNew(); settings.radio = sound.radio = true; void write('settings', settings); } newLevel(); laidHurt.clear(); ruined = 0; load = 0; groutDone = false;
-    for (const i of poses.keys()) putTile(i, null); poses.clear(); setFloor(START); moveProps([0.3, 1.12, 2.2, 0.98]); floorSync(false); freshPiece(); grout.hazeMesh.visible = false; room.crosses.visible = true;
+  const toGrout = () => { const { fast } = job; wanted = nth(); accept(); job.fast = fast; job.deployed = true; pot.fill(1.4); arrange(true); if (clips.floor.length) { go('knock'); note = { text: 'clip.day', till: now + 7 }; if (Math.random() < 0.5) tell('sms.clip'); } else go('grout'); };
+  /** Klinovi i klipse koje je Štef odbio pa ostavio. Bez spremljenih položaja idu samo na slobodna mjesta. */
+  const strew = (s?: number[][]) => clips.strew(old, s, (x, z) => tubs().every(B => Math.hypot(B.x - x, B.z - z) > B.r + 0.06) && things.every(T => T.on || T.gone || Math.hypot(T.p.x - x, T.p.z - z) > T.r + 0.05));
+  const fresh = (next = false) => { if (help) { ({ wy, handOn, angle } = help); help = null; ptr.down = false; }
+    room.sack.left = SACK; fish = pendF = null; bathing = false; grime = 0; if (next) setJob(nextJob(job)); commit = null; tests[0] = tests[1] = null; if (pick) for (const q of pick.parts) { q.m.removeFromParent(); q.m.geometry.dispose(); } mix = rest = pick = null; gem = eat = carry = pendT = blow = null; burps = 0; promil = 0; say.till = 0; jetW.pour(null); jetS.pour(null); gone.clear(); clips.clear(); nip = null; dump = null; clearRubble(); skip.clear(); tipped.length = 0; tippedN = 0; bar.reset(); drunk = 0; bottleLook(); room.bottle.cap.visible = true; if (!next) { mortar.reset(); promil = 0; clearStubs(); } loadRatio = bedRatio = 1; bedL = 0; consistency(); mortar.pour(null, 0); mortar.fall(null); cig.root.visible = false;
+    handOn = true; wy = 0; adhesive.clear(); grout.clear(); pot.fill(1.4); pot.group.visible = false; gBias = 0; water.clear(); placeBuckets(HOME); swapWiper(false); skin.clear(); soak = 0.3; other.dirt = 0; other.soak = 0.03; lay = null; douse = null; ragFall = 0; breakTile(null); for (const [i, g] of laidBroken) { scene.remove(g); room.tiles[i].visible = true; } laidBroken.clear(); if (radio.broken) { radio.repair(); sound.radioNew(); settings.radio = sound.radio = true; void write('settings', settings); } newLevel(); laidHurt.clear(); ruined = 0; load = 0; groutDone = false;
+    for (const i of poses.keys()) putTile(i, null); poses.clear(); setFloor(START); moveProps([0.3, 1.12, 2.2, 0.98]); floorSync(false); freshPiece(); tidyThings(true, free('work')); strew(); grout.hazeMesh.visible = false; room.crosses.visible = true;
   };
   // dignuta pločica leži naopako na podu kraj kante, da se vidi što je držalo
   const backTile = new THREE.Group(), backGeo = new THREE.PlaneGeometry(TILE.size - 0.004, TILE.size - 0.004, BACK - 1, BACK - 1); backGeo.rotateX(-Math.PI / 2);
@@ -242,7 +260,7 @@ async function main() {
   const landAll = () => { for (const h of hops) { h.m.position.y = h.y; h.m.quaternion.copy(h.q); } hops.length = 0; };
   const hopStep = (dt: number) => { for (let i = hops.length - 1; i >= 0; i--) { const h = hops[i]; h.t += dt; const y = h.v * h.t - 4.9 * h.t * h.t; if (y <= 0) { h.m.position.y = h.y; h.m.quaternion.copy(h.q); hops.splice(i, 1); if (h.v > 0.16) sound.shard(0.12 + 0.3 * h.v); } else { h.m.position.y = h.y + y; h.m.quaternion.copy(h.q); h.m.rotateX(y * h.s); h.m.rotateZ(y * h.s * 0.7); } } };
   /** Udarac po komadima koji već leže na podu. Vraća je li čekić pogodio neki. */
-  const beat = (power: number, x: number, z: number) => { for (const [d, metal] of [[bits, true], [radio.debris, false]] as const) { const r = d.hit(power, x, z); if (!r.on) continue; if (metal) sound.clatter(power * (r.broke ? 1 : 0.5)); else sound.plastic(power); if (r.broke) { sound.shard(0.4 + 0.5 * power); if (power > 0.6) sound.crack(); } return true; } return false; };
+  const beat = (power: number, x: number, z: number) => { for (const [d, metal] of [[bits, true], [radio.debris, false], [bar.debris, null], [old, false]] as const) { const r = d.hit(power, x, z); if (!r.on) continue; if (metal === null) sound.shard(0.5 + 0.5 * power); else if (metal) sound.clatter(power * (r.broke ? 1 : 0.5)); else sound.plastic(power); if (r.broke) { sound.shard(0.4 + 0.5 * power); if (power > 0.6) sound.crack(); } return true; } return false; };
   const smash = (g: THREE.Group, x: number, z: number, power: number, firm: number) => {
     landAll(); const r4 = (v: number) => Math.round(v * 1e4) / 1e4, m = pieceAt(g, x, z), b = g.userData.b as Broken; if (!m) return; const area = m.userData.area as number, need = 0.24 + firm + 0.14 * (1 - Math.min(1, Math.sqrt(area / 0.02))), dust = area < SMALLEST;
     const rec = [m.userData.id as number, r4(x), r4(z), r4(Math.random()), r4(power)], fresh2 = power < need ? [] : split(g, m, rec[1], rec[2], rec[3], rec[4]);
@@ -251,9 +269,9 @@ async function main() {
     for (const q of pieces(g)) { const isNew = fresh2.includes(q), [cx, cz] = q.userData.c as number[], d = Math.hypot(cx - x, cz - z); if (isNew || d < 0.05 + 0.1 * power) hop(q, power * (isNew ? 0.2 + 0.34 * Math.random() : 0.12 * Math.random()) * Math.min(1.5, 0.5 + 0.006 / Math.max(0.004, q.userData.area as number)) + 0.04); }
   };
   const go = (p: Phase) => {
-    const was = phase; phase = p; eyeOn = false; if (p === 'grout') wy = 0; note.till = 0; ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); wiping = false; scoopT = -1; haul = pend = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
-    if (!isShot(p) && isShot(was)) { if (was === 'title') { sound.kneePop(); sound.grunt(0.55); } stand(p === 'grout' || p === 'wash' ? 'grout' : 'work'); blend = 0; entering = true; } else if (isShot(p) !== isShot(was)) blend = 0;
-    if (p === 'grout' && was === 'report') stand('grout'); ptr.down = false; smsAt = now + 9; sound.scrape(0, 0);
+    const was = phase; phase = p; eyeOn = false; if (p === 'grout') wy = 0; note.till = 0; ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); if (p === 'grout' || p === 'wash') old.clear(); /* prije fugiranja se pod pomete */ kicks.length = kickT = 0; if (p === 'spread') clips.mine = []; if (p === 'knock') kickAll = clips.floor.length; wiping = false; scoopT = -1; haul = pend = null; pendT = blow = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
+    if (!isShot(p) && isShot(was)) { if (was === 'title') { sound.kneePop(); sound.grunt(0.55); } stand(after() ? 'grout' : 'work'); blend = 0; entering = true; } else if (isShot(p) !== isShot(was)) blend = 0;
+    if (p === 'grout' && (was === 'report' || was === 'knock') || p === 'knock') stand('grout'); ptr.down = false; smsAt = now + 9; sound.scrape(0, 0);
     if (p === 'spread') { ui.setSlider({ name: t('g.angle'), min: 30, max: 85, step: 1, value: angle, fmt: v => `${v}°` }); ui.onSlide = v => { angle = v; }; } else if (p === 'place') {
       laid = riding = false; tip = null; dropT = -1; levelAxis = 0; turnLeft = spinT = 0; park = true; tapT = 0; off.set(0, 0, 0); /* čeka blizu svog mjesta dok je igrač ne primi */ if (was === 'bed') aimP.set(tile.x, TOP, tile.z); else aimP.set(Math.min(TARGET[0] + 0.05, WALL - PIECE.hx), TOP, TARGET[1] + 0.07); rests.length = 0; fit.x = extX(tile.rot); fit.z = extZ(tile.rot); rotSlider(); ui.onSlide = v => { tile.rot = (v - shownRot()) * REST + tile.rot; };
     } else if (p === 'bed') { spinT = 0; rotSlider(); ui.onSlide = v => spin(v - shownRot()); } else if (p === 'grout') { ui.setSlider({ name: t('g.angle'), min: 15, max: 85, step: 1, value: gAngle, fmt: v => `${v}°` }); ui.onSlide = v => { gAngle = v; }; } else ui.setSlider(null);
@@ -291,12 +309,14 @@ async function main() {
   /** Zagrabi fugir masu, ili višak s gletera vrati u zdjelu. */
   const mustEmpty = () => grout.load > FULL_FLOAT * 1.08 || (steepness(gAngle) > 0.5 && grout.load > 0.1);
   const dip = () => { if (busy() || phase !== 'grout') return; scoopLook = view(); scoopH = scoopLook.h; back = null; scoopT = 0; dipped = false; scoopGot = mustEmpty() ? -1 : 0; ptr.down = false; };
+  /** Pranje gletera koristi isti pokret kao grabljenje, samo u kanti s vodom. */
+  let bathing = false; const bathe = () => { if (busy() || phase !== 'spread' || wiping) return; scoopLook = view(); scoopH = scoopLook.h; back = null; scoopT = 0; dipped = false; scoopGot = 0; bathing = true; bathBeat = 0; ptr.down = false; };
   const scoop = () => { if (busy()) return; if (load <= 0.76 && (mortar.mixed < 0.96 || mortar.litres < 0.14)) { startMix(); return; } scoopLook = view(); scoopH = scoopLook.h; back = null; scoopT = 0; dipped = false; scoopGot = 0; wiping = false; ui.showSlider(true); };
   /** Pločica se u ruci okreće bez ograničenja, a prikazuje se odmak od najbližeg ravnog položaja. */
   let spinDir = 0, spinT = 0, turnLeft = 0, gripA = 0, gripS = 0, stuckTill = 0; const QUARTER = Math.PI / 2;
   const shownRot = () => { const v = tile.rot / REST; return v - Math.round(v / 90) * 90; };
   const rotSlider = () => ui.setSlider({ name: t('g.rot'), min: -45, max: 45, step: 0.1, value: shownRot(), fmt: v => `${num(v, 1)}°`, turn: d => { spinDir = d; spinT = 0; if (d) spin(d * 0.1); } });
-  const canSpin = () => working() && !busy() && !wiping && !tileBroken && ((phase === 'place' && dropT < 0) || (phase === 'bed' && laid && !riding));
+  const canSpin = () => working() && !busy() && !wiping && !tileBroken && ((phase === 'place' && dropT < 0) || (phase === 'bed' && laid && !riding && !clips.tight.length));
   /** Zakreni za `deg` stupnjeva. Uz pomoć za početnike pločica zastane kad je točno ravna. */
   const spin = (deg: number) => {
     if (!deg || !canSpin()) return; const a = shownRot(); let b = a + deg; if (settings.assist && a !== 0 && (a * b < 0 || Math.abs(b) < 0.06) && Math.abs(a) < 20) { b = 0; spinT = Math.min(spinT, -0.12); }
@@ -331,7 +351,12 @@ async function main() {
   const strike = (power: number, x: number, z: number) => {
     const cl = clumsy(job); if (cl) { power = clamp(power * (1 + (Math.random() - 0.5) * 0.24 * cl), 0.1, 1); x += (Math.random() - 0.5) * 0.024 * cl; z += (Math.random() - 0.5) * 0.024 * cl; } if (power > 0.6 && job.ask === 'quiet') job.loud++;
     swingV = 1; tire += 0.02 + 0.075 * power * power; if (power > 0.6 && Math.random() < 0.35 + power * 0.5) sound.grunt(0.15 + 0.6 * power); buzz(Math.round(12 + power * 30));
+    const wedge4 = clips.near(x, z, phase === 'knock' ? 0.04 : 0.029); if (wedge4) {
+      if (phase === 'knock' || power > 0.5) { kick(wedge4, power); if (phase !== 'knock') { note = { text: 'clip.early', till: now + 5 }; if (!clipSms) { clipSms = true; tell('sms.clip'); } } } else { sound.plastic(0.25); sound.tap(power * 0.4, 0.9); } save(); return;
+    }
     if (beat(power, x, z)) { save(); return; }
+    // staklo uz pločicu ne prašta
+    const near4 = touching(x, z, 0.042); if (near4) { sound.tap(power * 0.5, 0.6); hitThing(near4, power, x, z); return; }
     // radio je platio glavom
     if (radio.under(x, z, 0.03)) {
       const what = radio.hit(power, x, z); if (what === 'smash') { ruined++; sound.radioDie(); settings.radio = false; void write('settings', settings); ui.sms(inbox.next('sms.radio')); smsAt = now + 20; } else sound.plastic(power); save(); return;
@@ -356,13 +381,13 @@ async function main() {
     // što je ispod šuplje i što si bliže rubu, to prije puca
     const rim = clamp((Math.max(Math.abs(lx) - hx, Math.abs(lz) - hz) + 0.08) / 0.08, 0, 1), under = 0.35 * info.fill + 0.65 * adhesive.near(tile, lx, lz), limit = 0.5 + 0.28 * under - 0.12 * rim - (riding ? 0.08 : 0);
     stress = Math.max(0, stress + Math.max(0, power - limit * 0.62) * 1.5);
-    if (power > limit || stress > 1) { ruined++; sound.crack(); breakTile({ x: lx, z: lz, seed: Math.random(), turn: spun, hx, hz }); if (!riding) tile.y -= 0.0006; adhesive.squeeze(tile); ui.sms(inbox.next('sms.crack')); smsAt = now + 20; save(); return; }
+    if (power > limit || stress > 1) { ruined++; sound.crack(); for (const c of clips.tight) clips.pop(c, bits, Math.random() < 0.5 ? -1 : 1, 0.3); breakTile({ x: lx, z: lz, seed: Math.random(), turn: spun, hx, hz }); if (!riding) tile.y -= 0.0006; adhesive.squeeze(tile); ui.sms(inbox.next('sms.crack')); smsAt = now + 20; save(); return; }
     if (stress > 0.4 && !hairline.visible) { hairline.visible = true; const m1 = 0.11 * hairline.scale.x, qx = Math.max(0, hx - m1), qz = Math.max(0, hz - m1); hairline.position.set(clamp(lx, -qx, qx), TILE.thick / 2 + 0.0004, clamp(lz, -qz, qz)); sound.tick(); ui.sms(inbox.next('sms.hairline')); smsAt = now + 20; }
     const stiff = (1 - 0.75 * clamp((age - 240) / 120, 0, 1)) * (1 - 0.5 * adhesive.dry), du = (0.0021 * Math.pow(Math.max(0, 1 - under), 1.15) + 0.0001 + 0.0004 * power * power) * (0.25 + 0.9 * power) * stiff;
     tile.y -= du * 0.5; tile.ax -= du * 0.62 * lx / (hx * hx); tile.az -= du * 0.62 * lz / (hz * hz);
     // rub susjedne ne popušta: preko njega se pločica čekićem ne može poravnati
     if (riding) bridge(tile, [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].map(([x, z]) => Math.max(0.0011, tile.y + tile.ax * x + tile.az * z)));
-    const lowest = riding ? 1 : tile.y - Math.abs(tile.ax) * hx - Math.abs(tile.az) * hz; if (lowest < 0.0011) tile.y += 0.0011 - lowest;
+    const lowest = riding ? 1 : tile.y - Math.abs(tile.ax) * hx - Math.abs(tile.az) * hz; if (lowest < 0.0011) tile.y += 0.0011 - lowest; clips.hold(tile);
     adhesive.squeeze(tile); info = adhesive.info(tile);
   };
 
@@ -370,9 +395,9 @@ async function main() {
     frameShots(); go('report'); const m = measure(); info = adhesive.info(tile);
     const it = job.mode === 'it', G = LIMITS[job.mode], okA = askOk(), tested = green(); if (it && tested < 2 && !job.paid) { job.paid = true; job.debt++; }
     const okF = info.fill >= G.fill, okT = m.tilt <= G.tilt, okL = Math.abs(m.lip) <= G.lip, okJ = m.joint <= G.joint, mess = adhesive.mess(), okM = mess < G.mess, okX = bedRatio > G.mix[0] && bedRatio < G.mix[1], n = Math.max(1, [okF, okT, okL, okJ].filter(Boolean).length - (okM ? 0 : 1) - (okX ? 0 : 1) - (okA ? 0 : 1) - Math.min(2, ruined)), pass = okF && okT && okL && okJ && okM && okX && okA;
-    const great = pass && !ruined && info.fill >= G.fill5 && m.tilt < G.tilt5 && Math.abs(m.lip) < G.lip5; job.tidy = great; const stars = great ? 5 : n; if (pass) sound.good();
-    ui.report(() => ({ title: t('r.titleOf', { n: nth(), m: wanted }), stars, quote: t(ruined && laidBroken.size ? 'v.broken' : !okM ? 'v.mess' : !okX ? bedRatio > 1 ? 'v.runny' : 'v.dry' : !okF ? 'v.hollow' : !okL && m.lip > 0 && info.fill > 0.88 ? 'v.thick' : !okL ? m.lip < 0 ? 'v.sunk' : 'v.lip' : !okT ? 'v.tilt' : !okJ ? 'v.joint' : great ? 'v.great' : 'v.ok'),
-      rows: [{ label: t('r.fill'), value: `${num(info.fill * 100, 0)} %`, ok: okF }, { label: t('r.tilt'), value: `${mm(m.tilt)} mm/m`, ok: okT }, { label: t('r.lip'), value: `${mm(m.lip)} mm`, ok: okL }, { label: t('r.joint'), value: `${mm(m.joint)} mm`, ok: okJ }, { label: t('r.mess'), value: `${num(mess, 0)} cm²`, ok: okM }, { label: t('r.mix'), value: `${num(bedRatio * IDEAL * 25, 1)} l / 25 kg`, ok: okX }, ...(it ? [{ label: t('r.tests'), value: `${tested} / 2`, ok: tested === 2 }, ...(job.ask ? [{ label: `${t('r.ask')}: ${t(`ask.${job.ask}`)}`, value: okA ? '✓' : '✗', ok: okA }] : []), { label: t('r.debt'), value: String(job.debt), ok: job.debt < 2 }] : []), ...(ruined ? [{ label: t('r.ruined'), value: String(ruined), ok: false }] : []), { label: t('r.hits'), value: String(hits) }],
+    const great = pass && !ruined && info.fill >= G.fill5 && m.tilt < G.tilt5 && Math.abs(m.lip) < G.lip5; job.tidy = great; /* uz pomoć nema pet zvjezdica, ali ni crne točke za cijeli pod */ const stars = great && !job.helped ? 5 : Math.min(n, 4); if (pass) sound.good();
+    ui.report(() => ({ title: t('r.titleOf', { n: nth(), m: wanted }), stars, quote: t(ruined && laidBroken.size ? 'v.broken' : !okM ? 'v.mess' : !okX ? bedRatio > 1 ? 'v.runny' : 'v.dry' : !okF ? 'v.hollow' : !okL && m.lip > 0 && info.fill > 0.88 ? 'v.thick' : !okL ? m.lip < 0 ? 'v.sunk' : 'v.lip' : !okT ? 'v.tilt' : !okJ ? 'v.joint' : job.helped ? 'v.help' : great ? 'v.great' : 'v.ok'),
+      rows: [{ label: t('r.fill'), value: `${num(info.fill * 100, 0)} %`, ok: okF }, { label: t('r.tilt'), value: `${mm(m.tilt)} mm/m`, ok: okT }, { label: t('r.lip'), value: `${mm(m.lip)} mm`, ok: okL }, { label: t('r.joint'), value: `${mm(m.joint)} mm`, ok: okJ }, ...(clips.mine.length ? [{ label: t('r.clips'), value: `${clips.tight.length} / ${clips.mine.length}`, ok: clips.tight.length === clips.mine.length || undefined }] : []), { label: t('r.mess'), value: `${num(mess, 0)} cm²`, ok: okM }, { label: t('r.mix'), value: `${num(bedRatio * IDEAL * 25, 1)} l / 25 kg`, ok: okX }, ...(it ? [{ label: t('r.tests'), value: `${tested} / 2`, ok: tested === 2 }, ...(job.ask ? [{ label: `${t('r.ask')}: ${t(`ask.${job.ask}`)}`, value: okA ? '✓' : '✗', ok: okA }] : []), { label: t('r.debt'), value: String(job.debt), ok: job.debt < 2 }] : []), ...(ruined ? [{ label: t('r.ruined'), value: String(ruined), ok: false }] : []), ...(job.helped ? [{ label: t('r.help'), value: t('r.helpBy') }] : []), { label: t('r.hits'), value: String(hits) }],
       bed: (g, s) => adhesive.drawBed(tile, g, s), btns: [...(!lastOne() ? [...(pass || it ? [{ label: t(pass ? 'btn.nextTile' : 'btn.yoloNext'), run: () => deploy(pass, false, nextPiece), main: pass }] : []), ...(pass ? [{ label: t('btn.groutNow'), run: () => deploy(pass, false) }] : [])] : it ? friday(job) && !job.deployed ? [{ label: t('btn.friday'), run: () => deploy(pass, true), main: pass }, { label: t('btn.monday'), run: () => deploy(pass, false) }] : [{ label: t(pass ? 'btn.grout' : 'btn.yolo'), run: () => deploy(pass, false), main: pass }] : pass ? [{ label: t('btn.grout'), run: () => deploy(pass, false), main: true }] : []), ...(pass && lastOne() && nth() < TO_LAY && !(it && friday(job)) ? [{ label: t('btn.oneMore'), run: () => { wanted = nth() + 1; deploy(pass, false, nextPiece); } }] : []), { label: t('btn.fix'), run: () => go('bed'), main: !pass }] }));
   };
   /** Je li ispunjen zahtjev koji je stigao usred sprinta. */
@@ -388,11 +413,11 @@ async function main() {
   };
   const undo = () => {
     if (job.mode !== 'it' || phase !== 'bed' || !commit || busy() || !working()) return; if (job.undos <= 0) { note = { text: 'undo.none', till: now + 4 }; sound.click(); return; }
-    const c = commit; commit = null; job.undos--; job.debt++; adhesive.load(c.a); ruined = c.ruined; job.loud = c.loud; breakTile(null); Object.assign(tile, { x: c.x, z: c.z, rot: c.rot, y: 0.06, ax: 0, az: 0 }); hits = 0; sound.click(); buzz(20); go('place'); coverage(); note = { text: 'undo.done', till: now + 4 }; save();
+    const c = commit; commit = null; job.undos--; job.debt++; adhesive.load(c.a); ruined = c.ruined; job.loud = c.loud; breakTile(null); Object.assign(tile, { x: c.x, z: c.z, rot: c.rot, y: 0.06, ax: 0, az: 0 }); hits = 0; sound.click(); buzz(20); clips.ready(); go('place'); coverage(); note = { text: 'undo.done', till: now + 4 }; save();
   };
   /** Libela kao unit test: rezultat stigne kad se mjehurić smiri. */
   /** Stavi libelu u smjeru 1 ili 2, ili je makni (0). */
-  const setLevel = (n: number) => { levelAxis = n; /* leži uz daljnji ili lijevi rub, da je sredina svake strane slobodna za čekić */ const ox = n === 2 ? -0.55 * PIECE.hx : 0, oz = n === 1 ? -0.55 * PIECE.hz : 0, c = Math.cos(tile.rot), s = Math.sin(tile.rot); Object.assign(levelPos, { x: tile.x + c * ox + s * oz, z: tile.z - s * ox + c * oz, rot: tile.rot + (n === 2 ? -Math.PI / 2 : 0) }); sound.setDown(); buzz(10); if (n) { if (job.mode === 'it') { testAt = now + 1.3; rerun = false; } } else testAt = 0; ui.showSlider(!n); };
+  const setLevel = (n: number) => { levelAxis = n; /* leži uz daljnji ili lijevi rub, da je sredina svake strane slobodna za čekić */ const ox = n === 2 ? -0.55 * PIECE.hx : 0, oz = n === 1 ? (PIECE.hz < 0.12 ? 0.35 : -0.5) * PIECE.hz : 0, /* uski komad: klinovi su uz daljnji rub */ c = Math.cos(tile.rot), s = Math.sin(tile.rot); Object.assign(levelPos, { x: tile.x + c * ox + s * oz, z: tile.z - s * ox + c * oz, rot: tile.rot + (n === 2 ? -Math.PI / 2 : 0) }); sound.setDown(); buzz(10); if (n) { if (job.mode === 'it') { testAt = now + 1.3; rerun = false; } } else testAt = 0; ui.showSlider(!n); };
   const onLevel = (x: number, z: number) => { if (!levelAxis || levelBroken || levelGone || levelHurt > 0.3) return false; const c = Math.cos(levelPos.rot), s = Math.sin(levelPos.rot), dx = x - levelPos.x, dz = z - levelPos.z; return Math.abs(c * dx - s * dz) < 0.2 && Math.abs(s * dx + c * dz) < 0.038; };
   /** Što libela pokazuje: nagib uzduž nje, koja je strana viša gledano iz igračevih očiju, i je li ravno u oba smjera otkad je pločica zadnji put pomaknuta. */
   const holds = (i: number) => job.mode === 'it' ? seen[i].sig === sig() : seen[i].v < 9 && Math.abs(i ? tile.az : tile.ax) <= LIMITS.pro.tilt * 0.7;
@@ -406,7 +431,7 @@ async function main() {
     note = { text: ok ? 'test.ok' : 'test.bad', till: now + 4.5, v: { a: i ? 'y' : 'x', v: mm(v) } }; if (ok) sound.ding(); else sound.click(); if (was < 2 && green() === 2 && !job.greened) { job.greened = true; if (job.debt) { job.debt--; note = { text: 'hint.refactor', till: now + 4.5 }; } }
   };
   /** Rok, promjene zahtjeva i kašnjenje. */
-  const due = () => phase === 'grout' || phase === 'wash' ? groutDue(laidCount()) : DEADLINE;
+  const due = () => after() ? groutDue(laidCount()) : DEADLINE;
   const jobStep = (dt: number) => {
     if (ui.open || isShot(phase)) return; job.clock += dt; if (job.mode === 'pro') { if (!job.late && job.clock > due()) { job.late = true; tell('sms.late'); } return; }
     if (testAt && now > testAt) { testAt = 0; runTest(); }
@@ -424,13 +449,13 @@ async function main() {
   // ---- unos ----
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), nd = new THREE.Vector2();
   const aim = (x: number, y: number, h: number) => { nd.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(nd, cam); plane.constant = -h; return ray.ray.intersectPlane(plane, hit) ? hit : null; };
-  const offs = () => ptr.touch && phase !== 'place' && phase !== 'bed' ? 46 : 0;
+  const offs = () => ptr.touch && phase !== 'place' && phase !== 'bed' && phase !== 'knock' ? 46 : 0;
 /** Kanta pod pokazivačem: provjerava se presjek zrake s kružnicama po visini. */
-  type Bucket = typeof PROPS.bucket; const spots = () => [PROPS.bucket.x, PROPS.bucket.z, PROPS.water.x, PROPS.water.z, PROPS.pot.x, PROPS.pot.z], HOME = spots(); const tubs = (): Bucket[] => pot.group.visible ? [PROPS.bucket, PROPS.water, PROPS.pot] : [PROPS.bucket, PROPS.water];
+  type Bucket = typeof PROPS.bucket; const spots = () => [PROPS.bucket.x, PROPS.bucket.z, PROPS.water.x, PROPS.water.z, PROPS.pot.x, PROPS.pot.z, PROPS.skip.x, PROPS.skip.z], HOME = spots(); const tubs = (): Bucket[] => pot.group.visible ? [PROPS.bucket, PROPS.water, PROPS.skip, PROPS.pot] : [PROPS.bucket, PROPS.water, PROPS.skip];
   const bucketAt = (x: number, y: number): Bucket | null => { let best: Bucket | null = null, near = 9; for (const B of tubs()) for (let k = 0; k < 7; k++) { const h = aim(x, y, B.h * k / 6); if (h && Math.hypot(h.x - B.x, h.z - B.z) < B.r * (0.8 + 0.2 * k / 6)) { const d = h.distanceTo(cam.position); if (d < near) { near = d; best = B; } } } return best; };
-  const placeBuckets = (a: number[]) => { [PROPS.bucket.x, PROPS.bucket.z, PROPS.water.x, PROPS.water.z, PROPS.pot.x = HOME[4], PROPS.pot.z = HOME[5]] = a; for (const [o, B] of [[room.bucket, PROPS.bucket], [water.bucket, PROPS.water]] as const) o.position.set(B.x, footing(B), B.z); };
+  const placeBuckets = (a: number[]) => { [PROPS.bucket.x, PROPS.bucket.z, PROPS.water.x, PROPS.water.z, PROPS.pot.x = HOME[4], PROPS.pot.z = HOME[5], PROPS.skip.x = HOME[6], PROPS.skip.z = HOME[7]] = a; for (const [o, B] of [[room.bucket, PROPS.bucket], [water.bucket, PROPS.water], [skip.root, PROPS.skip]] as const) o.position.set(B.x, footing(B), B.z); };
   /** Kanta stoji na pločici čim joj dno dodiruje pločicu. */
-  const footing = (B: Bucket) => { for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, q = k < 8 ? B.r * 0.76 : 0; if (laidAt(B.x + Math.cos(a) * q, B.z + Math.sin(a) * q) >= 0) return TOP; } return 0; };
+  const footing = (B: Bucket) => { if (clips.wedged.some(c => Math.hypot(c.x - B.x, c.z - B.z) < B.r * 0.95)) return TOP + 0.016; /* na klinovima stoji malo više */ for (let k = 0; k < 9; k++) { const a = k * Math.PI / 4, q = k < 8 ? B.r * 0.76 : 0; if (laidAt(B.x + Math.cos(a) * q, B.z + Math.sin(a) * q) >= 0) return TOP; } return 0; };
   const overRadio = (x: number, y: number) => { if (radio.broken) return null; nd.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(nd, cam); return ray.intersectObject(room.radio.group, true)[0] ?? null; };
   /** Prst je širi od radija na malom ekranu, pa vrijedi i dodir tik do njega, ali ne kroz kantu koja stoji ispred. */
   const nearRadio = (x: number, y: number) => !bucketAt(x, y) && [[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]].some(([a, b]) => overRadio(x + a, y + b));
@@ -438,14 +463,14 @@ async function main() {
   let tapR: { id: number; x: number; y: number; t: number } | null = null;
   const active = new Map<number, { x: number; y: number }>(); let looking = false, pinch = 0;
   /** Pločica u ruci: `park` je čeka dok je miš na izborniku, `off` je razmak od miša ili prsta do sredine. */
-  let park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
+  let /** Pomoć koja dovrši pločicu umjesto igrača. */ help: { run: Generator<void>; say: string; wy: number; handOn: boolean; angle: number } | null = null, park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
   const off = new THREE.Vector3(), held = new THREE.Vector3(), rests: { x: number; y: number; pause: boolean; p: THREE.Vector3 }[] = [];
   /** Uhvati pločicu tamo gdje je pokazivač, bez skoka. Vraća false ako pokazivač nije na njoj. */
   /** Pločica ostaje gdje jest, a miš ili prst je dalje vodi od mjesta na kojem je sada. */
   const keepTile = () => { const h = aim(ptr.x, ptr.y, TOP); if (h) off.set(aimP.x - h.x, 0, aimP.z - h.z); park = false; };
   let tapT = 0, onTile = false;
   const grabTile = () => { const h = aim(ptr.x, ptr.y, TOP); if (!h || Math.hypot(h.x - tile.x, h.z - tile.z) > Math.max(PIECE.hx, PIECE.hz) * 1.1) return false; off.set(aimP.x - h.x, 0, aimP.z - h.z); park = false; return true; };
-  const setPos = () => { const onR = phase === 'bed' && !wiping ? overRadio(ptr.x, ptr.y) : null; if (onR) { const g = room.radio.group.position; aimP.set(clamp(onR.point.x, g.x - 0.1, g.x + 0.1), 0, clamp(onR.point.z - 0.02, g.z - 0.02, g.z + 0.02)); return; } const h = aim(ptr.x, ptr.y - offs(), phase === 'spread' && !wiping ? 0 : TOP); if (h) { aimP.copy(h); if (phase === 'place') aimP.add(off); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); } };
+  const setPos = () => { if (help) return; const onR = phase === 'bed' && !wiping ? overRadio(ptr.x, ptr.y) : null; if (onR) { const g = room.radio.group.position; aimP.set(clamp(onR.point.x, g.x - 0.1, g.x + 0.1), 0, clamp(onR.point.z - 0.02, g.z - 0.02, g.z + 0.02)); return; } const h = aim(ptr.x, ptr.y - offs(), phase === 'spread' && !wiping ? 0 : TOP); if (h) { aimP.copy(h); if (phase === 'place') aimP.add(off); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); } };
   const working = () => !ui.open && !isShot(phase);
   const turn = (dx: number, dy: number) => { body.yaw = clamp(body.yaw + dx, -2.4, 2.4); body.pitch = clamp(body.pitch + dy, -1.45, 0.6); };
   /** Koliko povlačenje okreće pogled; palac na mobitelu ima malo mjesta pa okreće brže. */
@@ -461,12 +486,20 @@ async function main() {
       if ((phase === 'place' && dropT < 0 || canWrist()) && active.size === 2 && !eyeOn && !eyeHeld) { if (phase === 'place' && ptr.down && ptr.touch && now - ptr.t0 < 0.4 && ptr.moved < 16) { aimP.copy(held); hp.x = held.x; hp.z = held.z; } if (phase === 'place') park = true; const [p, q] = [...active.values()], a = Math.atan2(q.y - p.y, q.x - p.x); two = { a, a0: a, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y), kind: '' }; } else two = null;
       looking = true; ptr.down = false; pinch = 0; ui.power(0, 0, 0); return;
     }
-    if (!working()) return; if (tapR && (phase !== 'bed' || wiping) && mix?.mode !== 'stir') return;
-    if (dunk) { if (dunk.t > 2.6) endDunk(); return; } if (rest) { if (rest.kind === 'smoke') rest.stop = true; return; }
+    if (!working() || nip || help) return; if (tapR && (phase !== 'bed' || wiping) && mix?.mode !== 'stir') return;
+    if (dunk) { if (dunk.t > 2.6) endDunk(); return; } if (rest) {
+      if (rest.kind === 'smoke') rest.stop = true;
+      if (eat?.mode === 'bite' && eat.beat > 0 && eat.beat < 3 && !food.eaten) { const T = bar.things.gablec, h = aim(e.clientX, e.clientY, 0.03), L = h && Math.hypot(h.x - body.x, h.z - body.z) < 1.3 ? landing(T, h.x, h.z) : null; if (L?.ok) { eat.put = { x: L.x, z: L.z }; eat.stop = true; } return; }
+      if (calm()) { const k = overThing(e.clientX, e.clientY, e.pointerType === 'touch'); if (k) pendT = { T: bar.things[k], x: e.clientX, y: e.clientY, id: e.pointerId, t: e.timeStamp, touch: e.pointerType === 'touch' }; }
+      return;
+    }
     if (mix) { Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 0, t0: now, touch: e.pointerType === 'touch', over: true }); return; }
     if (pick) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); setPos(); pickAt(); return; }
     if (!busy() && phase !== 'place' && !lift && !haul && egg(e.clientX, e.clientY)) return;
-    const pz = busy() || phase === 'place' ? null : overPause(e.clientX, e.clientY); if (pz) { startRest(pz); return; }
+    const pz = busy() || phase === 'place' ? null : overThing(e.clientX, e.clientY, e.pointerType === 'touch'); if (pz) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); pendT = { T: bar.things[pz], x: e.clientX, y: e.clientY, id: e.pointerId, t: e.timeStamp, touch: e.pointerType === 'touch' }; return; }
+    if (fish) { if (fish.stage === 'look' && fish.t > 0.3) { const h = aim(e.clientX, e.clientY, 0.01); if (h) fishPut(h.x, h.z); } return; }
+    if (dump) { dump.stop = true; return; } if (!busy() && overHeap(e.clientX, e.clientY)) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); pendH = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
+    const pf = overLoose(e.clientX, e.clientY, e.pointerType === 'touch'); if (pf) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); pendF = { b: pf, x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
     const kb = phase === 'place' || lift || haul ? null : bucketAt(e.clientX, e.clientY); if (kb) { Object.assign(ptr, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', over: true }); pend = { B: kb, x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
     const onR = phase !== 'bed' || wiping ? overRadio(e.clientX, e.clientY) : null; if (onR) { useRadio(room.radio.group.worldToLocal(onR.point.clone()).x > 0.012 ? 'next' : 'power'); return; }
     Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 0, t0: now, touch: e.pointerType === 'touch', over: true });
@@ -477,6 +510,7 @@ async function main() {
   });
   canvas.addEventListener('pointermove', e => {
     const a = active.get(e.pointerId), dx = a ? e.clientX - a.x : 0, dy = a ? e.clientY - a.y : 0; if (a) { a.x = e.clientX; a.y = e.clientY; }
+    if (help && !looking) { ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; return; }
     if (pick && !looking && e.buttons & 1) { Object.assign(ptr, { x: e.clientX, y: e.clientY, over: true }); setPos(); pickAt(0.012); return; } /* povlačenjem se odabere više komada zaredom */
     if (looking && a && two && (phase === 'place' || canWrist())) {
       if (active.size === 2) {
@@ -490,6 +524,9 @@ async function main() {
       const k = cam.fov * REST / innerHeight / active.size; if (!isShot(phase)) { const m = active.size > 1 ? 1 : lookK(); turn(dx * k * m, dy * k * m); }
       if (active.size === 2) { const [p, q] = [...active.values()], d = Math.hypot(p.x - q.x, p.y - q.y); if (pinch && !isShot(phase)) leanIn((d - pinch) * 0.0022); pinch = d; } return;
     }
+    if (pendT && e.pointerId === pendT.id) { ptr.x = e.clientX; ptr.y = e.clientY; if (!carry && Math.hypot(ptr.x - pendT.x, ptr.y - pendT.y) > (pendT.touch ? 12 : 8)) startCarry(pendT.T, pendT.x, pendT.y); if (carry) carryTo(ptr.x, ptr.y); return; }
+    if (pendH && e.pointerId === pendH.id) { if (Math.hypot(e.clientX - pendH.x, e.clientY - pendH.y) < 9) return; pendH = null; Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 9, t0: now, over: true }); setPos(); return; }
+    if (pendF && e.pointerId === pendF.id) { if (Math.hypot(e.clientX - pendF.x, e.clientY - pendF.y) < 9) return; pendF = null; Object.assign(ptr, { x: e.clientX, y: e.clientY, down: true, id: e.pointerId, moved: 9, t0: now, over: true }); setPos(); return; } /* povlačenje preko komada je potez gleterom */
     if (pend && e.pointerId === pend.id) { ptr.x = e.clientX; ptr.y = e.clientY; if (!haul && Math.hypot(ptr.x - pend.x, ptr.y - pend.y) > 9) startHaul(pend.B, pend.x, pend.y); if (haul) { const h = aim(ptr.x, ptr.y, haul.B.h); if (h) haul.to.copy(h).add(haul.off); } return; }
     if (ptr.down && e.pointerId !== ptr.id) return;
     if (phase === 'place' && e.pointerType !== 'touch' && working() && dropT < 0) {
@@ -500,7 +537,7 @@ async function main() {
       off.multiplyScalar(Math.exp(-far / 1500));
     }
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; ptr.touch = e.pointerType === 'touch'; ptr.moved += Math.hypot(dx, dy); setPos();
-    if (phase === 'bed' && ptr.down && !wiping && ptr.moved > 10 && laid && !tileBroken) {
+    if (phase === 'bed' && ptr.down && !wiping && ptr.moved > 10 && laid && !tileBroken && !clips.tight.length) {
       // sitno guranje: pločica prati ruku u omjeru 1:6
       const k = 0.16 * cam.position.y * 2.2 * Math.tan(cam.fov * REST / 2) / innerHeight, c = Math.cos(body.yaw), s = Math.sin(body.yaw), ex = dx * k, ez = dy * k * 1.3; if (!riding) { tile.x += c * ex + s * ez; tile.z += -s * ex + c * ez; clampTile(); } nudged = true;
     }
@@ -509,10 +546,17 @@ async function main() {
   const up = (e: PointerEvent) => {
     active.delete(e.pointerId); const seen = looking; if (looking && !active.size && !eyeHeld) { looking = false; two = null; }
     if (tapR && e.pointerId === tapR.id) { const r = tapR; tapR = null; if (e.type === 'pointerup' && e.timeStamp - r.t < (phase === 'bed' && !wiping ? 260 : 450) && Math.hypot(e.clientX - r.x, e.clientY - r.y) < 14) { if (ptr.down && ptr.id === r.id) { ptr.down = nudged = false; ui.power(0, 0, 0); } useRadio('next'); return; } }
-    if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); } else if (B === PROPS.pot) dip(); else if (phase === 'spread' && !wiping) scoop(); return; }
+    if (pendT && e.pointerId === pendT.id) {
+      const { T, t: t0 } = pendT; pendT = null; if (carry) { carry.done = true; return; } if (calm() && e.type === 'pointerup') { if (eat && !T.gone) { if (T.key === 'beer' && !noBeer()) eatGo('beer'); else if (T.key === 'slices' && bar.slices.left) eatGo('slice'); else if (T.key === 'gablec' && !food.eaten) eatGo('bite'); } return; } if (seen || !working() || busy() || e.type === 'pointercancel') return;
+      // čekić u ruci: kratak klik je pauza, a duži je udarac
+      if (tool === hammer && e.timeStamp - t0 > 280) { blow = { T, power: clamp((e.timeStamp - t0) / 900, 0.1, 1), at: now + 0.3 }; return; } if (T.key === 'krpa') { if (rag.burning) startDouse(); else takeRag(); return; } startRest(T.key === 'cigs' ? 'smoke' : T.key === 'btl' ? 'drink' : T.key === 'gablec' || T.key === 'beer' || T.key === 'slices' ? 'food' : 'gem'); if (T.key === 'beer' && !noBeer()) eatGo('beer'); if (T.key === 'slices') eatGo('slice'); return;
+    }
+    if (pendH && e.pointerId === pendH.id) { pendH = null; if (!seen && working() && e.type === 'pointerup') startDump(); return; }
+    if (pendF && e.pointerId === pendF.id) { const { b } = pendF; pendF = null; if (!seen && working() && e.type === 'pointerup') startFish(b); return; }
+    if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); else bathe(); } else if (B === PROPS.pot) dip(); else if (B === PROPS.skip) startDump(); else if (phase === 'spread' && !wiping) scoop(); return; }
     if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
     if (!working() || e.type === 'pointercancel') { nudged = false; return; }
-    if (mix || pick || rest) return; if (phase === 'place') {
+    if (mix || pick || rest || nip) return; if (phase === 'knock') { const c = clips.near(aimP.x, aimP.z, ptr.touch ? 0.09 : 0.06); if (c) { if (ptr.moved < 24 && !kicks.includes(c)) kicks.push(c); } else if (ptr.moved < 14) strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); } else if (phase === 'place') {
       // puštanje nikad ne spušta pločicu; za to su gumb, Enter i dvoklik na nju
       const tap = onTile && ptr.moved < 9 && now - ptr.t0 < 0.35; if (ptr.touch) park = true; else rests.push({ x: ptr.x, y: ptr.y, pause: true, p: aimP.clone() }); if (tap && tapT && now - tapT < 0.55) { tapT = 0; drop(); } else tapT = tap ? now : 0;
     } else if (phase === 'bed' && laid && !wiping) { if (!nudged && now - ptr.t0 < 0.22 && onLevel(hp.x, hp.z)) setLevel(0); /* kratak klik je pokupi, a duži je udarac */ else if (nudged) { adhesive.squeeze(tile); info = adhesive.info(tile); nudged = false; } else { strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); if (levelAxis && job.mode === 'it') { testAt = now + 0.9; rerun = true; } } } else if (phase === 'spread') coverage();
@@ -520,7 +564,7 @@ async function main() {
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('pointerleave', e => {
-    if (ptr.down) return; ptr.over = false;
+    if (ptr.down || help) return; ptr.over = false;
     // miš je otišao na izbornik: pločica se vrati tamo gdje je zadnji put mirovala i ondje čeka
     if (phase === 'place' && e.pointerType !== 'touch' && !looking && !park && dropT < 0 && working() && e.relatedTarget instanceof Node && ui.root.contains(e.relatedTarget)) { const q = [...rests].reverse().find(q => q.pause || Math.hypot(q.x - e.clientX, q.y - e.clientY) > 90); if (q) aimP.copy(q.p); park = true; }
   });
@@ -540,11 +584,11 @@ async function main() {
   ui.onWrist = { hold: d => holdHand(d), set: v => turnHand(v, true), turn: v => { if (phase === 'place') spin(-v * 0.3); else turnHand(v); }, auto: () => { if (!canWrist()) return; if (handOn) handOn = false; else turnHand(0); wrDir = 0; sound.click(); note = { text: handOn ? 'hint.hand' : 'hint.auto', till: now + 4 }; } };
   const dial = (d: number) => { if (phase === 'spread') go2(clamp(angle + d * 3, 30, 85)); else if (phase === 'grout') go2(clamp(gAngle + d * 4, 15, 85));  };
   const go2 = (v: number) => { const i = ui.root.querySelector<HTMLInputElement>('.slider.tool input')!; i.value = String(v); i.dispatchEvent(new Event('input')); };
-  canvas.addEventListener('wheel', e => { e.preventDefault(); if (isShot(phase)) return; const d = clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1), -120, 120); // kotačić okreće ono što držiš; uz Ctrl, desnu tipku ili štipanje na podlozi naginje te bliže
+  let volD = 0; canvas.addEventListener('wheel', e => { e.preventDefault(); if (isShot(phase)) return; const d = clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1), -120, 120); if (phase !== 'place' && working() && !radio.broken && overRadio(e.clientX, e.clientY)) { volD += e.deltaMode ? 100 * Math.sign(d) : d; if (Math.abs(volD) >= 40) { useRadio(volD < 0 ? 'up' : 'down'); volD = 0; } return; } if (help) return; // nad radijem mijenja glasnoću, a inače okreće ono što držiš; uz Ctrl, desnu tipku ili štipanje na podlozi naginje te bliže
     if (e.ctrlKey || e.metaKey || e.buttons & 2) leanIn(-d * (Math.abs(d) < 30 ? 0.0028 : 0.0007)); else if (phase === 'place') spin(-d * (e.shiftKey ? 0.001 : 0.005)); else if (canWrist()) { if (e.shiftKey) dial(-d / 100); else turnHand(d * 0.06); } else leanIn(-d * 0.0007); }, { passive: false });
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && !isShot(phase)) ui.close(); if ((e.target as HTMLElement).matches?.('input,select') && e.key.startsWith('Arrow')) return;
-    if (!working()) return; if (e.key === 'Enter' && phase === 'place' && !(e.target as HTMLElement).matches?.('button,input,select,a')) { e.preventDefault(); if (!e.repeat) drop(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) undo(); return; } if (e.code === 'KeyQ' || e.code === 'KeyE') { const d = e.code === 'KeyQ' ? 1 : -1; if (phase !== 'place' && phase !== 'bed') { if (e.shiftKey) dial(d); else if (!e.repeat) holdHand(-d); } else if (!e.repeat) { if (e.shiftKey && phase === 'place') quarter(d); else { spinDir = d; spinT = 0; spin(d * 0.1); } } return; } keys.add(e.code);
+    if (!working() || help) return; if (e.key === 'Enter' && phase === 'place' && !(e.target as HTMLElement).matches?.('button,input,select,a')) { e.preventDefault(); if (!e.repeat) drop(); return; } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) undo(); return; } if (e.code === 'KeyQ' || e.code === 'KeyE') { const d = e.code === 'KeyQ' ? 1 : -1; if (phase !== 'place' && phase !== 'bed') { if (e.shiftKey) dial(d); else if (!e.repeat) holdHand(-d); } else if (!e.repeat) { if (e.shiftKey && phase === 'place') quarter(d); else { spinDir = d; spinT = 0; spin(d * 0.1); } } return; } keys.add(e.code);
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyQ' || e.code === 'KeyE') spinDir = wrDir = 0; }); addEventListener('blur', () => { keys.clear(); spinDir = wrDir = 0; });
   ui.onEye = {
@@ -557,17 +601,17 @@ async function main() {
 
   // ---- sučelje ----
   const reopen = () => { if (phase === 'report') report(); else if (phase === 'done') finish(); };
-  const settingsChanged = () => { void write('settings', settings).then(ok => { canSave = ok; }); sound.on = settings.sound; if (settings.radio && radio.broken) { radio.repair(); sound.radioNew(); save(); } sound.radio = settings.radio; sound.station = settings.station; ui.padOn = settings.pad; };
+  const settingsChanged = () => { void write('settings', settings).then(ok => { canSave = ok; }); sound.on = settings.sound; if (settings.radio && radio.broken) { radio.repair(); sound.radioNew(); save(); } sound.radio = settings.radio; sound.station = settings.station; sound.volume = settings.volume; ui.padOn = settings.pad; };
   /** Zvučnik pali i gasi, skala i gumbi mijenjaju postaju. */
-  const useRadio = (what: 'power' | 'next' | 'prev') => { sound.click(); if (settings.radio && what !== 'power') settings.station = ORDER[(ORDER.indexOf(settings.station) + (what === 'next' ? 1 : ORDER.length - 1)) % ORDER.length]; else settings.radio = !settings.radio; menuTill = now + 5; settingsChanged(); };
+  const useRadio = (what: 'power' | 'next' | 'prev' | 'up' | 'down') => { if (what === 'up' || what === 'down') { const v = clamp(Math.round(settings.volume * 10 + (what === 'up' ? 1 : -1)) / 10, 0, 1); menuTill = now + 5; if (v === settings.volume) return; settings.volume = v; if (!settings.radio && what === 'up') settings.radio = true; sound.tick(); settingsChanged(); return; } sound.click(); if (settings.radio && what !== 'power') settings.station = ORDER[(ORDER.indexOf(settings.station) + (what === 'next' ? 1 : ORDER.length - 1)) % ORDER.length]; else settings.radio = !settings.radio; menuTill = now + 5; settingsChanged(); };
   let menuTill = 0; ui.onRadio = useRadio;
   /** Izbornik iskoči iznad radija kad mu se približi ruka ili pokazivač. */
   const radioMenu = () => {
-    const p = room.radio.group.position, ok = working() && phase !== 'title' && !radio.broken && !lift && !ptr.down;
+    const p = room.radio.group.position, ok = working() && phase !== 'title' && !radio.broken && !lift && (!ptr.down || !!help);
     if (ok && (Math.hypot(hp.x - p.x, hp.z - p.z) < 0.27 && tool || ptr.over && !ptr.touch && overRadio(ptr.x, ptr.y) || ui.onMenu)) menuTill = Math.max(menuTill, now + 0.7);
     if (!ok || now > menuTill) { ui.radioMenu(null); return; }
     v1.set(p.x, p.y + 0.12, p.z).project(cam); const s = sound.radioState, st = STATIONS[settings.station], name = st.name || t('w.radio');
-    ui.radioMenu({ x: (v1.x + 1) / 2 * innerWidth, y: (1 - v1.y) / 2 * innerHeight, on: settings.radio, name, sub: !settings.radio ? t('s.off') : settings.station !== 'game' && s.lost ? t('s.lost') : settings.station !== 'game' && !s.playing ? t('s.tuning') : st.place || t('s.offline') });
+    ui.radioMenu({ volume: settings.volume, x: (v1.x + 1) / 2 * innerWidth, y: (1 - v1.y) / 2 * innerHeight, on: settings.radio, name, sub: !settings.radio ? t('s.off') : settings.station !== 'game' && s.lost ? t('s.lost') : settings.station !== 'game' && !s.playing ? t('s.tuning') : st.place || t('s.offline') });
   };
   sound.onLost = () => { ui.sms(t('sms.noRadio')); smsAt = now + 20; };
   ui.onTop.calc = () => ui.calculator(); ui.onTop.settings = () => ui.settings(settings, canSave, settingsChanged, () => { void remove('game'); saved = undefined; best = jobs = 0; fresh(); phase = 'title'; ui.setCount(visits()); ui.showTitle(false, title); }, phase === 'title' ? null : () => ui.modes(m => { fresh(); setJob(career(m)); stand('work'); ui.showHud(); go('spread'); intro(); save(); }));
@@ -577,12 +621,12 @@ async function main() {
   const intro = () => { if (job.mode === 'pro') ui.order(o => { job.order = o; save(); }); };
   const title = {
     start: () => ui.modes(m => ui.howMany(TO_LAY, wanted, n => title.begin(m, true, n), title.start)),
-    begin: (m: Mode, ask = true, n = wanted) => { sound.start(); persist(); fresh(); wanted = n; setJob(career(m)); ui.showHud(); go('spread'); if (ask) intro(); },
+    begin: (m: Mode, ask = true, n = wanted) => { sound.start(); persist(); fresh(); wanted = n; setJob(career(m)); ui.showHud(); go('spread'); hello = true; smsAt = now + 2.5; if (ask) intro(); },
     cont: () => {
       sound.start(); persist(); const g = saved; if (!g) { title.start(); return; } fresh(); setJob(g.career ? { ...career(g.career.mode), ...g.career } : career('pro')); ({ load, angle, age, hits, cracked, best, jobs, laid, levelBroken, ruined } = g);
       // igra spremljena dok se slagala samo jedna pločica: ta je pločica deveta na podu
       const late = g.phase === 'grout' || g.phase === 'wash' || g.phase === 'done', F = g.floor ?? { n: START + (late ? 1 : 0), want: 1, poses: late ? [[START, g.tile.x, g.tile.z, g.tile.rot, g.tile.y, g.tile.ax, g.tile.az, g.turn ?? 0]] : [], props: [0.3, 1.12, 2.2, 0.98] }; if (!g.floor) { g.laidBroken = g.laidBroken.map(i => i < 5 ? i : i + 1); g.laidHits = g.laidHits?.map(q => ({ ...q, i: q.i < 5 ? q.i : q.i + 1 })); if (late) { g.phase = 'grout'; g.turn = 0; job.placed = 1; } }
-      wanted = F.want; setFloor(F.n); for (const [i, x, z, rot, y, ax, az, turn] of F.poses) { poses.set(i, { x, z, rot, y, ax, az, turn }); putTile(i, poses.get(i)!); } moveProps(F.props); floorSync(false); adhesive.load(g.adhesive); Object.assign(tile, g.tile); setTurn(g.turn ?? 0); breakTile(g.tileBroken); if (g.buckets && g.buckets.length >= 4) placeBuckets(g.buckets); if (g.radioBroken) { radio.smash(g.radioBroken); radio.settle(); sound.radioGone(); } level.setBroken(levelBroken); for (const i of g.laidBroken) { const { i: _, ...b } = g.laidHits?.find(q => q.i === i) ?? { i, x: 0, z: 0, seed: (i + 1) * 0.137 }; breakLaid(i, b); } grout.restore(g.grout); pot.fill(g.grout.pot ?? 1.4); if (g.mortar) mortar.load(g.mortar); bedRatio = g.bedRatio ?? 1; loadRatio = g.loadRatio ?? 1; bedL = 0.6; consistency(); drunk = g.drunk ?? 0; bottleLook(); for (let i = 0; i + 2 < (g.stubs?.length ?? 0); i += 3) addStub(g.stubs![i], g.stubs![i + 1], g.stubs![i + 2]); if (g.rubble) loadRubble(g.rubble, g.tileBroken, g.gone ?? []); const l = laid;
+      wanted = F.want; setFloor(F.n); for (const [i, x, z, rot, y, ax, az, turn] of F.poses) { poses.set(i, { x, z, rot, y, ax, az, turn }); putTile(i, poses.get(i)!); } moveProps(F.props); floorSync(false); adhesive.load(g.adhesive); Object.assign(tile, g.tile); setTurn(g.turn ?? 0); breakTile(g.tileBroken); if (g.buckets && g.buckets.length >= 4) placeBuckets(g.buckets); if (g.radioBroken) { radio.smash(g.radioBroken); radio.settle(); sound.radioGone(); } level.setBroken(levelBroken); for (const i of g.laidBroken) { const { i: _, ...b } = g.laidHits?.find(q => q.i === i) ?? { i, x: 0, z: 0, seed: (i + 1) * 0.137 }; breakLaid(i, b); } grout.restore(g.grout); pot.fill(g.grout.pot ?? 1.4); if (g.mortar) mortar.load(g.mortar); bedRatio = g.bedRatio ?? 1; loadRatio = g.loadRatio ?? 1; bedL = 0.6; consistency(); drunk = g.drunk ?? 0; bottleLook(); if (g.bar) { bar.turn = g.bar.turn; g.bar.at.forEach((q, i) => { const T = things[i]; if (T && !q.length) bar.sendHome(T.key); else if (T) { T.on = !!q[0]; [T.x, T.z, T.rot] = [q[1], q[2], q[3]]; } }); bar.wine.litres = g.bar.wine; bar.w = g.bar.w; bar.m = g.bar.m; if (g.bar.beer) { bar.beer.litres = g.bar.beer[0]; bar.opened = !!g.bar.beer[1]; bar.kaj.cap.visible = !bar.opened; } bar.setSlices(g.bar.slices ?? SLICES); if (g.bar.slices === undefined) { placeThings(); const T = bar.things.slices, S = PROPS.stack, L = landing(T, S.x + T.x, S.z + T.z); if (L.ok) { T.on = L.on; T.x = L.on ? L.x - S.x : L.x; T.z = L.on ? L.z - S.z : L.z; } } bar.grease.load(g.bar.grease); loadRag(g.bar.rag); if (g.bar.food) food.load(g.bar.food); else { /* starija igra: gablec stane gdje ima mjesta */ placeThings(); for (const k of ['gablec', 'beer'] as const) { const T = bar.things[k], S = PROPS.stack, L = landing(T, S.x + T.x, S.z + T.z); T.x = L.x - S.x; T.z = L.z - S.z; putThing(T); } } } clips.load(g.clips, g.phase === 'place' || g.phase === 'bed'); placeThings(); strew(late ? [] : g.old); hello = false; for (let i = 0; i + 2 < (g.stubs?.length ?? 0); i += 3) addStub(g.stubs![i], g.stubs![i + 1], g.stubs![i + 2]); for (const b of g.skip ?? []) { tipped.push(b); for (const m of pieces(shatter(b, glaze))) { underside(m); skip.add(m, true); } } if (g.rubble) loadRubble(g.rubble, g.tileBroken, g.gone ?? []); grime = g.grime ?? 0; room.sack.left = g.sack ?? SACK; const l = laid;
       ui.showHud(); coverage(); const p = g.phase as Phase; if (p === 'done') { groutDone = true; finish(); } else { go(p); laid = l; if (l) { info = adhesive.info(tile); riding = ledge(tile).length > 0; } }
     },
   };
@@ -593,13 +637,14 @@ async function main() {
 
   // ---- micanje kante ----
   interface Haul { B: Bucket; root: THREE.Object3D; heavy: boolean; to: THREE.Vector3; off: THREE.Vector3; v: THREE.Vector3; on: boolean; done: boolean; t: number }
-  let haul: Haul | null = null, pend: { B: Bucket; x: number; y: number; id: number } | null = null; const away = new THREE.Vector3(), tiltAxis = new THREE.Vector3(), htmp = new THREE.Vector3(), yaws = new Map([[room.bucket, room.bucket.rotation.y], [water.bucket as THREE.Object3D, water.bucket.rotation.y], [pot.group as THREE.Object3D, 0]]), UP = new THREE.Vector3(0, 1, 0);
-  const startHaul = (B: Bucket, x: number, y: number) => { if (busy()) return; drift.set(0, 0, 0); follow.set(0, 0, 0); const h = aim(x, y, B.h), c = new THREE.Vector3(B.x, 0, B.z); haul = { B, root: B === PROPS.water ? water.bucket : B === PROPS.pot ? pot.group : room.bucket, heavy: B === PROPS.bucket, to: c.clone(), off: h ? c.clone().sub(h).setY(0) : new THREE.Vector3(), v: new THREE.Vector3(), on: false, done: false, t: 0 }; levelAxis = 0; };
+  let haul: Haul | null = null, pend: { B: Bucket; x: number; y: number; id: number } | null = null; const away = new THREE.Vector3(), tiltAxis = new THREE.Vector3(), htmp = new THREE.Vector3(), yaws = new Map([[room.bucket, room.bucket.rotation.y], [water.bucket as THREE.Object3D, water.bucket.rotation.y], [pot.group as THREE.Object3D, 0], [skip.root as THREE.Object3D, 0.5]]), UP = new THREE.Vector3(0, 1, 0);
+  const startHaul = (B: Bucket, x: number, y: number) => { if (busy()) return; drift.set(0, 0, 0); follow.set(0, 0, 0); const h = aim(x, y, B.h), c = new THREE.Vector3(B.x, 0, B.z); haul = { B, root: B === PROPS.water ? water.bucket : B === PROPS.pot ? pot.group : B === PROPS.skip ? skip.root : room.bucket, heavy: B === PROPS.bucket || B === PROPS.skip && skip.full > 0.25, to: c.clone(), off: h ? c.clone().sub(h).setY(0) : new THREE.Vector3(), v: new THREE.Vector3(), on: false, done: false, t: 0 }; levelAxis = 0; };
   /** Kanta ne prolazi kroz zid, pločice na hrpi, vreću, radio, drugu kantu ni kroz mjesto gdje se radi. */
   const settleBucket = (B: Bucket) => {
     const box = (x: number, z: number, hx: number, hz: number) => { const nx = clamp(B.x, x - hx, x + hx), nz = clamp(B.z, z - hz, z + hz), dx = B.x - nx, dz = B.z - nz, d = Math.hypot(dx, dz), R2 = B.r + 0.006; if (d >= R2) return; if (d > 1e-5) { B.x = nx + dx / d * R2; B.z = nz + dz / d * R2; } else { const ox = hx - Math.abs(B.x - x), oz = hz - Math.abs(B.z - z); if (ox < oz) B.x = x + Math.sign(B.x - x || 1) * (hx + R2); else B.z = z + Math.sign(B.z - z || 1) * (hz + R2); } };
     for (let k = 0; k < 3; k++) {
-      box(PROPS.stack.x, PROPS.stack.z, 0.21, 0.21); box(PROPS.bag.x, PROPS.bag.z, 0.11, 0.21); if (phase !== 'grout' && phase !== 'wash') box(TARGET[0], TARGET[1], PIECE.hx + 0.005, PIECE.hz + 0.005); if (!radio.broken) box(room.radio.group.position.x, room.radio.group.position.z, 0.14, 0.085); if (backTile.visible) box(backTile.position.x, backTile.position.z, 0.225, 0.225);
+      for (const T of things) if (!T.on && !T.gone) box(T.p.x, T.p.z, T.r * 0.8, T.r * 0.8);
+      box(PROPS.stack.x, PROPS.stack.z, 0.21, 0.21); box(PROPS.bag.x, PROPS.bag.z, 0.11, 0.21); if (!after()) box(TARGET[0], TARGET[1], PIECE.hx + 0.005, PIECE.hz + 0.005); if (!radio.broken) box(room.radio.group.position.x, room.radio.group.position.z, 0.14, 0.085); if (backTile.visible) box(backTile.position.x, backTile.position.z, 0.225, 0.225);
       for (const O of tubs()) { if (O === B) continue; const dx = B.x - O.x, dz = B.z - O.z, d = Math.hypot(dx, dz) || 1, m = B.r + O.r + 0.012; if (d < m) { B.x = O.x + dx / d * m; B.z = O.z + dz / d * m; } } B.x = clamp(B.x, B.r + 0.01, 2.39 - B.r); B.z = clamp(B.z, B.r + 0.01, HALL.end - 0.05 - B.r);
     }
   };
@@ -611,7 +656,7 @@ async function main() {
     grab.root.position.copy(hp); grab.root.rotation.set(-0.12, Math.atan2(base.x - hp.x, base.z - hp.z), 0, 'YXZ'); const G = person.grip; rim(-1, G.p); G.yaw = Math.atan2(base.x - right.x * 0.38 - G.p.x, base.z - right.z * 0.38 - G.p.z); G.k = Math.min(1, G.k + dt * 4);
     // trenje: puna kanta kreće teže i zapinje
     v2.set(H.to.x - B.x, 0, H.to.z - B.z); if (H.done || !H.on) v2.set(0, 0, 0); const max = H.heavy ? 0.36 : 0.52, stick = 0.78 + 0.22 * Math.sin(now * (H.heavy ? 23 : 31)) * Math.sin(now * 7.3); v2.multiplyScalar(5); if (v2.length() > max) v2.setLength(max); const ox = v.x, oz = v.z; v.lerp(v2.multiplyScalar(stick), damp(H.heavy ? 6 : 9));
-    const px = B.x, pz = B.z; B.x += v.x * dt; B.z += v.z * dt; settleBucket(B); v.set((B.x - px) / dt, 0, (B.z - pz) / dt); if (v.length() > 0.7) v.setLength(0.7); const sp = v.length();
+    const px = B.x, pz = B.z; B.x += v.x * dt; B.z += v.z * dt; settleBucket(B); old.wake(B.x, B.z, B.r + 0.07); v.set((B.x - px) / dt, 0, (B.z - pz) / dt); if (v.length() > 0.7) v.setLength(0.7); const sp = v.length();
     const fy = footing(B); if (fy > root.position.y + 0.006 && sp > 0.02) sound.plastic(0.3); root.position.set(B.x, root.position.y + (fy - root.position.y) * damp(16), B.z);
     // rub se pod povlačenjem malo nagne prema rukama
     if (sp > 1e-3) tiltAxis.lerp(htmp.set(v.z, 0, -v.x).multiplyScalar(-0.13), damp(9)); else tiltAxis.multiplyScalar(1 - damp(9)); const ta = tiltAxis.length(); root.quaternion.setFromAxisAngle(UP, yaws.get(root)!); if (ta > 1e-4) root.quaternion.premultiply(rq.setFromAxisAngle(htmp.copy(tiltAxis).divideScalar(ta), ta));
@@ -622,25 +667,26 @@ async function main() {
   };
 
   // ---- pranje spužve ----
-  let dunk: View & { t: number; beat: number; tw: number; flow: number } | null = null, soak = 0.3, dripT = 0, trail = 0; const skin = sponge.skin;
-  const rinse = () => { if (busy()) return; dunk = { ...view(), t: 0, beat: 0, tw: 0, flow: 0 }; back = null; ptr.down = false; };
+  let dunk: View & { t: number; beat: number; tw: number; flow: number; /** kad je kraj; krpa se posebno pere, a posebno cijedi */ end: number; wring: boolean } | null = null, soak = 0.3, dripT = 0, trail = 0, skin = sponge.skin; /** Prljavština i vlaga onoga što trenutno nije u šaci. */ const other = { dirt: 0, soak: 0.03 };
+  const swapWiper = (toRag: boolean) => { if ((sponge === ragT) === toRag) return; const d = grout.dirt, s = soak; grout.dirt = other.dirt; soak = other.soak; other.dirt = d; other.soak = s; sponge = toRag ? ragT : spongeT; skin = sponge.skin; };
+  const rinse = (part?: 'wash' | 'wring') => { if (busy()) return; if (sponge === ragT && !part) part = soak > 0.5 && grout.dirt < 0.3 ? 'wring' : 'wash'; if (sponge === spongeT) part = undefined; dunk = { ...view(), t: part === 'wring' ? 2.5 : 0, beat: 0, tw: 0, flow: 0, end: part === 'wash' ? 3 : 5.4, wring: part === 'wring' }; back = null; ptr.down = false; };
   /** Preko ruba se ide odozgo: uz kantu se ruka prvo digne, pa tek onda pomakne u stranu. Vraća je li još nad kantom ili uz nju. */
   let leave = false; const overRim = () => { const f = flat(solids.water, hp.x, hp.z), top = PROPS.water.h + water.bucket.position.y + 0.035; if (f > 0.125) return false; if (hp.y < top && f > -0.05) { const k = f > 0 ? 0.125 - f : 0; goal.x = hp.x + outward.nx * k; goal.z = hp.z + outward.nz * k; } goal.y = Math.max(goal.y, top + 0.05); return true; };
-  const endDunk = () => { if (!dunk) return; const home: View = dunk; dunk = null; leave = true; goHome({ ...home }); skin.press = 0; person.grip.roll = 0; sponge.lock = false; for (const s of water.streams) s.r = 0; skin.reseed(); if (eggs.rinsed()) window.setTimeout(() => { sound.squeak(); eggs.say('egg.duck'); }, 900); };
+  const endDunk = () => { if (!dunk) return; const home = dunk; dunk = null; leave = true; goHome({ ...(home as View) }); skin.press = 0; person.grip.roll = 0; sponge.lock = false; for (const s of water.streams) s.r = 0; skin.reseed(); if (sponge === ragT) { rag.bunch(home.wring); wrung = home.wring; } save(); if (sponge === spongeT && eggs.rinsed()) window.setTimeout(() => { sound.squeak(); eggs.say('egg.duck'); }, 900); };
   /** Točka na spužvi skupljenoj u uže, `s` metara ulijevo od desne šake i `y` od osi. */
   const ropeAt = (s: number, y: number, out: THREE.Vector3) => { const kp = Math.max(5 * skin.wring, 0.02), th = kp * s; sponge.root.updateMatrixWorld(true); return out.set(-Math.sin(th) / kp, 0.066 + (skin.wring < 0.4 && y ? -0.05 : 0), 0.004 - (1 - Math.cos(th)) / kp).applyMatrix4(sponge.root.matrixWorld).setY(hp.y + 0.066 + (skin.wring < 0.4 && y ? -0.05 : 0) + y); };
   /** Uroni, tri puta zgnječi pod vodom, digni i iscijedi objema rukama. */
   const dunkStep = (dt: number) => {
     const D = dunk!, B = PROPS.water, near = Math.hypot(B.x - base.x, B.z - base.z); if (near > 0.5) { const k = Math.min(0.9, (near - 0.48) * 4) * dt / near; body.x += (B.x - base.x) * k; body.z += (B.z - base.z) * k; if (near > 0.85) D.t = Math.min(D.t, 0.3); }
-    D.t += dt; const off = Math.hypot(hp.x - B.x, hp.z - B.z); if (D.beat === 0 && off > 0.035) D.t = Math.min(D.t, 0.55); /* spušta se tek kad je iznad sredine */ const t = D.t, W = water.level + water.bucket.position.y; watch(v1.set(B.x - 0.03, t < 2.5 ? 0.2 : 0.29, B.z), D.yaw, 0.97, dt); const knead = t > 1.05 && t < 2.45 ? (t - 1.05) / 1.4 : -1, pulse = knead >= 0 ? Math.sin(knead * 3 * Math.PI * 2) : 0;
-    goal.set(B.x - 0.012, t < 0.62 ? W + 0.2 : t < 2.5 ? W - 0.05 + 0.018 * pulse : W + 0.17, B.z + 0.004); if (t < 0.62) overRim(); if (t > 2.7) goal.addScaledVector(right, 0.035); if (knead >= 0) goal.x += 0.024 * Math.sin(knead * 3 * Math.PI * 2 + 1.1);
+    D.t += dt; const off = Math.hypot(hp.x - B.x, hp.z - B.z); if (D.wring && D.beat === 0) { if (off > 0.05) D.t = 2.5; else D.beat = 4; } else if (D.beat === 0 && off > 0.035) D.t = Math.min(D.t, 0.55); /* spušta se tek kad je iznad sredine */ const t = D.t, W = water.level + water.bucket.position.y; watch(v1.set(B.x - 0.03, t < 2.5 ? 0.2 : 0.29, B.z), D.yaw, 0.97, dt); const knead = t > 1.05 && t < 2.45 ? (t - 1.05) / 1.4 : -1, pulse = knead >= 0 ? Math.sin(knead * 3 * Math.PI * 2) : 0;
+    goal.set(B.x - 0.012, t < 0.62 ? W + 0.2 : t < 2.5 ? W - 0.05 + 0.018 * pulse : W + 0.17, B.z + 0.004); if (t < 0.62 || D.wring && D.beat === 0) overRim(); if (t > 2.7) goal.addScaledVector(right, 0.035); if (knead >= 0) goal.x += 0.024 * Math.sin(knead * 3 * Math.PI * 2 + 1.1);
     if (D.beat === 0 && hp.y < W + 0.01 && t > 0.62) { D.beat = 1; sound.plunge(); water.ripple(hp.x, hp.z, 0.006); soak = 1; for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28; water.drop(hp.x + Math.cos(a) * 0.07, W + 0.006, hp.z + Math.sin(a) * 0.05, Math.cos(a) * 0.25, 0.5 + 0.7 * Math.random(), Math.sin(a) * 0.25, 0.0013); } }
-    if (knead >= 0 && D.beat <= 3 && knead > (D.beat - 1) / 3 + 0.08) { D.beat++; const out = grout.dirt * 0.62; water.release(hp.x, hp.z, 0.12 + out); water.ripple(hp.x + 0.03, hp.z, 0.004); sound.slosh(0.6 + 0.4 * Math.random()); grout.dirt = Math.max(water.murk * 0.14, grout.dirt - out); skin.rinse(0.62); }
-    if (t > 2.5 && t < 2.5 + dt * 1.5) { sound.slosh(0.7); water.ripple(B.x, B.z, 0.005); grout.dirt = water.murk * 0.14; skin.rinse(0.9); }
+    if (knead >= 0 && D.beat <= 3 && knead > (D.beat - 1) / 3 + 0.08) { D.beat++; const out = grout.dirt * 0.62; water.release(hp.x, hp.z, 0.12 + out); water.ripple(hp.x + 0.03, hp.z, 0.004); sound.slosh(0.6 + 0.4 * Math.random()); grout.dirt = Math.max(water.murk * 0.14, grout.dirt - out); skin.rinse(0.62); skin.fat *= 0.6; if (sponge === ragT) rag.bunch(); }
+    if (!D.wring && t > 2.5 && t < 2.5 + dt * 1.5) { sound.slosh(0.7); water.ripple(B.x, B.z, 0.005); grout.dirt = water.murk * 0.14; skin.rinse(0.9); }
     // lijeva šaka uhvati drugi kraj, spužva se skupi u uže, pa se šake okreću u suprotnim smjerovima; popusti, uhvati bolje i još jednom
-    const g = person.grip, tight = jerk((t - 2.9) / 0.4) * (1 - jerk((t - 4.95) / 0.45)), first = jerk((t - 3.2) / 0.5), slack = jerk((t - 3.92) / 0.24) * (1 - jerk((t - 4.2) / 0.42)), tw = first * (1 - 0.6 * slack) * (1 - jerk((t - 4.85) / 0.3)), force = Math.max(0, tw - D.tw) / Math.max(dt, 1e-3); D.tw = tw;
+    const g = person.grip, tight = (D.end < 4 ? 0 : 1) * jerk((t - 2.9) / 0.4) * (1 - jerk((t - 4.95) / 0.45)), first = jerk((t - 3.2) / 0.5), slack = jerk((t - 3.92) / 0.24) * (1 - jerk((t - 4.2) / 0.42)), tw = first * (1 - 0.6 * slack) * (1 - jerk((t - 4.85) / 0.3)), force = Math.max(0, tw - D.tw) / Math.max(dt, 1e-3); D.tw = tw;
     skin.press = 0.75 * Math.max(0, pulse); skin.wring = tight; skin.twist = tw + 0.02 * tw * Math.sin(now * 41); if (t > 2.5) { goal.y = W + 0.185; goal.x += tw * 0.0012 * Math.sin(now * 37); }
-    g.k = jerk((t - 2.55) / 0.42) * (1 - jerk((t - 4.98) / 0.32)); g.roll = -0.62 * tw - 1e-4; sponge.lock = tight > 0.02; ropeAt(0.132, 0, a1); g.p.lerpVectors(a2.copy(hp).addScaledVector(right, -0.125).setY(hp.y + 0.066), a1, tight); g.yaw = sponge.root.rotation.y - 0.6 * tight;
+    g.k = (D.end < 4 ? 0 : 1) * jerk((t - 2.55) / 0.42) * (1 - jerk((t - 4.98) / 0.32)); g.roll = -0.62 * tw - 1e-4; sponge.lock = tight > 0.02; ropeAt(0.132, 0, a1); g.p.lerpVectors(a2.copy(hp).addScaledVector(right, -0.125).setY(hp.y + 0.066), a1, tight); g.yaw = sponge.root.rotation.y - 0.6 * tight;
     if (t > 3.2 && D.beat < 10) { D.beat = 10; sound.wring(0.95); sound.grunt(0.25); } if (t > 4.25 && D.beat < 11) { D.beat = 11; sound.wring(0.6); sound.grunt(0.45); buzz(14); }
     // voda: dok se steže teče u mlazovima, zatim se mlaz prekine i ostane kapanje
     if (t > 2.5) {
@@ -648,7 +694,7 @@ async function main() {
       water.streams.forEach((s, i) => { const at3 = tight > 0.4 ? [0.066, 0.05, 0.083, 0.036, 0.097][i] : [0.05, 0.02, 0.09, -0.01, 0.11][i], share = clamp(flow * 1.9 - i * 0.24, 0, 1); ropeAt(at3 + 0.003 * Math.sin(now * 3 + i * 2), -0.017 + 0.004 * Math.abs(at3 - 0.066) / 0.03, a1); Object.assign(s, { x: a1.x, y: a1.y, z: a1.z, r: share > 0.12 ? 0.0013 + 0.0032 * share : 0 }); });
       D.flow += (flow > 0.05 ? 7 + 34 * flow : 5 * spare + 1.2) * dt; while (D.flow > 1) { D.flow--; ropeAt(0.066 + (Math.random() - 0.5) * 0.09, -0.018, a1); water.drop(a1.x, a1.y, a1.z + (Math.random() - 0.5) * 0.012, (Math.random() - 0.5) * 0.05, -0.1, (Math.random() - 0.5) * 0.05, 0.0014 + 0.0013 * Math.random()); }
     }
-    if (t > 5.4) endDunk();
+    if (t > D.end) endDunk();
   };
   let armYawS = 0;
 
@@ -657,7 +703,7 @@ async function main() {
   let lift: Lift | null = null; const lp = new THREE.Vector3(), lq = new THREE.Quaternion(), le = new THREE.Euler(0, 0, 0, 'YXZ'), tm = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
   const THREADS = 110, threads = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), room.mortarMat, THREADS), thread: { lx: number; lz: number; x: number; y: number; z: number; max: number }[] = []; threads.frustumCulled = false; threads.castShadow = true; threads.visible = false; scene.add(threads);
   /** Što je masa punija i starija, to dulje drži. */
-  const startLift = () => { if (busy()) return; const [sx, sz] = openSpot(0.202, body.x > 0.65 ? -0.385 : 0.45, -0.1); backTile.position.x = sx; backTile.position.z = sz; levelAxis = 0; wiping = false; info = adhesive.info(tile); const home = view(); back = null; lift = { home, t: 0, hold: 0.9 + 1.7 * info.contact * info.fill + 1.6 * clamp((age - 200) / 160, 0, 1), from: { ...tile }, peeled: false, next: 0, hand: new THREE.Vector3(), grab: 0, yaw: body.yaw, pitch: body.pitch, bx: body.x }; };
+  const startLift = () => { if (busy()) return; const [sx, sz] = openSpot(0.202, body.x > 0.65 ? -0.385 : 0.45, -0.1); backTile.position.x = sx; backTile.position.z = sz; levelAxis = 0; wiping = false; if (clips.loosen()) sound.plastic(0.4); clips.mine = []; info = adhesive.info(tile); const home = view(); back = null; lift = { home, t: 0, hold: 0.9 + 1.7 * info.contact * info.fill + 1.6 * clamp((age - 200) / 160, 0, 1), from: { ...tile }, peeled: false, next: 0, hand: new THREE.Vector3(), grab: 0, yaw: body.yaw, pitch: body.pitch, bx: body.x }; };
   const jerk = (v: number) => { const s = clamp(v, 0, 1); return s * s * s * (10 - 15 * s + 6 * s * s); };
   const liftStep = (dt: number) => {
     const L = lift!, f = L.from, damp = (r: number) => 1 - Math.exp(-dt * r); L.t += dt; const A = 0.95, B = A + L.hold, C = B + 0.95, D = C + 1.5, E = D + 1.25, F = E + 0.4, t = L.t, pull = clamp((t - A) / L.hold, 0, 1), shake = t > A && t < B ? 0.35 + 0.65 * pull : 0;
@@ -696,10 +742,10 @@ async function main() {
   /** Vrati tijelo i pogled točno na staro mjesto; ruka ide na staru točku, a ako je miš u međuvremenu pomaknut, pod miša. */
   const homeStep = (dt: number) => {
     const b = back!; b.t = Math.min(1, b.t + dt / 0.85); const k = jerk(b.t); for (const q of ['x', 'z', 'h', 'yaw', 'pitch'] as const) body[q] = b.from[q] + (b.to[q] - b.from[q]) * k;
-    if (ptr.touch || Math.hypot(ptr.x - b.to.px, ptr.y - b.to.py) < 3) { if (!ptr.down) aimP.set(b.to.ax, aimP.y, b.to.az); } else if (ptr.over || ptr.down) setPos();
+    if (phase === 'place') { /* pločica čeka gdje jest */ } else if (ptr.touch || Math.hypot(ptr.x - b.to.px, ptr.y - b.to.py) < 3) { if (!ptr.down) aimP.set(b.to.ax, aimP.y, b.to.az); } else if (ptr.over || ptr.down) setPos();
     if (b.t >= 1) back = null;
   };
-  const busy = () => !!(lift || dunk || haul || mix || rest || pick) || scoopT >= 0;
+  const busy = () => !!(fish || dump || lift || lay || douse || dunk || haul || mix || rest || pick || nip) || scoopT >= 0;
   /** Glava se nagne nad kantu, malo ulijevo od ruke, pa se vidi što se unutra događa. */
   const lean3 = new THREE.Vector3(), leanTo = new THREE.Vector3(); let leaning = 0; const peer = (x: number, z: number, side: number, off: number, h: number) => { const yf = facing(x, z), rx = Math.cos(yf), rz = -Math.sin(yf); leanTo.set(x - rx * side + Math.sin(yf) * off - body.x, h - body.h, z - rz * side + Math.cos(yf) * off - body.z); if (leanTo.length() > 0.42) leanTo.setLength(0.42); leaning = 3; };
   /** Priđi na koljenima dok rame nije na `d` metara od točke. */
@@ -712,12 +758,12 @@ async function main() {
   // ---- grabljenje: gleter uđe krajem, povuče kroz masu i iznese je ----
   let scoopRoll = 0, plopped = false, scoopH = 0.72;
   const scoopStep = (dt: number) => {
-    const B = PROPS.bucket, nd = near(B.x, B.z, 0.44, dt); body.h += (Math.max(0.86, scoopH) - body.h) * (1 - Math.exp(-dt * 5)); if (scoopT < 1.9) peer(B.x, B.z, 0.17, 0.2, 0.7); const back0 = load > 0.76 && !dipped; if (nd > 0.8) scoopT = Math.min(scoopT, 0.3); scoopT += dt; const k = scoopT, y0 = room.bucket.position.y, lvl = mortar.level + y0, yf = facing(B.x, B.z), rx = Math.cos(yf), rz = -Math.sin(yf), fx = Math.sin(yf), fz = Math.cos(yf), unload = back0 || scoopGot < 0; if (k === dt) plopped = false;
+    const B = PROPS.bucket, nd = near(B.x, B.z, 0.39, dt); body.h += (Math.max(0.93, scoopH) - body.h) * (1 - Math.exp(-dt * 5)); if (scoopT < 1.9) peer(B.x, B.z, 0.17, 0.2, 0.7); const back0 = load > 0.76 && !dipped; if (nd > 0.8) scoopT = Math.min(scoopT, 0.3); scoopT += dt; const k = scoopT, y0 = room.bucket.position.y, lvl = mortar.level + y0, yf = facing(B.x, B.z), rx = Math.cos(yf), rz = -Math.sin(yf), fx = Math.sin(yf), fz = Math.cos(yf), unload = back0 || scoopGot < 0; if (k === dt) plopped = false;
     watch(a1.set(B.x, y0 + (k < 1.9 ? Math.max(0.03, mortar.level - 0.02) : 0.16), B.z), scoopLook.yaw, 0.95, dt);
     let u = 0.02, v = -0.05, ty = 0.33 + y0; if (unload) { u = 0.02; v = 0; ty = 0.3 + y0; scoopRoll = 1.25 * jerk(k / 0.7) * (1 - jerk((k - 1.25) / 0.4)); if (k > 0.8 && !dipped) { dipped = true; scoopGot = -1; mortar.giveBack(load - 0.12, loadRatio); load = 0.12; sound.plop(); } } else {
-      const deep = Math.max(0.018 + y0, lvl - 0.05), dn = jerk((k - 0.5) / 0.42), go3 = jerk((k - 0.92) / 0.62), up3 = jerk((k - 1.42) / 0.56); ty += (deep - ty) * dn; ty += (0.37 + y0 - ty) * up3; v += 0.1 * go3; scoopRoll = 1.2 * jerk(k / 0.4) * (1 - 0.92 * jerk((k - 1.88) / 0.45)); // ispravi se tek iznad ruba
+      const deep = Math.max(0.018 + y0, lvl - 0.05), dn = jerk((k - 0.5) / 0.42), go3 = jerk((k - 0.92) / 0.62), up3 = jerk((k - 1.42) / 0.56); ty += (deep - ty) * dn; ty += (0.37 + y0 - ty) * up3; v += 0.1 * go3; u -= 0.036 * go3; scoopRoll = 1.2 * jerk(k / 0.4) * (1 - 0.92 * jerk((k - 1.88) / 0.45)); // ispravi se tek iznad ruba
       // zahvat slijedi stvarni vrh gletera
-      const c = Math.cos(roll), sn = -Math.sin(roll), tx = hp.x + rx * 0.14 * c, tz = hp.z + rz * 0.14 * c, tipY = hp.y - 0.14 * sn; if (k > 0.85 && k < 1.75 && tipY < lvl + 0.012) { if (!dipped) { dipped = true; sound.scoop(); tire += 0.07; } const want = Math.max(0, Math.min(0.42 * (1 - 0.45 * mortar.runny), 0.75 - load + scoopGot) - scoopGot), part = Math.min(want, dt * 0.85); if (part > 0) { const rt = mortar.ratio, got = mortar.carve(tx + rx * 0.02 - fx * 0.012, tz + rz * 0.02 - fz * 0.012, tx + rx * 0.02 + fx * 0.012, tz + rz * 0.02 + fz * 0.012, part); if (got > 0) { loadRatio = (load * loadRatio + got * rt) / (load + got); load += got; scoopGot += got; consistency(); } } }
+      const c = Math.cos(roll), sn = -Math.sin(roll), tx = hp.x + rx * 0.14 * c, tz = hp.z + rz * 0.14 * c, tipY = hp.y - 0.14 * sn; if (k > 0.85 && k < 1.75 && tipY < lvl + 0.012) { if (!dipped) { dipped = true; sound.scoop(); tire += 0.07; } const want = Math.max(0, Math.min(0.42 * (1 - 0.45 * mortar.runny), 0.75 - load + scoopGot) - scoopGot), part = Math.min(want, dt * 0.85); if (part > 0) { const rt = mortar.ratio, got = mortar.carve(tx + rx * 0.02 - fx * 0.012, tz + rz * 0.02 - fz * 0.012, tx + rx * 0.02 + fx * 0.012, tz + rz * 0.02 + fz * 0.012, part); if (got > 0) { grime = Math.min(1, grime + got * 3); loadRatio = (load * loadRatio + got * rt) / (load + got); load += got; scoopGot += got; consistency(); } } }
       if (k > 1.78 && !plopped && load > 0.2) { plopped = true; mortar.giveBack(0.02, loadRatio); load -= 0.02; sound.plop(); }
     }
     goal.set(B.x + rx * (u - 0.14 * Math.cos(scoopRoll)) + fx * v, ty + 0.14 * Math.sin(scoopRoll), B.z + rz * (u - 0.14 * Math.cos(scoopRoll)) + fz * v); /* donji kraj je onaj uz mali prst: šaka je kao pri rukovanju, palac gore */ yaw += (Math.atan2(-fx, fz) - yaw) * (1 - Math.exp(-dt * 10));
@@ -726,6 +772,22 @@ async function main() {
     if (k > (unload ? 1.65 : 2.45)) { if (!unload && age > 5) age *= 0.7; scoopT = -1; goHome(scoopLook); if (mortar.litres < 0.14) { ui.sms(inbox.next('sms.empty')); smsAt = now + 20; } save(); }
   };
 
+  let bathBeat = 0, bathDrip = 0;
+  /** Gleter uđe u vodu na rubu, tri puta prođe gore-dolje, pa se iznad kante ocijedi. */
+  const bathStep = (dt: number) => {
+    const B = PROPS.water, y0 = water.bucket.position.y, nd = near(B.x, B.z, 0.39, dt), W = water.level + y0; body.h += (Math.max(0.93, scoopH) - body.h) * (1 - Math.exp(-dt * 5)); if (scoopT < 3.1) peer(B.x, B.z, 0.17, 0.2, 0.7); if (nd > 0.8) scoopT = Math.min(scoopT, 0.3); scoopT += dt; const k = scoopT, yf = facing(B.x, B.z), rx = Math.cos(yf), rz = -Math.sin(yf), fx = Math.sin(yf), fz = Math.cos(yf);
+    watch(a1.set(B.x, y0 + (k < 2.8 ? 0.16 : 0.27), B.z), scoopLook.yaw, 0.95, dt);
+    const rub = clamp((k - 1.0) / 1.7, 0, 1), wave = k > 1.0 && k < 2.7 ? Math.sin(rub * 3 * Math.PI * 2) : 0, down = jerk((k - 0.5) / 0.5), up3 = jerk((k - 2.75) / 0.55), deep = Math.max(0.03 + y0, W - 0.13); let ty = B.h + 0.09 + y0; ty += (deep + 0.03 + 0.032 * wave - ty) * down; ty += (B.h + 0.07 + y0 - ty) * up3; scoopRoll = 1.34 * jerk(k / 0.45) * (1 - 0.86 * jerk((k - 4.1) / 0.4)); const shake = k > 3.35 && k < 3.85 ? Math.sin((k - 3.35) * 38) * 0.007 * (1 - (k - 3.35) / 0.5) : 0;
+    const c = Math.cos(scoopRoll), s = Math.sin(scoopRoll), v = 0.042 + 0.012 * wave; goal.set(B.x + rx * (-0.032 - 0.14 * c) + fx * v + rx * shake, ty + 0.14 * s, B.z + rz * (-0.032 - 0.14 * c) + fz * v + rz * shake); yaw += (Math.atan2(-fx, fz) - yaw) * (1 - Math.exp(-dt * 10));
+    if (k < 0.5) { const up = clamp((hp.y - B.h - y0 - 0.02) / 0.06, 0, 1); if (up < 1 && Math.hypot(hp.x - B.x, hp.z - B.z) > 0.12) { goal.x = hp.x + (goal.x - hp.x) * up; goal.z = hp.z + (goal.z - hp.z) * up; goal.y = Math.max(goal.y, B.h + y0 + 0.16); scoopT = Math.min(scoopT, 0.2); } }
+    const cr = Math.cos(roll), sr = -Math.sin(roll), tx = hp.x + rx * 0.13 * cr, tz = hp.z + rz * 0.13 * cr, tip4 = hp.y - 0.14 * sr;
+    if (!dipped && k > 0.6 && tip4 < W) { dipped = true; sound.plunge(); water.ripple(tx, tz, 0.006); for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; water.drop(tx + Math.cos(a) * 0.03, W + 0.006, tz + Math.sin(a) * 0.03, Math.cos(a) * 0.3, 0.5 + 0.7 * Math.random(), Math.sin(a) * 0.3, 0.0013); } }
+    if (dipped && k < 2.7) { gunk.wet = 1; const was = grime; grime = Math.max(0, grime - dt * 0.62 * (0.35 + Math.abs(wave))); if (load > 0) { const q = Math.min(load, dt * 0.6); load -= q; if (load < 0.003) load = 0; } if (rub * 6 > bathBeat && bathBeat < 6) { bathBeat++; water.release(tx, tz, 0.06 + 0.2 * was); water.ripple(tx, tz, 0.004); sound.slosh(0.45 + 0.4 * Math.random()); buzz(8); } }
+    if (k > 2.7 && k < 2.7 + dt * 1.5) { grime = Math.max(0, water.murk * 0.1 - 0.02); sound.slosh(0.7); water.ripple(tx, tz, 0.005); }
+    // voda se slijeva po limu i kaplje s donjeg ruba
+    if (k > 2.75) { bathDrip += dt * (55 * Math.exp(-(k - 2.75) * 1.9) + 5 + (shake ? 60 : 0)); while (bathDrip > 1) { bathDrip--; const q = Math.random() * 0.1; water.drop(tx - rx * q * cr - fx * 0.004, tip4 + q * sr * 0.98, tz - rz * q * cr - fz * 0.004, shake * 30 * rx + (Math.random() - 0.5) * 0.06, -0.05, shake * 30 * rz + (Math.random() - 0.5) * 0.06, 0.0012 + 0.0011 * Math.random()); } }
+    if (k > 4.5) { scoopT = -1; bathing = false; goHome(scoopLook); note = { text: 'bath.done', till: now + 4 }; save(); }
+  };
   /** Fugir masa: kraj gletera uđe u zdjelu, povuče i iznese masu na gumi; pun gleter se ostruže o rub. */
   const dipStep = (dt: number) => {
     const B = PROPS.pot, y0 = pot.group.position.y, top = B.h + y0, nd = near(B.x, B.z, 0.46, dt), unload = scoopGot < 0; body.h += (Math.max(0.84, scoopH) - body.h) * (1 - Math.exp(-dt * 5)); if (scoopT < 1.8) peer(B.x, B.z, 0.16, 0.22, 0.68); if (nd > 0.8) scoopT = Math.min(scoopT, 0.3); scoopT += dt; const k = scoopT, yf = facing(B.x, B.z), rx = Math.cos(yf), rz = -Math.sin(yf), fx = Math.sin(yf), fz = Math.cos(yf);
@@ -746,7 +808,7 @@ async function main() {
   // ---- miješanje: voda, prah pa mješalica ----
   interface Mix extends View { mode: 'idle' | 'water' | 'powder' | 'stir'; t: number; left: number; full: number; spin: number; out: boolean; dug: boolean; drag: number; /** igrač sam traži još vode ili praha */ want?: 'water' | 'powder'; /** nakon vađenja mješalice odmah natrag na posao */ leave?: boolean }
   let mix: Mix | null = null; const mixAt = new THREE.Vector3();
-  const startMix = () => { if (busy()) return; mix = { ...view(), mode: 'idle', t: 0, left: 0, full: 0, spin: 0, out: false, dug: false, drag: 0 }; back = null; wiping = false; levelAxis = 0; ptr.down = false; };
+  const startMix = () => { if (busy()) return; if (room.sack.left <= 2.5) { cut(() => { newSack(); startMix(); }); return; } mix = { ...view(), mode: 'idle', t: 0, left: 0, full: 0, spin: 0, out: false, dug: false, drag: 0 }; back = null; wiping = false; levelAxis = 0; ptr.down = false; };
   const endMix = () => { if (!mix) return; const home: View = mix; mix = null; goHome({ ...home }); sound.motor(0, 0); sound.scrape(0, 0); ui.showSlider(true); save(); };
   ui.onMix = (what, v) => { if (!mix || mix.mode !== 'idle') return; Object.assign(mix, { mode: what, t: 0, left: v, full: v, dug: false, want: undefined }); };
   /** Što kanti sada treba: voda, prah ili ništa (null) pa se samo miješa. `need` je količina po receptu, a `zone` raspon koji još valja; oboje samo uz pomoćne mjere. */
@@ -767,12 +829,12 @@ async function main() {
     } else if (M.mode === 'powder') {
       // lopatica po lopatica, najviše kilogram u svakoj
       const G = PROPS.bag, amt = Math.min(1, M.left), toB = jerk((k - 1.0) / 0.62), tip = jerk((k - 1.62) / 0.45) * (1 - jerk((k - 2.62) / 0.25)); ae.set(2.1 * tip, yf + 0.5 * (1 - toB), 0.55 * jerk((k - 0.4) / 0.25) * (1 - jerk((k - 0.75) / 0.25)), 'YXZ'); aq.setFromEuler(ae); ladle.root.quaternion.slerp(aq, damp(16));
-      a1.set(G.x - 0.02, G.h + 0.16 - 0.14 * jerk((k - 0.42) / 0.25) + 0.2 * jerk((k - 0.75) / 0.3), G.z); a1.lerp(a2.set(B.x, top + 0.12 - 0.03 * tip, B.z), toB); a1.y += 0.05 * Math.sin(Math.PI * toB); goal.copy(a1).sub(a2.set(-0.137, 0, 0).applyQuaternion(ladle.root.quaternion)); reach(goal, 17, dt); ladle.root.position.copy(hp);
-      if (k > 0.66 && !M.dug) { M.dug = true; sound.dig(); M.drag = amt; mortar.puff(G.x, G.h + 0.05, G.z, 0.1); } const H = ladle.heap; H.visible = M.dug && M.drag > 0.02; H.scale.setScalar(Math.cbrt(Math.max(0.01, M.drag)));
+      a1.set(G.x - 0.02, G.h + 0.16 - (G.h + 0.145 - room.sack.level) * jerk((k - 0.42) / 0.25) + (G.h + 0.205 - room.sack.level) * jerk((k - 0.75) / 0.3), G.z); a1.lerp(a2.set(B.x, top + 0.12 - 0.03 * tip, B.z), toB); a1.y += 0.05 * Math.sin(Math.PI * toB); goal.copy(a1).sub(a2.set(-0.137, 0, 0).applyQuaternion(ladle.root.quaternion)); reach(goal, 17, dt); ladle.root.position.copy(hp);
+      if (k > 0.66 && !M.dug) { M.dug = true; sound.dig(); M.drag = amt; room.sack.dig(amt); mortar.puff(G.x, G.h + 0.05, G.z, 0.1); } const H = ladle.heap; H.visible = M.dug && M.drag > 0.02; H.scale.setScalar(Math.cbrt(Math.max(0.01, M.drag)));
       const pours = tip > 0.6 && M.drag > 0; if (pours) { const q = Math.min(M.drag, dt * amt / 0.7); M.drag -= q; if (M.drag < 1e-3) M.drag = 0; a3.set(-0.137, 0, 0).applyQuaternion(ladle.root.quaternion).add(hp); mortar.addPowder(q, B.x + (a3.x - B.x) * 0.5 + (Math.random() - 0.5) * 0.07, B.z + (a3.z - B.z) * 0.5 + (Math.random() - 0.5) * 0.07); a4.set(Math.cos(yf), 0, -Math.sin(yf)); const px = a3.x, py = a3.y, pz = a3.z; a3.y -= 0.03; mortar.fall(a3, a4, 0.052, mortar.level + y0); mortar.dust(px, py - 0.03, pz, Math.ceil(dt * 900)); if (Math.random() < dt * 26) mortar.puff(B.x, mortar.level + y0 + 0.05, B.z, 0.12); } else mortar.fall(null); sound.pour(pours ? 1 : 0, true);
       if (k > 2.8) { mortar.fall(null); M.left = Math.max(0, Math.round((M.left - amt) * 100) / 100); M.t = 0.0; M.dug = false; tire += 0.03; if (M.left <= 0) { sound.scrape(0, 0); M.mode = 'idle'; save(); } }
     } else if (M.mode === 'stir') {
-      const lim = Math.max(0.03, mortar.radius - 0.056), h = ptr.over || ptr.down ? aim(ptr.x, ptr.y, mortar.level + y0) : null; if (h) mixAt.set(h.x - B.x, 0, h.z - B.z); if (mixAt.length() > lim) mixAt.setLength(lim); const inn = k > 0.75 && !M.out, bottom = 0.022 + y0; goal.set(B.x + (inn ? mixAt.x : 0), M.out || k < 0.55 ? top + 0.05 : bottom, B.z + (inn ? mixAt.z : 0)); reach(goal, 11, dt); if (!M.out && hp.y < top) { const dx = hp.x - B.x, dz = hp.z - B.z, d = Math.hypot(dx, dz); if (d > lim) { hp.x = B.x + dx / d * lim; hp.z = B.z + dz / d * lim; } } hp.y = Math.max(bottom, hp.y);
+      const lim = Math.max(0.03, mortar.radius - 0.056), h = !help && (ptr.over || ptr.down) ? aim(ptr.x, ptr.y, mortar.level + y0) : null; if (h) mixAt.set(h.x - B.x, 0, h.z - B.z); if (mixAt.length() > lim) mixAt.setLength(lim); const inn = k > 0.75 && !M.out, bottom = 0.022 + y0; goal.set(B.x + (inn ? mixAt.x : 0), M.out || k < 0.55 ? top + 0.05 : bottom, B.z + (inn ? mixAt.z : 0)); reach(goal, 11, dt); if (!M.out && hp.y < top) { const dx = hp.x - B.x, dz = hp.z - B.z, d = Math.hypot(dx, dz); if (d > lim) { hp.x = B.x + dx / d * lim; hp.z = B.z + dz / d * lim; } } hp.y = Math.max(bottom, hp.y);
       const on = ptr.down && !looking && hp.y < mortar.level + y0 + 0.03 && !M.out; M.spin += ((on ? 1 : 0) - M.spin) * damp(on ? 4 : 6); if (hp.y < mortar.level + y0) M.drag = mortar.stir(hp.x, hp.z, M.spin, dt, now); else M.drag = 0; sound.motor(M.spin, M.drag);
       // motor vuče u stranu i trese ruke
       const sh = M.spin * (0.5 + M.drag); mixer.root.position.copy(hp).add(a1.set(0.0009 * sh * Math.sin(now * 71), 0.0006 * sh * Math.sin(now * 93), 0.0009 * sh * Math.sin(now * 83))); mixer.root.rotation.set(-0.05 + 0.25 * (hp.z - B.z), yf, -0.25 * (hp.x - B.x) + 0.02 * M.drag * M.spin, 'YXZ'); mixer.shaft.rotation.y -= M.spin * dt * 34; mixer.root.updateMatrixWorld(true); const G = person.grip; mixer.leftGrip.getWorldPosition(G.p); G.yaw = yf; G.k = Math.min(1, G.k + dt * 4); if (on) { tire = Math.min(1, tire + dt * (0.012 + 0.03 * M.drag)); if (Math.random() < dt * 5) buzz(8); }
@@ -788,12 +850,12 @@ async function main() {
   interface Shard { m: THREE.Mesh; i: number; seed: number; t: number; torn: boolean; done: boolean; g0: THREE.Vector3; gl: THREE.Vector3; q0: THREE.Quaternion; qh: THREE.Quaternion; pe: THREE.Vector3; qe: THREE.Quaternion }
   let pick: (View & { parts: { m: THREE.Mesh; i: number }[]; cur: Shard | null; queue: THREE.Mesh[]; total: number }) | null = null;
   const gone = new Set<number>(), rubble = new THREE.Group(), heapAt = { x: 0.715, z: 1.1 }, rubbleList: Broken[] = []; scene.add(rubble);
-  const clearRubble = () => { rubble.clear(); rubbleList.length = 0; Object.assign(heapAt, { x: 0.715, z: 1.1 }); };
+  const clearRubble = () => { rubble.clear(); rubbleList.length = 0; tippedN = 0; Object.assign(heapAt, { x: 0.715, z: 1.1 }); };
   const chip = (n: number, k: number) => { const v = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
   /** Mjesto n-tog komada na hrpi. */
   const heapPose = (area: number, p: THREE.Vector3, q: THREE.Quaternion) => { const n = rubble.children.length, big = Math.min(1, area / 0.02), full = rubble.children.reduce((s, m) => s + Math.min(1, (m.userData.area as number) / 0.02), 0), layer = Math.floor(full / 2.6), a = n * 2.4 + chip(n, 1), rr = 0.035 + (0.075 + 0.045 * (1 - big)) * chip(n, 2) * (1 - Math.min(0.6, layer * 0.08)); /* sitni komadi se rasporede šire, pa hrpa raste koliko i krš */ p.set(heapAt.x + Math.cos(a) * rr, 0.0062 + layer * 0.0098, heapAt.z + Math.sin(a) * rr); q.setFromEuler(ae.set((chip(n, 3) - 0.5) * 0.2 * Math.min(1, layer), chip(n, 4) * 6.28, (chip(n, 5) - 0.5) * 0.2 * Math.min(1, layer), 'YXZ')); };
   const underside = (m: THREE.Mesh) => { const o = new THREE.Mesh(m.geometry, room.mortarMat); o.scale.set(0.84, 0.5, 0.84); o.position.y = -TILE.thick * 0.42; o.castShadow = true; m.add(o); };
-  const loadRubble = (r0: NonNullable<SaveGame['rubble']>, broken: SaveGame['tileBroken'], left: number[]) => { Object.assign(heapAt, { x: r0.x, z: r0.z }); const put = (b: Broken, only?: number[]) => { for (const m of pieces(shatter(b, glaze))) { if (only && !only.includes(m.userData.id)) continue; underside(m); heapPose(m.userData.area, m.position, m.quaternion); rubble.add(m); } }; for (const b of r0.list) { put(b); rubbleList.push(b); } if (broken && left.length && shards) { put(broken, left); left.forEach(i => gone.add(i)); for (const m of pieces(shards)) if (gone.has(m.userData.id)) shards.remove(m); } };
+  const loadRubble = (r0: NonNullable<SaveGame['rubble']>, broken: SaveGame['tileBroken'], left: number[]) => { Object.assign(heapAt, { x: r0.x, z: r0.z }); const put = (b: Broken, only?: number[]) => { for (const m of pieces(shatter(b, glaze))) { if (only && !only.includes(m.userData.id)) continue; underside(m); heapPose(m.userData.area, m.position, m.quaternion); rubble.add(m); } }; for (const b of r0.list) { put(b); rubbleList.push(b); } tippedN = Math.min(r0.n ?? 0, rubble.children.length); for (let i = 0; i < tippedN; i++) skip.add(rubble.children[rubble.children.length - 1] as THREE.Mesh, true); if (broken && left.length && shards) { put(broken, left); left.forEach(i => gone.add(i)); for (const m of pieces(shards)) if (gone.has(m.userData.id)) shards.remove(m); } };
   const startPick = () => {
     if (busy() || !shards || !tileBroken) return; if (levelGone) newLevel(); if (!rubbleList.length && !gone.size) { [heapAt.x, heapAt.z] = openSpot(0.17, body.x > 0.65 ? -0.385 : 0.45, -0.1); }
     tileMesh.updateMatrixWorld(true); landAll(); const parts = pieces(shards).map(m => ({ m, i: m.userData.id as number })), all = parts.length + gone.size; for (const q of parts) scene.attach(q.m); pick = { ...view(), parts, cur: null, queue: [], total: all }; back = null; levelAxis = 0; wiping = false; ptr.down = false; if (!parts.length) endPick(); // sve je već smrvljeno
@@ -820,15 +882,85 @@ async function main() {
     if (t3 > F) { P.cur = null; if (P.queue.length) nextShard(); else if (!P.parts.length) endPick(); else save(); }
   };
   const endPick = () => { goHome({ ...(pick as View) }); const b = back; pick = null; rubbleList.push({ ...tileBroken! }); gone.clear(); breakTile(null); tile.x += 0.03; tile.z += 0.05; tile.rot = 0; laid = false; coverage(); go('spread'); back = b; };
+  // ---- krhotine s hrpe u korpu za šutu, šaku po šaku ----
+  interface Dump extends View { m: THREE.Mesh | null; more: { m: THREE.Mesh; d: THREE.Vector3; q: THREE.Quaternion; p0: THREE.Vector3; q0: THREE.Quaternion }[]; g0: THREE.Vector3; gl: THREE.Vector3; q0: THREE.Quaternion; qh: THREE.Quaternion; stage: 'take' | 'carry' | 'drop'; t: number; n: number; stop: boolean }
+  let dump: Dump | null = null, tippedN = 0; const tipped: Broken[] = [];
+  /** Sve što je još na hrpi odmah završi u korpi. */
+  const tipAll = () => { for (const m of [...rubble.children] as THREE.Mesh[]) skip.add(m, true); tipped.push(...rubbleList); clearRubble(); };
+  const nextLoad = (D: Dump) => {
+    // najprije ono što je na vrhu; sitno se pokupi u šaku zajedno
+    const all = [...rubble.children] as THREE.Mesh[], m = D.m = all.sort((a, b) => b.position.y - a.position.y || (b.userData.area as number) - (a.userData.area as number))[0] ?? null; D.t = 0; D.stage = 'take'; D.more = []; if (!m) return; m.updateMatrixWorld(true);
+    const [cx, cz] = m.userData.c, out = a2.set(base.x - m.position.x, 0, base.z - m.position.z).normalize(); let best = -9; for (const [x, z] of m.userData.poly as number[][]) { a1.set(x - cx, 0, z - cz); const v = a3.copy(a1).applyQuaternion(m.quaternion).dot(out); if (v > best) { best = v; D.gl.copy(a1); } } D.gl.multiplyScalar(0.84); D.q0.copy(m.quaternion); D.g0.copy(D.gl).applyQuaternion(m.quaternion).add(m.position);
+    const dir = a3.copy(m.position).sub(D.g0).setY(0); if (dir.lengthSq() < 1e-6) dir.copy(out).negate(); dir.normalize(); D.qh.setFromAxisAngle(a1.set(0, 1, 0).cross(dir), 1.2).multiply(m.quaternion);
+    let sum = m.userData.area as number; if (sum < 0.007) for (const o of all) { if (o === m || D.more.length > 7 || sum + o.userData.area > 0.011 || o.position.distanceTo(m.position) > 0.13) continue; sum += o.userData.area; const i = D.more.length; D.more.push({ m: o, d: new THREE.Vector3((Math.random() - 0.5) * 0.034, -0.012 - 0.0055 * i, (Math.random() - 0.5) * 0.034), q: new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 1.1, Math.random() * 6, (Math.random() - 0.5) * 1.1)), p0: o.position.clone(), q0: o.quaternion.clone() }); }
+  };
+  /** Prazna vreća se zamijeni novom dok se ne gleda. */
+  const newSack = () => { if (room.sack.left > 2.5) return; room.sack.left = SACK; note = { text: 'sack.new', till: now + 6 }; };
+  const startDump = () => { if (busy() || !rubble.children.length) return; dump = { ...view(), m: null, more: [], g0: new THREE.Vector3(), gl: new THREE.Vector3(), q0: new THREE.Quaternion(), qh: new THREE.Quaternion(), stage: 'take', t: 0, n: 0, stop: false }; back = null; levelAxis = 0; wiping = false; ptr.down = false; ui.power(0, 0, 0); note.till = 0; nextLoad(dump); };
+  const endDump = () => { const D = dump!; dump = null; if (!rubble.children.length) { tipped.push(...rubbleList); clearRubble(); note = { text: skip.full > 0.8 ? 'skip.full' : 'skip.done', till: now + 5 }; } goHome({ ...(D as View) }); save(); };
+  const dumpStep = (dt0: number) => {
+    const D = dump!, S = PROPS.skip, dt = dt0, quick = D.n > 2 ? 1.3 : 1.08, m = D.m; prev.copy(hp); if (!m) { endDump(); return; } D.t += dt * quick; const area = Math.min(1, m.userData.area / 0.02), small = 1 - THREE.MathUtils.smoothstep(m.userData.area, 0.0012, 0.004), rim = skip.root.position.y + S.h; let tilt4 = 0;
+    if (D.stage === 'take') {
+      near(D.g0.x, D.g0.z, 0.62, dt); const d = Math.hypot(hp.x - D.g0.x, hp.z - D.g0.z); goal.copy(D.g0); goal.y += 0.002 + Math.min(0.06, d * 0.8); hurdle(goal, 0.07); reach(goal, 17, dt); fingers(0.3 * (1 - area), 0.26 * (1 - area), small, dt, 12); watch(D.g0, D.yaw, 0.6, dt);
+      if (hp.distanceTo(D.g0) < 0.013 || D.t > 3.2) { D.stage = 'carry'; D.t = 0; sound.shard(0.3); if (area > 0.7 && Math.random() < 0.35) sound.grunt(0.3); buzz(10); }
+    } else {
+      const over = D.stage === 'drop', shut = over ? 0 : jerk(D.t / 0.17); if (over) fingers(0.1, 0.08, small, dt, 20); else fingers(shut, 0.55 * shut + 0.42 * jerk((D.t - 0.15) / 0.2), small, dt, 36);
+      const long = Math.max(...(m.userData.poly as number[][]).map(v => Math.hypot(v[0] - m.userData.c[0], v[1] - m.userData.c[1]))), high = rim + 0.05 + long * 1.5, flat4 = Math.hypot(hp.x - S.x, hp.z - S.z), up4 = D.t < 0.2 ? 0.002 : 1; near(S.x, S.z, 0.56, dt); watch(a1.set(S.x, rim * 0.7, S.z), D.yaw, 0.7, dt); tilt4 = 0.25;
+      // najprije ravno gore, pa tek onda prema korpi: komad ne struže po rubu
+      if (up4 < 1) goal.copy(D.g0).setY(D.g0.y + up4); else { goal.set(S.x, high, S.z); if (hp.y < high - 0.06 && flat4 > S.r * 0.5) { const k = clamp((flat4 - S.r - long * 0.7 - 0.05) / Math.max(0.05, flat4), 0, 1) * clamp((hp.y - D.g0.y) / 0.08, 0, 1); goal.x = hp.x + (S.x - hp.x) * k; goal.z = hp.z + (S.z - hp.z) * k; } } reach(goal, over ? 8 : 13, dt);
+      if (!over) {
+        aq.copy(D.q0).slerp(D.qh, jerk((D.t - 0.17) / 0.4)); m.quaternion.copy(aq); m.position.copy(hp).sub(a1.copy(D.gl).applyQuaternion(aq)); const k = jerk(D.t / 0.22); for (const o of D.more) { o.m.position.copy(o.p0).lerp(a1.copy(hp).add(o.d), k); o.m.quaternion.copy(o.q0).slerp(o.q, k); }
+        if (flat4 < 0.045 && hp.y > high - 0.05 || D.t > 4) { D.stage = 'drop'; D.t = 0; for (const o of [m, ...D.more.map(q => q.m)]) { skip.add(o); tippedN++; } D.n++; }
+      } else if (D.t > 0.3) { if (D.stop) endDump(); else nextLoad(D); if (dump && !dump.m) endDump(); }
+    }
+    tip3 += (tilt4 - tip3) * (1 - Math.exp(-dt * 9)); picker.root.position.copy(hp); picker.root.position.y += 0.002; picker.root.rotation.set(-0.12 - tip3, facing(hp.x, hp.z), 0, 'YXZ'); hv.multiplyScalar(0.94);
+  };
+  skip.onLand = k => { sound.shard(0.4 + 0.6 * k); buzz(8); if (k > 0.15) mortar.puff(PROPS.skip.x, skip.root.position.y + 0.16, PROPS.skip.z, 0.03 + 0.05 * k); };
+  /** Je li pokazivač na hrpi krhotina? */
+  const overHeap = (x: number, y: number) => { if (!rubble.children.length || !working() || phase === 'place') return false; const h = aim(x, y, 0.02); return !!h && Math.hypot(h.x - heapAt.x, h.z - heapAt.z) < 0.13; };
+
+  // ---- nivelatori: klipse pod rub, klinovi kroz klipse, a kad se ljepilo stvrdne, čekićem uzduž fuge ----
+  interface Nip extends View { q: Clip[]; wedge: boolean; t: number; beat: number; then: (() => void) | null }
+  let nip: Nip | null = null, kickT = 0, kickAll = 0, clipSms = false; const kicks: Clip[] = [];
+  /** Koliku razliku klin još povuče: ljepilo koje se hvata daje manje. */
+  const pullMax = () => PULL * (1 - 0.6 * clamp((age - 240) / 120, 0, 1));
+  const startNip = (q: Clip[], wedge: boolean, then: Nip['then'] = null) => { if (busy() || !q.length) return; nip = { ...view(), q: [...q], wedge, t: 0, beat: 0, then }; back = null; levelAxis = 0; wiping = false; ptr.down = nudged = false; note.till = 0; ui.power(0, 0, 0); };
+  const takeTile = () => { if (busy()) return; if (inBed().length) { note = { text: 'fish.block', till: now + 5 }; sound.plastic(0.2); return; } clips.plan(); startNip(clips.mine, false, () => go('place')); };
+  const nipStep = (dt: number) => {
+    const N = nip!, c = N.q[0], { wedge } = N, k = tail(c), A = 0.36, B = 0.2, E = A + (wedge ? 2 * B : B), grip = wedge ? TAIL : 0, h = wedge ? 0.0095 : 0.0215; near(c.x, c.z, 0.6, dt); prev.copy(hp);
+    const at = (s: number) => a1.set(c.x + k.x * (grip + s), TOP + h + 0.05 * (1 - jerk(N.t / A)), c.z + k.z * (grip + s)), from4 = wedge ? 0.034 : 0.045;
+    if (N.t < A && N.t + dt >= A && hp.distanceTo(at(from4)) > 0.022) N.t = A - dt * 1.01; N.t += dt; const t4 = N.t;
+    // klin ide u dva poteza, klipsa u jednom
+    at(t4 < A ? from4 : wedge ? 0.034 - 0.02 * jerk((t4 - A) / (B * 0.7)) - 0.014 * jerk((t4 - A - B) / (B * 0.7)) : 0.045 * (1 - jerk((t4 - A) / (B * 0.85)))); if (t4 < A) reach(goal.copy(a1), 19, dt); else hp.lerp(a1, 1 - Math.exp(-dt * 50));
+    const free4 = t4 > E; fingers(free4 ? 0.35 : 0.86, free4 ? 0.3 : 0.84, 0.5, dt, 24); if (!free4 && t4 > 0.1 && !c.gone) (c.held ??= new THREE.Vector3()).set(hp.x - k.x * (wedge ? TAIL - SEAT : 0), hp.y - h, hp.z - k.z * (wedge ? TAIL - SEAT : 0));
+    if (wedge && N.beat === 0 && t4 > A + B * 0.6) { N.beat = 1; sound.tick(); sound.plastic(0.12); buzz(8); }
+    if (wedge && N.beat === 1 && t4 > A + B * 1.55) {
+      N.beat = 2; const e = Math.abs(clips.gap(c, tile)), m = pullMax(); c.n = 1; c.held = null; buzz(14);
+      if (e > m) { clips.pop(c, bits, c.a ? 1 : -1, 0.5); sound.crack(); sound.plastic(0.7); note = { text: 'clip.snap', till: now + 7, v: { v: mm(e), m: mm(m) } }; if (!clipSms) { clipSms = true; tell('sms.clip'); } N.q.length = 1; }
+      else { clips.hold(tile); adhesive.squeeze(tile); info = adhesive.info(tile); sound.tick(); sound.plastic(0.2); }
+    }
+    if (!wedge && t4 >= E && c.set < 1) { c.set = 1; c.held = null; sound.plastic(0.1); sound.tick(); buzz(8); }
+    if (t4 > E) hp.y += dt * 0.25;
+    picker.root.position.copy(hp); picker.root.position.y += 0.002; picker.root.rotation.set(-0.12, facing(hp.x, hp.z), 0, 'YXZ'); watch(a2.set(c.x, TOP, c.z), N.yaw, 0.4, dt); hv.multiplyScalar(0.9); sound.scrape(0, 0);
+    if (t4 > E + 0.09) { N.q.shift(); N.t = N.beat = 0; if (!N.q.length) { goHome({ ...(N as View) }); const b = back; nip = null; if (N.then) { N.then(); back = b; } else save(); } }
+  };
+  /** Udarac uzduž fuge: klipsa se odlomi na oslabljenom mjestu, a klin odleti. */
+  const kick = (c: Clip, power: number) => { const v = c.a ? hv.x : hv.z; clips.pop(c, bits, Math.abs(v) > 0.15 ? Math.sign(v) : c.a ? 1 : -1, power); swingV = 1; sound.tick(); sound.plastic(0.3 + 0.4 * power); sound.tap(power * 0.4, 0.95); buzz(16); tire += 0.008; };
+  /** Klinovi koji su na redu za odbijanje; čekić ih može i samo pomesti u prolazu. */
+  const kickStep = (dt: number) => {
+    const K = kicks[0]; if (K) { kickT += dt; aimP.x = K.x; aimP.z = K.z; const ok = Math.hypot(hp.x - K.x, hp.z - K.z) < 0.045; if (K.gone || ok || kickT > 6) { kicks.shift(); kickT = 0; if (!K.gone) kick(K, 0.4 + 0.3 * Math.random()); if (!kicks.length) save(); } }
+    else if (phase === 'knock' && ptr.down && !looking && Math.hypot(hv.x, hv.z) > 0.25) { const c = clips.near(hp.x, hp.z, 0.034); if (c) kick(c, clamp(Math.hypot(hv.x, hv.z) * 0.6, 0.3, 1)); }
+  };
+  const kickNext = () => { let best: Clip | null = null, d = 1e9; const L = kicks[kicks.length - 1] ?? hp; for (const c of clips.floor) { const q = Math.hypot(c.x - L.x, c.z - L.z); if (!kicks.includes(c) && q < d) { d = q; best = c; } } if (best) kicks.push(best); };
 
   // ---- pauza: boca ili cigareta ----
-  interface Rest extends View { kind: 'drink' | 'smoke'; t: number; beat: number; stop: boolean; puff: number; wisp: number; left: number; ash: number }
-  let rest: Rest | null = null, drunk = 0; const btl = room.bottle.group, bHome = btl.position.clone(), bQ = btl.quaternion.clone(), stubs: number[][] = [], stubG = new THREE.Group(); scene.add(stubG);
-  const bottleLook = () => { const J = room.bottle.juice, h = Math.max(0.002, 0.165 * (1 - drunk)); J.scale.y = h; J.position.y = 0.006 + h / 2; J.visible = drunk < 0.98; };
+  interface Rest extends View { /** visina na koju se boca digne iznad ostalih */ beat3?: number; kind: 'drink' | 'smoke' | 'gem' | 'food' | 'move'; t: number; beat: number; stop: boolean; puff: number; wisp: number; left: number; ash: number; /** čik ide na krpu */ lay?: boolean; from?: THREE.Vector3; /** gdje je žar bio u prošlom koraku */ tip?: THREE.Vector3 }
+  let rest: Rest | null = null, drunk = 0; const btl = room.bottle.group, bHome = bar.things.btl.p, bQ = new THREE.Quaternion(), stubs: number[][] = [], stubG = new THREE.Group(); scene.add(stubG);
+  const bottleLook = () => { bar.soda.litres = SODA * (1 - drunk); };
   const addStub = (x: number, z: number, a: number) => { const c = makeCig(); c.set(0.02, 0); c.root.rotation.set(Math.PI / 2 - 0.05, a, 0, 'YXZ'); c.root.position.set(x, 0.0045, z); stubG.add(c.root); stubs.push([x, z, a]); water.spot(x + Math.sin(a) * 0.03, 0, z + Math.cos(a) * 0.03, 0.012, 0.5, 1e6); };
   const clearStubs = () => { stubG.clear(); stubs.length = 0; };
   // ---- skrivene šale ----
-  const eggs = new Eggs(raw => { ui.sms(raw); sound.ding(); smsAt = Math.max(smsAt, now + 14); }); water.bucket.add(eggs.duck); let canHit = 0, golden = false, actAt = 0; const canRot = room.can.rotation.x;
+  const eggs = new Eggs(raw => { ui.sms(raw); sound.ding(); smsAt = Math.max(smsAt, now + 14); }); water.bucket.add(eggs.duck); let canHit = 0, golden = false, goldSay = false, actAt = 0; const canRot = room.can.rotation.x;
   const overIt = (o: THREE.Object3D) => o.visible && ray.intersectObject(o, true)[0];
   const egg = (x: number, y: number) => {
     nd.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(nd, cam); if (tool && hp.distanceTo(cam.position) < 0.1) return false;
@@ -837,36 +969,391 @@ async function main() {
     if (overIt(room.tag)) { sound.tap(0.15, 1); if (eggs.knock('tag', 3, now)) eggs.say('egg.tag'); return true; }
     return false;
   };
-  ui.onTop.version = () => { sound.start(); sound.click(); if (golden || !eggs.knock('gold', 7, performance.now() / 1000)) return; golden = true; trowel.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.metalness === 1) { m.color.setHex(0xffb52e); m.needsUpdate = true; } }); sound.good(); eggs.say('egg.gold'); };
+  ui.onTop.version = () => { sound.start(); sound.click(); if (golden || !eggs.knock('gold', 7, performance.now() / 1000)) return; golden = true; trowel.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.metalness === 1) { m.color.setHex(0xffb52e); m.needsUpdate = true; } }); sound.good(); goldSay = true; };
   for (const k of ['pointerdown', 'keydown', 'wheel'] as const) addEventListener(k, () => { actAt = now; }, { passive: true });
   const eggStep = (dt: number) => {
     eggs.update(dt, now, water.level, !!dunk); if (canHit > 0.01) { canHit *= Math.exp(-dt * 5); room.can.rotation.x = canRot + 0.05 * canHit * Math.sin(now * 46); }
     if (working() && now - actAt > 75) { actAt = now + 420; eggs.say('egg.idle'); }
   };
-  const overPause = (x: number, y: number): 'drink' | 'smoke' | null => { nd.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(nd, cam); return ray.intersectObject(btl, true).length ? 'drink' : ray.intersectObject(room.cigs, true).length ? 'smoke' : null; };
-  const startRest = (kind: 'drink' | 'smoke') => { breakMenu = false; if (busy()) return; if (kind === 'drink' && drunk > 0.95) { note = { text: 'rest.empty', till: now + 4 }; return; } rest = { ...view(), kind, t: 0, beat: 0, stop: false, puff: 0, wisp: 0, left: 1, ash: 0 }; back = null; wiping = false; levelAxis = 0; ptr.down = false; if (kind === 'smoke') cig.set(1, 0); };
+  const startRest = (kind: 'drink' | 'smoke' | 'gem' | 'food') => {
+    breakMenu = false; if (busy()) return; const G4 = bar.things; if (kind === 'drink' ? G4.btl.gone : kind === 'gem' && (G4.glass.gone || G4.jug.gone)) { cut(() => { tidyThings(false, body); note = { text: 'bar.new', till: now + 5 }; startRest(kind); }); return; }
+    if (rag.burning) { startDouse(); return; } if (kind === 'drink' && drunk > 0.95) { note = { text: 'rest.empty', till: now + 4 }; return; } rest = newRest(kind); if (kind === 'gem') gem = newGem(); if (kind === 'food') eat = newEat(); back = null; wiping = false; levelAxis = 0; ptr.down = false; if (kind === 'smoke') cig.set(1, 0); };
   /** Šaka oko dršcaste stvari: os Y prati predmet, zapešće gleda prema ramenu. */
-  const GRIP = 0.14, wrap = (p: THREE.Vector3, axis: THREE.Vector3, who: Tool = fist) => { a3.copy(base).sub(p); a3.addScaledVector(axis, -a3.dot(axis)); if (a3.lengthSq() < 1e-6) a3.set(0, 0, 1); a3.normalize(); who.root.quaternion.setFromRotationMatrix(am.makeBasis(new THREE.Vector3().crossVectors(axis, a3), axis, a3)); };
+  let aimTwist = 0, twistTo = 0; const GRIPB = GRIP.btl, wrap = (p: THREE.Vector3, axis: THREE.Vector3, who: Tool = fist) => { a3.copy(base).sub(p); a3.addScaledVector(axis, -a3.dot(axis)); if (a3.lengthSq() < 1e-6) a3.set(0, 0, 1); a3.normalize(); if (who === grasp && aimTwist) a3.applyAxisAngle(axis, aimTwist); who.root.quaternion.setFromRotationMatrix(am.makeBasis(new THREE.Vector3().crossVectors(axis, a3), axis, a3)); };
   const camPt = (x: number, y: number, z: number, out: THREE.Vector3) => out.set(x, y, z).applyQuaternion(cam.quaternion).add(cam.position);
+  /** Priđi raširenom šakom s desne strane, primakni dlan i tek onda stisni prste. Gotovo je kad `t` dođe do 0,7. */
+  const SIDE = 0.012; const reachPts: Record<string, Float32Array> = {};
+  /** Ostale stvari na hrpi kao prepreke. */
+  const posts = (T: Thing) => things.filter(o => o !== T && !o.gone && o.h > 0.03).flatMap(o => o.key === 'gablec' ? [-0.066, 0, 0.066].map(k => ({ x: o.p.x + k * Math.cos(o.rot), z: o.p.z - k * Math.sin(o.rot), r: 0.046, top: o.p.y + food.tall })) : [{ x: o.p.x, z: o.p.z, r: o.r, top: o.p.y + o.h }]);
+  const twistAt = (T: Thing, x: number, y: number, z: number, grip: number) => { const o0 = grasp.open; if (!reachPts[T.key]) { grasp.open = 1; reachPts[T.key] = handPoints(grasp.root, 14); grasp.open = o0; } return clearTwist(reachPts[T.key], x, y + grip, z, facing(x, z), SIDE, posts(T)); };
+  /** Koliko visoko mora biti dno predmeta `T` na putu do cilja. */
+  const over = (T: Thing, to: THREE.Vector3, grip: number, r = T.r) => Math.max(T.p.y + 0.02, overTop(hp.x, hp.z, to.x, to.z, hp.y - grip, r + 0.03, posts(T)) + 0.012) + grip;
+  /** Iznad svega pokraj čega se spušta raširena šaka, a iznad same boce prsti prolaze oko nje. */
+  const crest = (T: Thing, x: number, z: number) => { let y = T.p.y + T.h; for (const o of posts(T)) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.13) y = Math.max(y, o.top); return y + 0.05; };
+  /** Raširena šaka dođe iznad boce, spusti se oko nje, primakne dlan i tek onda stisne prste. Gotovo je kad `t` dođe do 0,7. */
+  const seize = (R: { t: number; puff: number }, home: THREE.Vector3, grip: number, yaw0: number | null, dt: number) => {
+    const T = things.find(o => o.p === home)!, g = R.puff; if (g === 0 && R.t === 0) aimTwist = twistTo = twistAt(T, home.x, home.y, home.z, grip); goal.copy(home); goal.y += grip; wrap(goal, a2.set(0, 1, 0), grasp); a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion); goal.addScaledVector(a4, SIDE * (1 - jerk(g / 0.4))); grasp.open = 1 - jerk((g - 0.3) / 0.7);
+    if (g === 0) { const at = goal.y, d = Math.hypot(hp.x - goal.x, hp.z - goal.z); if (d > 0.006) { goal.y = crest(T, home.x, home.z) + 0.02; if (hp.y < goal.y - 0.05 && d > 0.02) { goal.x = hp.x; goal.z = hp.z; } } reach(goal, d > 0.006 ? 13 : 11, dt); if (Math.hypot(hp.x - goal.x, hp.z - goal.z, hp.y - at) < 0.006) R.puff = 0.001; } else { R.puff += dt / 0.4; hp.lerp(goal, 1 - Math.exp(-dt * 30)); hv.set(0, 0, 0); }
+    R.t = R.puff >= 1 ? 0.7 : Math.min(0.69, R.t + dt); grasp.root.position.copy(hp); wrap(hp, a2.set(0, 1, 0), grasp); if (yaw0 !== null) watch(home, yaw0, 0.8, dt);
+  };
+  /** Prsti se rašire, dlan se odmakne, a šaka ode ravno gore i iz kadra. */
+  const unhand = (T: Thing, t3: number, dt: number, exit = true) => {
+    grasp.open = jerk(t3 / 0.26); a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion); if (t3 > 0.26) { const y = crest(T, T.p.x, T.p.z); if (hp.y < y - 0.02) goal.set(T.p.x + a4.x * SIDE, y + 0.02, T.p.z + a4.z * SIDE); else if (exit) camPt(0.3, -0.33, -0.24, goal); else goal.copy(hp); if (exit) goal.y = Math.max(goal.y, y, overTop(hp.x, hp.z, goal.x, goal.z, 9, 0.12, posts(T)) + 0.07); reach(goal, 12, dt); } else { hp.lerp(goal.set(T.p.x + a4.x * SIDE, hp.y, T.p.z + a4.z * SIDE), 1 - Math.exp(-dt * 14)); hv.set(0, 0, 0); }
+    grasp.root.position.copy(hp); return t3 > 0.3 && (exit ? camPt(0.3, -0.33, -0.24, e4).setY(goal.y).distanceTo(hp) < 0.05 : hp.y > crest(T, T.p.x, T.p.z) - 0.02) || t3 > 1.6;
+  }, e4 = new THREE.Vector3(), enter = () => { camPt(0.3, -0.33, -0.24, hp); hp.y = Math.max(hp.y, room.top + 0.12); hv.set(0, 0, 0); };
   const drinkStep = (dt: number) => {
     const R = rest!, damp = (q: number) => 1 - Math.exp(-dt * q), G = person.grip; if (R.t < 0.7) near(bHome.x, bHome.z, 0.74, dt); prev.copy(hp);
-    if (R.t < 0.7) {
-      // priđi raširenom šakom s desne strane boce, primakni dlan i tek onda stisni prste
-      const g = R.puff; goal.copy(bHome); goal.y += GRIP; wrap(goal, a2.set(0, 1, 0), grasp); a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion); goal.addScaledVector(a4, 0.115 * (1 - jerk(g / 0.62))); grasp.open = 1 - jerk((g - 0.62) / 0.38);
-      if (g === 0) { goal.y += 0.05 * (1 - jerk(R.t / 0.5)); goal.z += 0; reach(goal, 15, dt); a3.set(hp.x - base.x, 0, hp.z - base.z); const al = a3.dot(fwd), la = a3.dot(right); hp.addScaledVector(fwd, Math.max(0, Math.sqrt(Math.max(0, 0.4 * 0.4 - la * la)) - al)); /* ispred prsa, ne kroz njih */ if (R.t > 0.35 && hp.distanceTo(goal) < 0.02) R.puff = 0.001; } else { R.puff += dt / 0.42; hp.lerp(goal, damp(30)); hv.set(0, 0, 0); }
-      R.t = R.puff >= 1 ? 0.7 : Math.min(0.69, R.t + dt); grasp.root.position.copy(hp); wrap(hp, a2.set(0, 1, 0), grasp); watch(bHome, R.yaw, 0.8, dt); return;
-    }
+    if (R.t < 0.7) { seize(R, bHome, GRIPB, R.yaw, dt); return; }
     R.t += dt; const t3 = R.t;
     if (R.beat === 0) { R.beat = 1; sound.plastic(0.12); btl.parent!.updateMatrixWorld(); }
-    const chest = jerk((t3 - 0.7) / 0.85) * (1 - jerk((t3 - 5.2) / 0.95)), mouth = jerk((t3 - 2.15) / 0.65) * (1 - jerk((t3 - 4.55) / 0.55)); a1.copy(bHome); a1.y += 0.03 * Math.sin(Math.PI * chest); a2.set(body.x, 0, body.z).addScaledVector(fwd, 0.33).addScaledVector(right, 0.06); a2.y = body.h - 0.4; a1.lerp(a2, chest); const axis = new THREE.Vector3(0, 1, 0); camPt(0.0, -0.062, -0.052, a2); const ax2 = new THREE.Vector3(0.12, -0.2 - 0.12 * Math.sin(Math.max(0, t3 - 2.8) * 1.4), 0.95).normalize().applyQuaternion(cam.quaternion); axis.lerp(ax2, mouth).normalize(); a2.addScaledVector(ax2, -0.292); a1.lerp(a2, mouth); btl.position.copy(a1); btl.quaternion.setFromUnitVectors(a2.set(0, 1, 0), axis).multiply(bQ); hp.copy(a1).addScaledVector(axis, GRIP); wrap(hp, axis, grasp); grasp.open = jerk((t3 - 6.15) / 0.2); if (t3 > 6.3) hp.addScaledVector(a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion), 0.13 * jerk((t3 - 6.3) / 0.35)); grasp.root.position.copy(hp); hv.set(0, 0, 0);
+    const high = R.beat3 ??= Math.max(0.03, overTop(bHome.x, bHome.z, body.x + 0.33 * fwd.x + 0.06 * right.x, body.z + 0.33 * fwd.z + 0.06 * right.z, bHome.y, 0.075, posts(bar.things.btl)) + 0.012 - bHome.y), chest = jerk((t3 - 1.0) / 0.6) * (1 - jerk((t3 - 5.15) / 0.6)), mouth = jerk((t3 - 2.15) / 0.65) * (1 - jerk((t3 - 4.55) / 0.55)); aimTwist *= 1 - damp(chest > 0 ? 4 : 0); if (t3 > 5.2) aimTwist = 0; a1.copy(bHome); a2.set(body.x, 0, body.z).addScaledVector(fwd, 0.33).addScaledVector(right, 0.06); a2.y = body.h - 0.4; a1.lerp(a2, chest); a1.y = Math.max(a1.y, bHome.y + high * jerk((t3 - 0.7) / 0.4) * (1 - jerk((t3 - 5.7) / 0.42))); const axis = new THREE.Vector3(0, 1, 0); camPt(0.0, -0.062, -0.052, a2); const ax2 = new THREE.Vector3(0.12, -0.2 - 0.12 * Math.sin(Math.max(0, t3 - 2.8) * 1.4), 0.95).normalize().applyQuaternion(cam.quaternion); axis.lerp(ax2, mouth).normalize(); a2.addScaledVector(ax2, -0.292); a1.lerp(a2, mouth); btl.position.copy(a1); btl.quaternion.setFromUnitVectors(a2.set(0, 1, 0), axis).multiply(bQ); hp.copy(a1).addScaledVector(axis, GRIPB); wrap(hp, axis, grasp); grasp.open = jerk((t3 - 6.15) / 0.2); if (t3 > 6.3) hp.addScaledVector(a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion), 0.13 * jerk((t3 - 6.3) / 0.35)); grasp.root.position.copy(hp); hv.set(0, 0, 0);
     // lijeva odvrne čep pa ga vrati
     const cp = t3 < 2.3 ? jerk((t3 - 1.3) / 0.35) * (1 - jerk((t3 - 1.95) / 0.3)) : jerk((t3 - 5.0) / 0.2) * (1 - jerk((t3 - 5.35) / 0.2)); G.k = cp; if (cp > 0) { G.p.copy(a1).addScaledVector(axis, 0.331 + 0.24 * (1 - cp)).addScaledVector(right, -0.02); G.yaw = facing(G.p.x, G.p.z) - 0.6 + 0.5 * Math.sin(t3 * 14) * cp; } if (t3 > 1.8 && R.beat === 1) { R.beat = 2; sound.fizz(); } room.bottle.cap.visible = t3 < 1.8 || t3 > 5.3;
-    if (t3 > 2.85 && t3 < 4.5 && t3 > 2.85 + (R.beat - 2) * 0.52) { R.beat++; sound.gulp(); drunk = Math.min(1, drunk + 0.035); bottleLook(); tire = Math.max(0.05, tire - 0.13); buzz(8); }
+    if (t3 > 2.85 && t3 < 4.5 && t3 > 2.85 + (R.beat - 2) * 0.52) { R.beat++; sound.gulp(); drunk = Math.min(1, drunk + 0.035); promil = Math.max(0, promil - 0.012); bottleLook(); tire = Math.max(0.05, tire - 0.13); buzz(8); }
     const look = 0.12 * mouth; body.pitch += ((mouth > 0.05 ? look : -0.35) - body.pitch) * damp(mouth > 0.05 ? 4 : 2.5); if (t3 > 5.2) watch(bHome, R.yaw, 0.6, dt);
     if (t3 > 4.75 && R.beat < 20) { R.beat = 20; if (Math.random() < 0.45) sound.burp(); else sound.sigh(1); }
     if (t3 > 6.15 && R.beat < 30) { R.beat = 30; btl.position.copy(bHome); btl.quaternion.copy(bQ); sound.plastic(0.15); } if (t3 > 6.15) { btl.position.copy(bHome); btl.quaternion.copy(bQ); }
     if (t3 > 6.68) { G.k = 0; goHome({ ...(R as View) }); rest = null; save(); }
   };
+  // ---- stvari s hrpe: kutija cigareta, boca, čaša i vrč ----
+  const things = Object.values(bar.things), SODA = bar.soda.cap * 0.93, seat = (x: number, z: number, r: number) => { let y = groundAt(x, z); for (let a = 0; a < 6; a++) y = Math.max(y, groundAt(x + Math.cos(a * 1.047) * r * 0.8, z + Math.sin(a * 1.047) * r * 0.8)); return y; };
+  const putThing = (T: Thing) => { const S = PROPS.stack; T.p.set(T.on ? S.x + T.x : T.x, 0, T.on ? S.z + T.z : T.z); T.p.y = T.on ? room.top : seat(T.p.x, T.p.z, T.r); T.group.position.copy(T.p); T.group.quaternion.setFromAxisAngle(UP, T.rot); if (T.key === 'btl') bQ.copy(T.group.quaternion); if (T.key === 'gablec') food.rest(); standAt(T.key, T.p, T.h, T.rot, T.gone || pinchy(T.key) && T.on); };
+  const placeThings = () => { things.forEach(putThing); bar.grease.place(PROPS.stack.x, PROPS.stack.z, room.top, (x, z) => seat(x, z, 0.03)); };
+  /** Najbliže mjesto na kojem stvar može stajati. Pločica koja se upravo slaže nije polica. */
+  const landing = (T: Thing, x: number, z: number) => {
+    const S = PROPS.stack, r = T.r, p = { x, z }, on = Math.abs(x - S.x) < 0.2 && Math.abs(z - S.z) < 0.2; let moved = 0;
+    const circ = (cx: number, cz: number, m: number) => { const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d >= m) return; moved += m - d; const k = d > 1e-5 ? m / d : 0; p.x = cx + (k ? dx * k : m); p.z = cz + dz * k; };
+    const box = (cx: number, cz: number, hx: number, hz: number) => { const nx = clamp(p.x, cx - hx, cx + hx), nz = clamp(p.z, cz - hz, cz + hz), d = Math.hypot(p.x - nx, p.z - nz); if (d >= r) return; if (d > 1e-5) { moved += r - d; p.x = nx + (p.x - nx) / d * r; p.z = nz + (p.z - nz) / d * r; return; } moved += r; const ox = hx - Math.abs(p.x - cx), oz = hz - Math.abs(p.z - cz); if (ox < oz) p.x = cx + Math.sign(p.x - cx || 1) * (hx + r); else p.z = cz + Math.sign(p.z - cz || 1) * (hz + r); };
+    const wall = (x0: number, x1: number, z0: number, z1: number) => { const a = p.x, b = p.z; p.x = clamp(a, x0 + r, x1 - r); p.z = clamp(b, z0 + r, z1 - r); moved += Math.abs(a - p.x) + Math.abs(b - p.z); };
+    for (let k = 0; k < 9; k++) {
+      moved = 0; for (const O of things) if (O !== T && !O.gone && O.on === on) circ(O.p.x, O.p.z, r + O.r + 0.004);
+      if (on) wall(S.x - 0.2, S.x + 0.2, S.z - 0.2, S.z + 0.2); else {
+        box(S.x, S.z, 0.206, 0.206); box(PROPS.bag.x, PROPS.bag.z, 0.11, 0.21); if (!after()) box(TARGET[0], TARGET[1], PIECE.hx + 0.004, PIECE.hz + 0.004); if (!radio.broken) box(room.radio.group.position.x, room.radio.group.position.z, 0.142, 0.08); if (backTile.visible) box(backTile.position.x, backTile.position.z, 0.225, 0.225);
+        for (const c of clips.wedged) circ(c.x, c.z, r + 0.035); for (const [a, b] of old.spots()) circ(a, b, r + 0.012); for (const B of tubs()) circ(B.x, B.z, B.r + r + 0.006); if (rubble.children.length) circ(heapAt.x, heapAt.z, 0.13 + r); circ(body.x, body.z, 0.17 + r); wall(0.006, 2.394, 0.006, HALL.end - 0.06);
+      } if (moved < 1e-4) break;
+    } return { x: p.x, z: p.z, on, ok: moved < 0.002, y: on ? room.top : seat(p.x, p.z, r) };
+  };
+  /** Prije sljedećeg koraka: razbijeno se pomete i zamijeni, a što smeta poslu vrati se na hrpu. */
+  const tidyThings = (all: boolean, K: { x: number; z: number }) => {
+    if (sponge === ragT) dropRag(false); if (rag.char > 0.03 && !rag.burning) { bar.things.krpa.gone = true; other.dirt = 0; other.soak = 0.03; } bar.face(K.x - PROPS.stack.x, K.z - PROPS.stack.z); const got = bar.renew(); if (got.includes('btl')) { drunk = 0; bottleLook(); } for (const T of things) { putThing(T); if (T.on) continue; const L = landing(T, T.x, T.z); if (all || !L.ok || L.on || Math.hypot(L.x - T.x, L.z - T.z) > 0.004 || Math.hypot(T.x - K.x, T.z - K.z) < 0.34 || Math.hypot(T.x - K.x, T.z - K.z) > 1.5) bar.sendHome(T.key); }
+    placeThings(); if (things.some(a => a.on && things.some(b => b !== a && b.on && Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r))) for (const T of things) if (T.on) bar.sendHome(T.key);
+    placeThings(); return got;
+  };
+  /** Što je pod pokazivačem; prst smije i malo promašiti. */
+  const overThing = (x: number, y: number, wide = false): Key | null => { for (const [a, b] of wide ? [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]] : [[0, 0]]) { nd.set((x + a) / innerWidth * 2 - 1, 1 - (y + b) / innerHeight * 2); ray.setFromCamera(nd, cam); let best: Key | null = null, d = 1e9; for (const T of things) { if (T.gone) continue; const h = ray.intersectObject(T.group, true)[0]; if (h && h.distance < d) { d = h.distance; best = T.key; } } if (best) return best; } return null; };
+  const spill = (p: THREE.Vector3, l: number) => { if (l < 0.004) return; const R = 0.04 + 0.13 * Math.sqrt(l), at = (x: number, z: number) => bar.debris.ground(x, z); for (let i = Math.min(30, 5 + Math.round(l * 45)); i > 0; i--) { const a = Math.random() * 6.28, d = R * Math.sqrt(Math.random()), x = clamp(p.x + Math.cos(a) * d, 0.02, 2.38), z = Math.max(0.02, p.z + Math.sin(a) * d); water.spot(x, at(x, z), z, 0.02 + 0.045 * Math.random() * Math.sqrt(0.2 + l), 0.42, 150 + 60 * Math.random()); } for (let i = Math.min(26, 6 + Math.round(l * 50)); i > 0; i--) { const a = Math.random() * 6.28, v = 0.3 + 0.8 * Math.random(); water.drop(p.x + Math.cos(a) * 0.03, p.y + 0.03 + 0.06 * Math.random(), p.z + Math.sin(a) * 0.03, Math.cos(a) * v, 0.4 + 0.7 * Math.random(), Math.sin(a) * v, 0.0012 + 0.0016 * Math.random()); } };
+  /** Udarac u stvar: slab je samo zazveči, a jači razbije staklo i prolije što je unutra. */
+  const hitThing = (T: Thing, power: number, x: number, z: number) => {
+    if (T.key === 'cigs') { T.group.scale.y = Math.max(0.28, T.group.scale.y * (1 - 0.6 * power)); sound.plastic(0.1); buzz(10); return; }
+    if (T.key === 'krpa') { rag.mash(power); sound.flop(other.soak); if (other.soak > 0.4) spill(T.p, 0.02); buzz(10); return; }
+    if (T.key === 'slices') { bar.slices.mash(power); sound.plop(); buzz(12); return; }
+    // kruh se samo spljošti
+    if (T.key === 'gablec') { if (food.eaten) { sound.paper(0.6); return; } food.flatten(0.15 + power * 0.75); T.h = food.tall; putThing(T); food.crumb(a1.set(T.p.x, T.p.y + 0.03, T.p.z), 10 + Math.round(26 * power), 0.3 * power, 0.05); sound.plop(); sound.paper(0.8); buzz(18); if (power > 0.4 && now > glassAt) { glassAt = now + 12; tell('sms.squash'); } save(); return; }
+    if (power < 0.28) { sound.clink(0.8); buzz(10); if (!T.on) { const dx = T.p.x - x, dz = T.p.z - z, d = Math.hypot(dx, dz) || 1, L = landing(T, T.x + dx / d * 0.05 * power, T.z + dz / d * 0.05 * power); if (L.ok && !L.on) { T.x = L.x; T.z = L.z; putThing(T); } } return; }
+    const l = bar.shatter(T.key, x, z, power); if (T.key === 'btl') drunk = 1; putThing(T); sound.glass(); sound.crack(); window.setTimeout(() => sound.shard(0.8), 130); buzz(35); spill(T.p, l); if (now > glassAt) { glassAt = now + 12; tell(T.key === 'beer' ? 'sms.spill' : 'sms.glass'); } save();
+  };
+  let glassAt = 0, clinkAt = 0, blow: { T: Thing; power: number; at: number } | null = null;
+  /** Vani od `d`: stvar koju alat na (x, z) dodiruje. Ono na hrpi je izvan dohvata alata. */
+  const touching = (x: number, z: number, d: number) => things.find(T => !T.gone && Math.hypot(T.p.x - x, T.p.z - z) - T.r < (T.on || pinchy(T.key) ? 0 : d));
+
+  /** Stvar u šaci, `axis` je njezina uspravna os. */
+  let holdYaw = 0; const inHand = (T: Thing, axis: THREE.Vector3, grip: number) => { aimTwist += (twistTo - aimTwist) * 0.07; wrap(hp, axis, grasp); a4.set(0, 0, 1).applyQuaternion(grasp.root.quaternion); const hy = Math.atan2(a4.x, a4.z), dy4 = Math.atan2(Math.sin(hy - holdYaw), Math.cos(hy - holdYaw)); holdYaw = hy; if (axis.y > 0.95 && Math.abs(dy4) < 0.2) T.rot += dy4; /* boca se okreće zajedno sa šakom */ grasp.root.position.copy(hp); T.group.position.copy(hp).addScaledVector(axis, -grip); T.group.quaternion.setFromUnitVectors(UP, axis).multiply(rq.setFromAxisAngle(UP, T.rot)); };
+  /** Prvo gore, pa u stranu, pa dolje. */
+  const rise = (to: THREE.Vector3, y: number) => { const d = Math.hypot(hp.x - to.x, hp.z - to.z); if (d < 0.025) return; if (hp.y < y - 0.025) { to.x = hp.x; to.z = hp.z; to.y = y; } else to.y = Math.max(to.y, y); };
+  /** Šaka popusti i odmakne se. */
+  const letGo = (t3: number, dt: number) => { grasp.open = jerk(t3 / 0.2); if (t3 > 0.14) hp.addScaledVector(a4.set(1, 0, 0).applyQuaternion(grasp.root.quaternion), 0.5 * dt); grasp.root.position.copy(hp); return t3 > 0.42; };
+  const jugGrip = (yaw3: number, tilt: number, out: THREE.Vector3) => out.copy(GRIP.jug).applyQuaternion(aq.setFromEuler(ae.set(0, yaw3, tilt, 'YXZ')));
+  /** Koliko prsti smiju biti otvoreni kad je šaka još `k` puta do ručke, a da ne uđu u staklo. */
+  const hookOpen = (k: number) => clamp(0.06 + 1.45 * k, 0, 1) * (k > 0 ? 1 : 0);
+  /** Otvorena šaka priđe ručki vrča i stisne je. */
+  const grabJug = (S: { t: number; puff: number }, dt: number) => {
+    const J = bar.things.jug, k = 1 - jerk(S.puff / 0.95), c = Math.cos(J.rot), s = Math.sin(J.rot); goal.copy(J.p).add(jugGrip(J.rot, 0, a1)); goal.x += (c * 0.07 + s * 0.03) * k; goal.z += (-s * 0.07 + c * 0.03) * k; hook.open = hookOpen(k); S.t += dt; if (S.puff === 0) { const gx = goal.x, gz = goal.z; if (Math.hypot(hp.x - gx, hp.z - gz) > 0.02) { const top3 = Math.max(crest(J, J.p.x, J.p.z), overTop(hp.x, hp.z, gx, gz, 9, 0.11, posts(J)) + 0.08); if (hp.y < top3 - 0.03) goal.set(hp.x, top3 + 0.02, hp.z); else goal.y = top3; } }
+    if (S.puff === 0) { goal.y += 0.05 * (1 - jerk(S.t / 0.5)); reach(goal, 15, dt); if (S.t > 0.3 && hp.distanceTo(goal) < 0.02 && hp.y < J.p.y + 0.16) S.puff = 0.001; } else { S.puff += dt / 0.45; hp.lerp(goal, 1 - Math.exp(-dt * 30)); hv.set(0, 0, 0); }
+    hook.root.position.copy(hp); hook.root.rotation.set(0, J.rot, 0, 'YXZ'); return S.puff >= 1;
+  };
+  const holdJug = (yaw3: number, tilt: number) => { const g = bar.things.jug.group; jugGrip(yaw3, tilt, a1); g.quaternion.copy(aq); g.position.copy(hp).sub(a1); hook.root.quaternion.copy(aq); hook.root.position.copy(hp); };
+  const freeJug = (t3: number, dt: number) => { const J = bar.things.jug, k = jerk(t3 / 0.4), c = Math.cos(J.rot), s = Math.sin(J.rot); hook.open = hookOpen(k); if (t3 < 0.42) { hp.copy(J.p).add(jugGrip(J.rot, 0, a1)); hp.x += (c * 0.07 + s * 0.03) * k; hp.z += (-s * 0.07 + c * 0.03) * k; } else hp.y += dt * 0.8; hook.root.position.copy(hp); return t3 > (gem ? 0.8 : 0.5); };
+
+  // ---- krpa: uzmi, obriši, odloži, zapali i ugasi ----
+  let lay: { t: number; then: () => void } | null = null, douse: View & { t: number; beat: number; l: number } | null = null, ragFall = 0, ragV = 0, wrung = false, ashed = false;
+  const restRag = () => { const T = bar.things.krpa; rag.pose(0, T.on ? { x: T.x, z: T.z, rot: T.rot } : null); T.h = 0.012 + rag.peak * 0.4; if (other.soak > 0.35) for (let i = 0; i < 4; i++) water.spot(T.p.x + (Math.random() - 0.5) * 0.12, T.p.y + 0.0012, T.p.z + (Math.random() - 0.5) * 0.1, 0.04 + 0.03 * Math.random(), 0.2 + 0.3 * other.soak, 60); };
+  const loadRag = (a?: number[]) => { rag.renew(); ragFall = 0; wrung = false; cig.root.visible = false; other.dirt = a?.[0] ?? 0; other.soak = a?.[1] ?? 0.03; rag.char = a?.[2] ?? 0; rag.skin.fat = a?.[3] ?? 0; rag.skin.blot(other.dirt); if (a) return; /* starija igra: krpa stane gdje ima mjesta */ placeThings(); const T = bar.things.krpa, S = PROPS.stack, L = landing(T, S.x + T.x, S.z + T.z); if (L.ok) { T.x = L.x - S.x; T.z = L.z - S.z; } };
+  /** Krpa se uhvati prstima, podigne i skupi u šaku. */
+  // ---- što leži po podu: gleter to gura, a ruka vadi iz ljepila, pere i odlaže ----
+  const loose = [old, bar.debris, radio.debris], strings = new Strings(room.mortarMat); scene.add(strings.mesh); for (const d of [...loose, bits]) { d.clay = room.mortarMat; d.soft = (x, z) => adhesive.at(x, z); }
+  let grime = 0, jam = 0, jamY = 0, pushAt = 0; const gunk = new Mud(trowel.root, trowel.root.children.slice(0, 8).filter(m => (m as THREE.Mesh).isMesh) as THREE.Mesh[], [0.13, 0.055, 0.0022], room.mortarMat, 9, 1);
+  interface Fish extends View { b: Bit; from: Debris; stage: 'go' | 'pull' | 'look' | 'wash' | 'put'; t: number; beat: number; g: THREE.Vector3; q0: THREE.Quaternion; g0: THREE.Vector3; stuck: number; to: { x: number; y: number; z: number } | null; clean: boolean; drip: number }
+  let fish: Fish | null = null, pendF: { b: Bit; x: number; y: number; id: number } | null = null, pendH: { x: number; y: number; id: number } | null = null;
+  /** Komadi u ležaju pločice koja je na redu. */
+  const inBed = () => loose.flatMap(d => d.list.filter(b => !b.held && Math.abs(b.o.position.x - TARGET[0]) < PIECE.hx + 0.004 && Math.abs(b.o.position.z - TARGET[1]) < PIECE.hz + 0.004));
+  const overLoose = (x: number, y: number, wide = false): Bit | null => { if (phase !== 'spread' && phase !== 'wash' || busy()) return null; for (const [a, b] of wide ? [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]] : [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) { nd.set((x + a) / innerWidth * 2 - 1, 1 - (y + b) / innerHeight * 2); ray.setFromCamera(nd, cam); let best: Bit | null = null, m = 1e9; for (const d of loose) for (const q of d.list) { if (q.held || q.o.position.y > 0.12) continue; const h = ray.intersectObject(q.o, true)[0]; if (h && h.distance < m) { m = h.distance; best = q; } } if (best) return best; } return null; };
+  /** Ondje nešto čvrsto stoji, pa komad nema kamo. */
+  const blocked4 = (x: number, z: number, r: number) => { const e = Math.max(r, 0.074); /* uza zid ostane mjesta da oštrica dođe iza komada */ if (x < e || z < e || x > 2.4 - e || z > HALL.end - e) return true; for (const k of ['bucket', 'water', 'pot', 'skip', 'stack', 'bag', 'radio', 'btl', 'glass', 'jug', 'beer'] as const) { const S = solids[k]; if (S.y1 > 0.03 && S.y0 < 0.05 && flat(S, x, z) < r) return true; } return false; };
+  const plough = (dt: number, sp: number) => {
+    let n = 0; for (const d of loose) { const r = d.sweep(prev.x, prev.z, hp.x, hp.z, yaw, 0.14, dt, blocked4); n += r.n; if (r.jam) { jam = now + 0.25; jamY = r.jam + 0.006; } }
+    // i ono što je igrač ostavio na pločicama
+    const nx = -Math.sin(yaw), nz = Math.cos(yaw), f = Math.sign((hp.x - prev.x) * nx + (hp.z - prev.z) * nz); if (f) for (const T of things) { if (T.gone || T.on || T.key === 'krpa' && rag.burning) continue; const dx = T.p.x - hp.x, dz = T.p.z - hp.z, u = dx * -nz + dz * nx, u2 = Math.abs(u), v = (dx * nx + dz * nz) * f, need = T.r + 0.012; if (u2 > 0.14 + T.r * 0.6 || v >= need || v < -T.r * 0.3) continue; const m = Math.min(need - v, 0.03), L = landing(T, T.x + nx * f * m, T.z + nz * f * m); if (!L.ok || L.on) continue; T.x = L.x; T.z = L.z; putThing(T); n++; }
+    if (n && now > pushAt) { pushAt = now + 0.13 + 0.12 * Math.random(); sound.plastic(Math.min(0.14, 0.03 + 0.12 * sp)); }
+  };
+  const startFish = (b: Bit) => {
+    const from = loose.find(d => d.list.includes(b)); if (busy() || !from) return; const h = [b.hx, b.hy, b.hz], i = h.indexOf(Math.max(...h)), g = new THREE.Vector3().setComponent(i, h[i] * 0.84), q0 = b.o.quaternion.clone(), a = a1.copy(g).applyQuaternion(q0); if ((a.x * (base.x - b.o.position.x) + a.z * (base.z - b.o.position.z)) < 0) g.negate();
+    fish = { ...view(), b, from, stage: 'go', t: 0, beat: 0, g, q0, g0: g.clone().applyQuaternion(q0).add(b.o.position), stuck: adhesive.at(b.o.position.x, b.o.position.z) > 0.0012 ? 1 : 0, to: null, clean: false, drip: 0 }; back = null; ptr.down = false; ui.power(0, 0, 0); note.till = 0;
+  };
+  const fishWash = () => { const F = fish; if (!F || F.stage !== 'look') return; F.stage = 'wash'; F.t = F.beat = 0; };
+  const fishPut = (x?: number, z?: number) => {
+    const F = fish; if (!F || F.stage !== 'look') return; const r = Math.max(F.b.hx, F.b.hz, 0.02) + 0.012, T = { r, on: false } as Thing, B = PROPS.water; let best: { x: number; y: number; z: number } | null = null, low4 = 1e9;
+    if (x !== undefined && z !== undefined) { const L = landing(T, x, z); if (!L.on) best = { x: L.x, y: L.y, z: L.z }; }
+    if (!best) for (let i = 0; i < 160; i++) { const a = i * 2.4, d = 0.31 + 0.004 * i, X = B.x + Math.cos(a) * d, Z = B.z + Math.sin(a) * d, L = landing(T, X, Z); if (!L.ok || L.on || L.y < 0 || TALL.some(k => k !== 'stack' && solids[k].y1 > 0.05 && flat(solids[k], L.x, L.z) < 0.11)) continue; const bx = body.x - L.x, bz = body.z - L.z, u = clamp(((B.x - L.x) * bx + (B.z - L.z) * bz) / (bx * bx + bz * bz || 1), 0, 1), gap = Math.hypot(L.x + bx * u - B.x, L.z + bz * u - B.z), c = d + 1.3 * Math.hypot(X - body.x, Z - body.z) + 6 * Math.max(0, B.r + 0.11 - gap); if (c < low4) { low4 = c; best = { x: L.x, y: L.y, z: L.z }; } }
+    F.to = best ?? { x: body.x + 0.3, y: 0, z: body.z - 0.3 }; F.stage = 'put'; F.t = F.beat = 0;
+  };
+  const fishStep = (dt: number) => {
+    const F = fish!, { b } = F, o = b.o, W = water.level + water.bucket.position.y, B = PROPS.water; F.t += dt; prev.copy(hp); let shut = 1; const q = aq.copy(F.q0);
+    if (F.stage === 'go') {
+      near(F.g0.x, F.g0.z, 0.62, dt); const d = Math.hypot(hp.x - F.g0.x, hp.z - F.g0.z); goal.copy(F.g0); goal.y += 0.004 + Math.min(0.05, d * 0.7); hurdle(goal, 0.06); reach(goal, 15, dt); shut = 0; if (hp.distanceTo(F.g0) < 0.011 || F.t > 3) { F.stage = 'pull'; F.t = 0; b.held = true; sound.plastic(0.06); } watch(F.g0, F.yaw, 0.55, dt);
+    } else if (F.stage === 'pull') {
+      const D = F.stuck ? 0.6 : 0.16, k = clamp((F.t - 0.16) / D, 0, 1); shut = 1; goal.copy(F.g0); goal.y += 0.009 * k * k; if (F.stuck && k > 0) goal.x += 0.0006 * Math.sin(now * 57) * k; hp.lerp(goal, 1 - Math.exp(-dt * 40)); hv.set(0, 0, 0); a3.set(1, 0, 0).applyQuaternion(F.q0); q.premultiply(rq.setFromAxisAngle(a4.set(F.g0.z - o.position.z, 0, o.position.x - F.g0.x).normalize(), 0.12 * k * k)); watch(F.g0, F.yaw, 0.55, dt);
+      if (F.stuck && !F.beat && k > 0.05) { F.beat = 1; F.from.soil(b, Math.min(1, Math.max(b.mud?.amount ?? 0, 0.72) + 0.15 * Math.random())); strings.start(o, [b.hx, b.hy, b.hz], 0); }
+      if (k >= 1) { if (F.stuck) { a3.set(1, 0, 0).applyQuaternion(F.q0); const y4 = Math.atan2(-a3.z, a3.x), flat4 = Math.abs(a2.set(0, 1, 0).applyQuaternion(F.q0).y) > 0.5; adhesive.pluck(o.position.x, o.position.z, y4, b.hx, flat4 ? b.hz : b.hy); sound.peel(0.3); sound.plop(); buzz(16); if (Math.random() < 0.3) sound.grunt(0.25); } F.stage = 'look'; F.t = 0; }
+    } else if (F.stage === 'look') {
+      const m = b.mud?.amount ?? 0; camPt(0.085, -0.1, -0.4, a1); goal.copy(a1); hurdle(goal, 0.08); if (F.clean) overRim(); reach(goal, 10, dt); if (F.t < 0.8) relax(F, dt); if (m <= 0.08 && F.t > (F.clean ? 0.9 : 0.12)) fishPut();
+    } else if (F.stage === 'wash') {
+      const n4 = near(B.x, B.z, 0.4, dt); body.h += (Math.max(0.92, F.h) - body.h) * (1 - Math.exp(-dt * 5)); if (n4 > 0.85) F.t = Math.min(F.t, 0.3); const off = Math.hypot(hp.x - B.x, hp.z - B.z); if (!F.beat && off > 0.035) F.t = Math.min(F.t, 0.5); const t4 = F.t, dip4 = t4 > 0.55 && t4 < 2.5, sw = clamp((t4 - 0.95) / 1.45, 0, 1), s4 = sw > 0 && sw < 1 ? Math.sin(sw * 4 * Math.PI * 2) : 0; watch(v1.set(B.x, dip4 ? 0.2 : 0.3, B.z), F.yaw, 0.97, dt);
+      goal.set(B.x + 0.035 * s4 - 0.02 * right.x - 0.012 * fwd.x, dip4 ? W + 0.004 + 0.012 * Math.sin(sw * 8 * Math.PI) : W + 0.15, B.z + 0.018 * Math.cos(sw * 25) * (sw > 0 && sw < 1 ? 1 : 0)); if (t4 < 0.55) overRim(); reach(goal, 12, dt); const mud = b.mud;
+      if (!F.beat && dip4 && hp.y < W + 0.03) { F.beat = 1; sound.plunge(); water.ripple(hp.x, hp.z, 0.005); for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28; water.drop(hp.x + Math.cos(a) * 0.03, W + 0.006, hp.z + Math.sin(a) * 0.03, Math.cos(a) * 0.25, 0.5 + 0.6 * Math.random(), Math.sin(a) * 0.25, 0.0012); } }
+      if (mud && F.beat && dip4) { mud.wet = 1; mud.amount = Math.max(0, mud.amount - dt * 0.6 * (0.4 + Math.abs(s4))); mud.update(); if (sw * 5 > F.beat) { F.beat++; water.release(hp.x, hp.z, 0.05 + 0.1 * mud.amount); water.ripple(hp.x + 0.02 * s4, hp.z, 0.004); sound.slosh(0.35 + 0.3 * Math.random()); } }
+      if (t4 > 3) { if (mud) { mud.amount = Math.max(0, water.murk * 0.12 - 0.03); mud.update(); } F.stage = 'look'; F.clean = true; F.t = 0; sound.good(); }
+    } else {
+      const T = F.to!, d = Math.hypot(hp.x - T.x, hp.z - T.z), y4 = T.y + Math.max(b.hy, 0.012) + 0.012; near(T.x, T.z, 0.6, dt); watch(a2.set(T.x, T.y, T.z), F.yaw, 0.6, dt);
+      if (F.beat) { shut = 0; goal.copy(hp); goal.y = y4 + 0.09; reach(goal, 9, dt); if (F.t > 0.4) { const { b: _b, ...home } = F; fish = null; goHome(home as View); save(); } }
+      else { goal.set(T.x, d > 0.03 ? Math.max(y4 + 0.09, 0) : y4, T.z); hurdle(goal, 0.08); if (F.clean && F.t < 2.2 && flat(solids.water, hp.x, hp.z) < 0.17 && d > 0.05) { if (!overRim()) goal.y = Math.max(goal.y, B.h + water.bucket.position.y + 0.07); } reach(goal, 13, dt); if (d < 0.02 && hp.y < y4 + 0.012 || F.t > 4) { F.beat = 1; F.t = 0; b.held = false; b.still = 0; b.v.set(0, -0.05, 0); b.w.set(Math.random() - 0.5, 0, Math.random() - 0.5); sound.plastic(0.12); buzz(10); } }
+    }
+    if (b.held) {
+      // u šaci visi iz prstiju i polako se njiše
+      if (F.stage !== 'pull') { const k = F.stage === 'look' && !F.clean ? jerk(F.t / 0.5) : 1, put = F.stage === 'put' ? 1 - clamp((hp.y - F.to!.y - 0.03) / 0.09, 0, 1) : 0; a3.copy(F.g).negate().normalize(); a4.set(-0.86, F.stage === 'look' ? 0.42 : -0.3, 0.12).applyQuaternion(cam.quaternion).normalize(); const hang = a4.lerp(a2.set(0, -1, 0), F.stage === 'wash' ? 0.75 : 0.1).normalize(); lq.setFromUnitVectors(a3, hang).premultiply(rq.setFromAxisAngle(hang, 0.5 * Math.sin(now * 0.9) + (F.stage === 'wash' ? 0.7 * Math.sin(F.t * 9) : 0))); q.slerp(lq, k); q.slerp(F.q0, put); }
+      o.quaternion.slerp(q, 1 - Math.exp(-dt * (F.stage === 'pull' ? 40 : 11))); o.position.copy(hp).sub(a1.copy(F.g).applyQuaternion(o.quaternion)); const wet = b.mud?.wet ?? 0; if (wet > 0.1 && F.stage !== 'pull') { F.drip += dt * 7 * wet; b.mud!.wet = Math.max(0.1, wet - dt * 0.12); b.mud!.update(); if (F.drip > 1) { F.drip = 0; a2.copy(F.g).multiplyScalar(-1.3).applyQuaternion(o.quaternion).add(o.position); water.drop(a2.x, a2.y, a2.z, hv.x * 0.5, 0, hv.z * 0.5, 0.0015); } }
+    }
+    strings.update(o); const slim = b.hx < 0.03 && b.hy < 0.03 ? 0.8 : 0.5; fingers(shut ? 0.86 : 0.35, shut ? 0.84 : 0.3, slim, dt, shut ? 26 : 12); picker.root.position.copy(hp); picker.root.position.y += 0.002; picker.root.rotation.set(-0.12, facing(hp.x, hp.z), 0, 'YXZ'); sound.scrape(0, 0);
+  };
+  const takeRag = () => { const T = bar.things.krpa; if (T.gone || busy() || rag.burning) return; if (phase !== 'spread' && phase !== 'bed' && phase !== 'wash' || phase === 'bed' && (riding || tileBroken)) { note = { text: 'hint.ragLater', till: now + 4 }; return; } startCarry(T, 0, 0); if (carry) { carry.take = true; carry.off.set(0, 0, 0); } };
+  /** Krpa je opet na svom mjestu; `fall` je visina s koje padne. */
+  const dropRag = (fall: number | false) => { if (sponge !== ragT) return; const T = bar.things.krpa; swapWiper(false); T.gone = false; T.group.visible = true; putThing(T); const L = landing(T, T.p.x, T.p.z); if (L.ok) { T.on = L.on; T.x = L.on ? L.x - PROPS.stack.x : L.x; T.z = L.on ? L.z - PROPS.stack.z : L.z; } else bar.sendHome('krpa'); putThing(T); rag.crumple(other.soak, wrung); rag.drop(); wrung = false; ragFall = fall || 0; ragV = 0; if (!fall) rag.ease(9); };
+  const layRag = (then: () => void) => { if (busy() || sponge !== ragT) return; lay = { t: 0, then }; back = null; ptr.down = false; };
+  /** Iznad svega ostaloga do mjesta, pa pusti. */
+  const layStep = (dt: number) => { const L = lay!, T = bar.things.krpa; L.t += dt; near(T.p.x, T.p.z, 0.6, dt); const d = Math.hypot(hp.x - T.p.x, hp.z - T.p.z), y = Math.max(T.p.y + 0.1, crest(T, T.p.x, T.p.z)); goal.set(T.p.x, y, T.p.z); if (hp.y < y - 0.04 && d > 0.05) { goal.x = hp.x; goal.z = hp.z; } if (d < 0.02 && Math.abs(hp.y - y) < 0.03 || L.t > 2.5) { lay = null; dropRag(hp.y - T.p.y); L.then(); save(); } };
+  /** Mast i čađa: krpa ih upije baš tamo gdje je dirala. */
+  const wipeFat = (d: number) => { const q = bar.grease.wipe(hp, d * (sponge === ragT ? 3.2 : 2.2)); if (q > 0) { skin.fat = Math.min(1, skin.fat + q * 0.8); const u = 0.5 * Math.sin(now * 3.1), w = 0.4 * Math.cos(now * 2.3); for (let i = 0; i < 5; i++) skin.touch(u + (Math.random() - 0.5) * 0.7, w + (Math.random() - 0.5) * 0.8, 0.00001); } return q; };
+  const ragStep = (dt: number) => {
+    const T = bar.things.krpa, held4 = sponge === ragT; if (held4) return; rag.skin.wet = other.soak; rag.skin.tint = 0; if (T.gone) { rag.fire.update(0, 0, T.group, 0, now, cam, low); return; }
+    if (ragFall > 0) { ragV += 9 * dt; ragFall = Math.max(0, ragFall - ragV * dt); rag.ease(dt, 7); T.group.position.set(T.p.x, T.p.y + ragFall, T.p.z); rag.pose(0); if (!ragFall) { putThing(T); rag.ease(dt, 7); restRag(); sound.flop(other.soak); if (other.soak > 0.5) spill(T.p, 0.015); } } else if (carry?.T !== T) { rag.ease(dt, 11); rag.pose(0, T.on ? { x: T.x, z: T.z, rot: T.rot } : null); }
+    other.soak = Math.max(0, other.soak - dt * (0.003 + 0.05 * rag.flame));
+    const was = rag.burning, end = rag.burn(dt, now, cam, low); if (!was) return; const f = rag.flame; cig.glow(f > 0.4 ? 0 : 0.9); if (f > 0.4) cig.root.visible = false;
+    if (Math.random() < dt * (38 + 12 * f)) { const a = Math.random() * 6.28, r = Math.min(0.07, rag.char) * Math.random(); smoke.add(a1.set(T.p.x + Math.cos(a) * r, T.p.y + 0.03 + 0.1 * f, T.p.z + Math.sin(a) * r), a2.set((Math.random() - 0.5) * 0.05, 0.16 + 0.22 * f, (Math.random() - 0.5) * 0.05), 0.007 + 0.024 * f, 0.13 + 0.12 * f, 1.7 + 1.5 * Math.random()); } if (Math.random() < dt * (1.5 + 12 * f)) sound.crackle(0.25 + 0.75 * f);
+    if (f > 0.1 && !ashed) { ashed = true; tell('sms.fire'); } if (rag.char > 0.03) bar.grease.scorch(T.on, T.x, T.z, T.p, clamp((rag.char - 0.03) / 0.07, 0, 1));
+    if (end) { T.gone = true; T.group.visible = false; ashed = false; cig.root.visible = false; other.dirt = 0; other.soak = 0.03; bar.debris.crumb(a1.copy(T.p).setY(T.p.y + 0.01), 60, ashM, 0.12, 0.06); note = { text: 'fire.gone', till: now + 7 }; save(); }
+  };
+  const ashM = new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 1 });
+  /** Vrčem se zagrabi voda iz kante i polije vatra. */
+  const startDouse = () => { if (busy() || !rag.burning) return; setLevel(0); wiping = false; back = null; ptr.down = false; douse = { ...view(), t: 0, beat: 0, l: 0 }; };
+  const douseStep = (dt: number) => {
+    const D = douse!, B = PROPS.water, T = bar.things.krpa, W = water.level + water.bucket.position.y, damp = (q: number) => 1 - Math.exp(-dt * q); D.t += dt; prev.copy(hp); let cur = jug.root.rotation.z, pours = false; const yf = facing(D.beat < 2 ? B.x : T.p.x, D.beat < 2 ? B.z : T.p.z), turn = (to: number, y: number) => { cur += (to - cur) * damp(8); const dy = Math.atan2(Math.sin(y - jug.root.rotation.y), Math.cos(y - jug.root.rotation.y)); jug.root.rotation.set(0, jug.root.rotation.y + dy * damp(9), cur, 'YXZ'); };
+    if (D.beat < 2) {
+      if (near(B.x, B.z, 0.5, dt) > 0.75) D.t = Math.min(D.t, 0.1); watch(a1.set(B.x, 0.22, B.z), D.yaw, 0.97, dt); const over5 = B.h + 0.17, off = Math.hypot(hp.x - B.x, hp.z - B.z); turn(D.beat === 0 ? D.t > 0.35 ? 1.05 : 0.25 : 1.05 * (1 - jerk((D.t - 0.35) / 0.4)), yf); const c = Math.cos(yf), s = Math.sin(yf); goal.set(B.x + c * 0.072, over5, B.z - s * 0.072);
+      if (D.beat === 0) { if (off < 0.1 && D.t > 0.5) { goal.y = W + 0.035; if (hp.y < W + 0.05) { D.beat = 1; D.t = 0; sound.plunge(); water.ripple(B.x, B.z, 0.006); } } else if (hp.y < over5 - 0.05 && off > 0.1) { goal.x = hp.x; goal.z = hp.z; } } else { D.l = Math.min(1.5, D.l + dt * 2.4); goal.y = D.t < 0.55 ? W + 0.035 : over5; if (D.t > 0.55 && hp.y > over5 - 0.03) { D.beat = 2; D.t = 0; sound.slosh(0.6); } } reach(goal, 12, dt);
+    } else if (D.beat === 2) {
+      near(T.p.x, T.p.z, 0.6, dt); watch(a1.copy(T.p).setY(T.p.y + 0.05), D.yaw, 0.97, dt); const edge = jugTilt(D.l), lipY = Math.max(crest(T, T.p.x, T.p.z), T.p.y + 0.16); jug.root.updateMatrixWorld(true); jug.lip.getWorldPosition(a2); const d = Math.hypot(a2.x - T.p.x, a2.z - T.p.z), there = d < 0.07 && Math.abs(yf - jug.root.rotation.y) < 0.4; if (!there && D.l > 1.3) D.t = 0; turn(D.l > 0 && there ? (edge + 0.1) * jerk(D.t / 0.35) : D.l > 0 ? 0.04 : 0.1, yf); aq.setFromEuler(jug.root.rotation);
+      goal.set(T.p.x + Math.cos(yf) * 0.035 + 0.02 * Math.sin(now * 5), lipY, T.p.z - Math.sin(yf) * 0.035 + 0.015 * Math.cos(now * 4)).sub(a1.copy(jug.lip.position).applyQuaternion(aq)); if (hp.y < goal.y - 0.05 && d > 0.12) { goal.x = hp.x; goal.z = hp.z; } if (D.l <= 0) goal.y += 0.05; reach(goal, 11, dt); jug.root.position.copy(hp); jug.root.updateMatrixWorld(true); jug.lip.getWorldPosition(a2);
+      pours = D.l > 0 && cur > edge - 0.04 && there; if (pours) {
+        const q = Math.min(D.l, dt * 0.55 * clamp((cur - edge + 0.04) * 12, 0.2, 1)); D.l -= q; if (D.l < 0.01) D.l = 0; a3.set(-Math.cos(yf), 0, Math.sin(yf)); const arc = jetS.pour(a2, 0.0075, a3, T.p.y + 0.01, dt), hx = a2.x + a3.x * arc, hz = a2.z + a3.z * arc; other.soak = Math.min(1, other.soak + q * 1.3); rag.flame = Math.max(0, rag.flame - q * 1.5);
+        for (let i = 0; i < 2; i++) if (Math.random() < dt * 42) { const a = Math.random() * 6.28, v = 0.25 + 0.4 * Math.random(); water.drop(hx + Math.cos(a) * 0.015, T.p.y + 0.02, hz + Math.sin(a) * 0.015, Math.cos(a) * v, 0.4 + 0.6 * Math.random(), Math.sin(a) * v, 0.0013 + 0.001 * Math.random()); } if (Math.random() < dt * 9) { const a = Math.random() * 6.28, r = 0.03 + 0.12 * Math.random(), x = T.p.x + Math.cos(a) * r, z = T.p.z + Math.sin(a) * r; water.spot(x, bar.debris.ground(x, z), z, 0.03 + 0.035 * Math.random(), 0.45, 140); }
+        if (rag.burning && Math.random() < dt * 40) { smoke.add(a1.set(hx, T.p.y + 0.03, hz), a4.set((Math.random() - 0.5) * 0.2, 0.3 + 0.3 * Math.random(), (Math.random() - 0.5) * 0.2), 0.03, 0.7, 1.8 + Math.random()); if (Math.random() < 0.4) sound.sizzle(1); }
+        if (rag.burning && D.l < 0.75) { rag.quench(); ashed = false; cig.root.visible = false; sound.hissOut(); note = { text: 'fire.out', till: now + 7 }; rag.mash(0.5); }
+      } else jetS.pour(null); if (D.l <= 0 && (D.t += dt) > 1.6 && cur < 0.3) { D.beat = 3; D.t = 0; }
+    } else { goal.copy(base).addScaledVector(right, 0.28).setY(Math.max(0.35, hp.y)); reach(goal, 11, dt); turn(0, yf); if (D.t > 0.45) { jetS.pour(null); sound.pour(0); goHome({ ...(D as View) }); douse = null; ui.showSlider(true); save(); return; } }
+    if (D.beat === 2 && T.gone) { D.beat = 3; D.t = 0; jetS.pour(null); } sound.pour(pours ? 1 : 0); jug.root.position.copy(hp); jug.fill(D.l);
+  };
+
+  // ---- premještanje: uhvati, prenesi, odloži ----
+  interface Carry { T: Thing; to: THREE.Vector3; off: THREE.Vector3; beat: number; t: number; puff: number; done: boolean; edge: number; yaw: number; sag: number; aim?: boolean; /** krpa se diže da se njome briše */ take?: boolean }
+  let carry: Carry | null = null, pendT: { T: Thing; x: number; y: number; id: number; t: number; touch: boolean } | null = null;
+  const newRest = (kind: Rest['kind']): Rest => ({ ...view(), kind, t: 0, beat: 0, stop: false, puff: 0, wisp: 0, left: 1, ash: 0 });
+  /** Pauza u kojoj ruka ništa ne drži: tada se stvari mogu i premještati. */
+  const calm = () => eat?.mode === 'idle' || gem?.mode === 'idle'; let paused: { rest: Rest; eat: boolean } | null = null;
+  const startCarry = (T: Thing, x: number, y: number) => { if (busy() && !calm() || T.gone) return; paused = calm() ? { rest: rest!, eat: !!eat } : null; if (paused) { eat = null; gem = null; enter(); } const h = aim(x, y, T.p.y + T.h * 0.5); rest = newRest('move'); back = null; levelAxis = 0; ptr.down = false; drift.set(0, 0, 0); follow.set(0, 0, 0); carry = { T, to: T.p.clone(), off: h ? T.p.clone().sub(h).setY(0) : new THREE.Vector3(), beat: 0, t: 0, puff: 0, done: false, edge: 0, yaw: T.rot, sag: 0 }; };
+  const carryTo = (x: number, y: number) => { const C = carry!, h = aim(x, y, C.T.p.y + C.T.h * 0.5); if (h) C.to.copy(h).add(C.off); };
+  const endCarry = () => { carry = null; rest = null; if (paused) { const { rest: r, eat: e } = paused; paused = null; rest = r; if (e) eat = newEat(); else gem = newGem(); } setPos(); save(); };
+  const carryStep = (dt: number) => {
+    const C = carry!, { T } = C, k = T.key, grip = k === 'btl' ? GRIP.btl : k === 'beer' ? KAJ_GRIP : GRIP.glass, touch4 = (p: number) => { if (pinchy(k)) sound.pick('soft'); else if (k === 'gablec') sound.paper(p + 0.3); else sound.clink(p); }, G = person.grip, damp = (q: number) => 1 - Math.exp(-dt * q); prev.copy(hp); G.k = Math.max(0, G.k - dt * 4);
+    // kutija se hvata za bliži rub: prsti odozgo, palac sa strane
+    const box3 = (y: number) => { const yw = facing(hp.x, hp.z); picker.root.position.copy(hp); picker.root.rotation.set(-0.12, yw, 0, 'YXZ'); return y; };
+    if (C.beat === 0) {
+      near(T.p.x, T.p.z, 0.66, dt); let ok = false; if (k === 'jug') ok = grabJug(C, dt); else if (k === 'gablec') { loafGrip(T, holdAt(food.bites), hq2, e1); ok = seizeOn(C, e1, hq2, dt); } else if (!pinchy(k)) { seize(C, T.p, grip, null, dt); ok = C.t >= 0.7; } else {
+        const yw = facing(T.p.x, T.p.z), rel = yw - T.rot; C.edge = k === 'krpa' ? 0.003 : k === 'slices' ? SLICE_EDGE : Math.min(0.028 / Math.max(1e-3, Math.abs(Math.sin(rel))), 0.0435 / Math.max(1e-3, Math.abs(Math.cos(rel)))) - 0.012; C.yaw = rel; C.t += dt; goal.set(T.p.x + Math.sin(yw) * C.edge, T.p.y + (k === 'krpa' ? rag.peak - 0.004 : 0.004) + 0.06 * (1 - jerk(C.t / 0.4)), T.p.z + Math.cos(yw) * C.edge); reach(goal, 16, dt); fingers(0, 0, 0, dt, 12); box3(0); ok = C.t > 0.42 && hp.distanceTo(goal) < 0.012;
+      }
+      if (ok) { C.beat = 1; C.t = 0; C.yaw = pinchy(k) ? C.yaw : T.rot; touch4(0.35); buzz(10); } return;
+    }
+    if (C.beat === 1) {
+      C.t += dt; const L = landing(T, C.to.x, C.to.z), P = L.ok ? L : { x: T.p.x, z: T.p.z, y: T.p.y, on: T.on }; near(P.x, P.z, 0.66, dt);
+      const cx = T.group.position.x, cz = T.group.position.z, off3 = Math.hypot(P.x - cx, P.z - cz), down = C.done && off3 < 0.012 && C.t > 0.2; let y = P.y + (down ? 0 : 0.05); if (!down) for (const O of things) if (O !== T && !O.gone && Math.hypot(O.p.x - cx, O.p.z - cz) < O.r + T.r + 0.035) y = Math.max(y, O.p.y + O.h + 0.012);
+      if (!down && !L.on && off3 > 0.05 && Math.hypot(cx - PROPS.stack.x, cz - PROPS.stack.z) < 0.34) y = Math.max(y, room.top + 0.03);
+      if (k === 'krpa') {
+        // uhvaćena za nabor, visi iz prstiju; kad se spusti, legne drukčije nego prije
+        if (C.puff === 0) { C.puff = 1; rag.crumple(other.soak); } const yw = facing(hp.x, hp.z), low3 = Math.abs(cx - PROPS.stack.x) < 0.2 && Math.abs(cz - PROPS.stack.z) < 0.2 ? room.top : seat(cx, cz, 0.03); fingers(0.55, 0.95 * jerk(C.t / 0.16), 0, dt, 30); rag.ease(dt, 7); if (C.take) y = T.p.y + 0.16; else if (!down) y = Math.max(y, P.y + 0.15); goal.set(P.x + Math.sin(yw) * C.edge, y + rag.peak - 0.004, P.z + Math.cos(yw) * C.edge); reach(goal, down ? 9 : 13, dt); box3(0);
+        const h4 = Math.max(0, hp.y - rag.peak + 0.004 - low3); T.group.position.set(hp.x - Math.sin(yw) * C.edge, low3, hp.z - Math.cos(yw) * C.edge); rag.pose(h4, low3 === room.top ? { x: T.group.position.x - PROPS.stack.x, z: T.group.position.z - PROPS.stack.z, rot: T.rot } : null); if (other.soak > 0.35 && Math.random() < dt * 8 * other.soak) water.drop(hp.x + (Math.random() - 0.5) * 0.04, hp.y - 0.09, hp.z + (Math.random() - 0.5) * 0.04, 0, 0, 0, 0.0018);
+        if (C.take) { if (h4 > 0.12 && C.t > 0.3) { carry = null; rest = null; paused = null; T.gone = true; T.group.visible = false; putThing(T); swapWiper(true); rag.bunch(wrung); wiping = true; ui.showSlider(false); setPos(); } return; }
+        if (down && h4 < 0.004) { T.on = P.on; T.x = P.on ? cx - PROPS.stack.x : cx; T.z = P.on ? cz - PROPS.stack.z : cz; putThing(T); restRag(); sound.flop(other.soak); buzz(8); C.beat = 2; C.t = 0; } return;
+      }
+      if (pinchy(k)) {
+        const yw = facing(hp.x, hp.z), rot = yw - C.yaw, lift3 = jerk(C.t / 0.16); if (k === 'slices') fingers(0.5, 0.95 * lift3, 0, dt, 30); else fingers(0.24, 0.9 * lift3, 0, dt, 26); goal.set(P.x + Math.sin(yw) * C.edge, y + 0.0015, P.z + Math.cos(yw) * C.edge); reach(goal, 13, dt); box3(0); T.group.quaternion.setFromAxisAngle(UP, rot); T.group.position.set(hp.x - Math.sin(yw) * C.edge, hp.y - 0.0015, hp.z - Math.cos(yw) * C.edge); T.group.quaternion.multiply(rq.setFromAxisAngle(a1.set(1, 0, 0).applyAxisAngle(UP, C.yaw), -0.05 * (down ? 0 : lift3))); C.puff = rot; if (k === 'slices') { C.sag += ((down || off3 < 0.03 && C.done ? 0 : 0.16 * lift3) - C.sag) * damp(9); bar.slices.sag(C.yaw, C.sag < 0.004 ? 0 : C.sag); }
+      } else if (k === 'jug') { const y3 = facing(P.x, P.z); C.yaw += Math.atan2(Math.sin(y3 - C.yaw), Math.cos(y3 - C.yaw)) * damp(3); goal.set(P.x, y, P.z).add(jugGrip(C.yaw, 0, a1)); reach(goal, 12, dt); holdJug(C.yaw, clamp(0.04 * hv.dot(a2.set(Math.cos(C.yaw), 0, -Math.sin(C.yaw))), -0.05, 0.05) * (down ? 0 : 1)); C.puff = C.yaw; }
+      else if (k === 'gablec') { const y3 = facing(P.x, P.z) + Math.PI; C.yaw += Math.atan2(Math.sin(y3 - C.yaw), Math.cos(y3 - C.yaw)) * damp(down ? 0 : 3); T.group.quaternion.setFromAxisAngle(UP, C.yaw); T.group.position.set(0, 0, 0); loafGrip(T, holdAt(food.bites), hq, e1); goal.set(P.x, y, P.z).add(e1); reach(goal, 12, dt); T.group.position.copy(hp).sub(e1); grasp.root.position.copy(hp); grasp.root.quaternion.copy(hq); C.puff = C.yaw; }
+      else { if (!down && off3 > 0.02) y = Math.max(y, over(T, goal.set(P.x, y, P.z), grip) - grip); if (C.done && off3 < 0.05 && !C.aim) { C.aim = true; twistTo = twistAt(T, P.x, P.y, P.z, grip); } if (!C.done) { C.aim = false; twistTo = 0; } goal.set(P.x, y + grip, P.z); if (!down && hp.y - grip < y - 0.03 && y > P.y + 0.06) { goal.x = hp.x; goal.z = hp.z; } reach(goal, 13, dt); a2.set(clamp(-hv.x * 0.09, -0.12, 0.12), 1, clamp(-hv.z * 0.09, -0.12, 0.12)); if (down) a2.set(0, 1, 0); inHand(T, a2.normalize(), grip); C.puff = T.rot; }
+      if (down && Math.abs(T.group.position.y - P.y) < 0.0022) { T.on = P.on; T.x = P.on ? cx - PROPS.stack.x : cx; T.z = P.on ? cz - PROPS.stack.z : cz; T.rot = C.puff; if (k === 'slices') bar.slices.sag(C.yaw, 0); putThing(T); if (k === 'cigs') sound.setDown(); else touch4(0.6); buzz(8); C.beat = 2; C.t = 0; } return;
+    }
+    C.t += dt; if (k === 'jug') { if (freeJug(C.t, dt)) endCarry(); } else if (pinchy(k)) { fingers(0, 0, 0, dt, 20); hp.y += dt * 0.3 * jerk(C.t / 0.1); box3(0); if (C.t > 0.3) endCarry(); } else if (k === 'gablec' ? letGo(C.t, dt) : unhand(T, C.t, dt, false)) endCarry();
+  };
+
+  // ---- gemišt: vino iz vrča, Radenska iz boce, pa gutljaj po gutljaj ----
+  type Pour = 'wine' | 'water';
+  interface Gem { mode: 'idle' | 'sip' | Pour; beat: number; t: number; puff: number; tilt: number; left: number; yaw: number; over: boolean; stop: boolean; gulps: number; n: number; w: number; want?: Pour }
+  const newGem = (): Gem => ({ mode: 'idle', beat: 0, t: 0, puff: 0, tilt: 0, left: 0, yaw: 0, over: false, stop: false, gulps: 0, n: 0, w: 0 });
+  let gem: Gem | null = null, promil = 0, hicAt = 0; const FULL_GLASS = 0.3, axis3 = new THREE.Vector3(), lipP = new THREE.Vector3(), side3 = new THREE.Vector3();
+  const endGem = () => { if (!gem || !rest) return; const home: View = rest; gem = null; rest = null; jetW.pour(null); jetS.pour(null); sound.fill(0, 0); person.grip.k = 0; goHome({ ...home }); ui.showSlider(true); save(); };
+  const gemGo = (mode: Gem['mode'], left = 0) => { if (gem && gem.mode === 'idle') Object.assign(gem, { mode, beat: 0, t: 0, puff: 0, tilt: 0, left, over: false, stop: false, gulps: 0, n: 0, w: bar.w, want: undefined }); if (gem && mode !== 'idle') enter(); };
+  /** Što čaši sada treba; null znači da je gemišt gotov ili da se nema iz čega točiti. */
+  const canPour = (k: Pour) => bar.total < FULL_GLASS - 0.02 && (k === 'wine' ? !bar.things.jug.gone && bar.wine.litres > 0.02 : !bar.things.btl.gone && bar.soda.litres > 0.02);
+  const gemNeed = (): Pour | null => { const want = gem?.want; if (want && canPour(want)) return want; if (bar.w < 0.004 && bar.m < 0.004) return canPour('wine') ? 'wine' : canPour('water') ? 'water' : null; return bar.m < 0.004 && canPour('water') ? 'water' : bar.w < 0.004 && canPour('wine') ? 'wine' : null; };
+  /** Naginji dok površina ne dođe tik iznad izljeva; vraća koliko je iznad. */
+  const tiltTo = (M: { tilt: number }, head: number, dt: number, most: number) => { M.tilt = clamp(M.tilt + clamp((0.0042 - head) * 60, -1.3, 1.5) * dt, 0, most); };
+  const gemStep = (dt: number) => {
+    const M = gem!, R = rest!, C = bar.things.glass.p, G = person.grip, damp = (q: number) => 1 - Math.exp(-dt * q), yf = facing(C.x, C.z), up3 = M.mode === 'sip' && M.beat > 0 && M.beat < 3; side3.set(Math.cos(yf), 0, -Math.sin(yf)); prev.copy(hp); M.t += M.beat === 0 && M.mode !== 'idle' ? 0 : dt; near(C.x, C.z, 0.62, dt); let left = 0;
+    if (!up3) { peer(C.x, C.z, 0.05, 0.4, 0.5); watch(a1.set(C.x, C.y + 0.055, C.z), R.yaw, 0.95, dt); }
+    const floor = bar.total > 0.004 ? bar.mixed.surface(C.x, C.z) : C.y + 0.0115, full3 = clamp(bar.total / FULL_GLASS, 0, 1); let flow = 0;
+    const jetTo = (J: Jet, rate: number) => { flow = rate; J.pour(lipP, 0.0014 + 0.0026 * Math.sqrt(rate), a3.copy(side3).negate(), floor, dt); bar.mixed.stir(0.05 + 0.12 * rate); if (Math.random() < dt * 9) { const a = Math.random() * 6.28; water.drop(C.x + Math.cos(a) * 0.02, floor + 0.004, C.z + Math.sin(a) * 0.02, Math.cos(a) * 0.06, 0.35 + 0.3 * Math.random(), Math.sin(a) * 0.06, 0.0006); } };
+    if (M.mode === 'wine') {
+      const J = bar.things.jug; if (M.beat === 0) { if (grabJug(M, dt)) { M.beat = 1; M.t = 0; M.yaw = J.rot; sound.clink(0.35); } } else if (M.beat === 1) {
+        M.yaw += Math.atan2(Math.sin(yf - M.yaw), Math.cos(yf - M.yaw)) * damp(5); if (M.left > 0 && !M.over) M.tilt += (0.2 - M.tilt) * damp(4);
+        jugGrip(M.yaw, M.tilt, a1); lipP.copy(LIP.jug).applyQuaternion(aq).sub(a1); goal.copy(C).addScaledVector(side3, 0.015); goal.y += 0.109 + 0.022 + 0.07 * (1 - clamp((M.tilt - 0.15) / 0.35, 0, 1)); goal.sub(lipP); if (!M.over) { rise(goal, C.y + 0.26); if (hp.distanceTo(goal) < 0.035) M.over = true; } reach(goal, 12, dt); holdJug(M.yaw, M.tilt); J.group.updateMatrixWorld(true); lipP.copy(LIP.jug).applyMatrix4(J.group.matrixWorld);
+        bar.wine.update(0); const head = bar.wine.litres > 0.002 ? bar.wine.surface(lipP.x, lipP.z) - lipP.y : -1; if (bar.wine.litres <= 0.002) M.left = 0;
+        if (M.left > 0) { if (M.over) { tiltTo(M, head, dt, 2.3); if (head > 0 && Math.hypot(lipP.x - C.x, lipP.z - C.z) < 0.034) { const rate = clamp(head / 0.0042, 0.12, 1.2), q = Math.min(M.left, bar.wine.litres, dt * 0.07 * rate); bar.wine.litres -= q; bar.w += q; M.left -= q; if (M.left < 2e-4) M.left = 0; jetTo(jetW, rate); } } } else { M.tilt += -M.tilt * damp(7); if (M.tilt < 0.1) { M.beat = 2; M.t = 0; } }
+      } else if (M.beat === 2) { M.tilt *= 1 - damp(9); M.yaw += Math.atan2(Math.sin(J.rot - M.yaw), Math.cos(J.rot - M.yaw)) * damp(6); /* ručka se vrati na svoju stranu */ goal.copy(J.p).add(jugGrip(M.yaw, 0, a1)); const at = goal.clone(); rise(goal, C.y + 0.26); reach(goal, 12, dt); holdJug(M.yaw, M.tilt); if (hp.distanceTo(at) < 0.004 && Math.abs(Math.sin((J.rot - M.yaw) / 2)) < 0.02) { J.rot = M.yaw; putThing(J); sound.clink(0.7); M.beat = 3; M.t = 0; } } else if (freeJug(M.t, dt)) { M.mode = 'idle'; save(); }
+    } else if (M.mode === 'water') {
+      const T = bar.things.btl, th = M.tilt; axis3.set(0, Math.cos(th), 0).addScaledVector(side3, -Math.sin(th)); const n = a4.copy(side3).multiplyScalar(-Math.cos(th)).setY(-Math.sin(th)).clone(), beside = a2.copy(C).addScaledVector(side3, 0.145).clone(); beside.x += Math.sin(yf) * 0.04; beside.z += Math.cos(yf) * 0.04; beside.y += 0.05;
+      // lijeva odvrne čep, pričeka i vrati ga
+      const cp = M.beat === 1 ? jerk((M.t - 0.4) / 0.35) * (1 - jerk((M.t - 1.2) / 0.3)) : M.beat === 3 ? jerk((M.t - 0.2) / 0.3) * (1 - jerk((M.t - 0.85) / 0.25)) : 0; left = cp; if (cp > 0) { G.p.copy(T.group.position).addScaledVector(axis3, 0.331 + 0.2 * (1 - cp)).addScaledVector(side3, -0.02 - 0.1 * (1 - cp)); G.yaw = facing(G.p.x, G.p.z) - 0.6 + 0.5 * Math.sin(M.t * 14) * cp; }
+      if (M.beat === 0) { seize(M, bHome, GRIP.btl, null, dt); if (M.t >= 0.7) { M.beat = 1; M.t = 0; sound.clink(0.3); } } else if (M.beat === 1 || M.beat === 3) {
+        goal.copy(beside); goal.y += GRIP.btl; twistTo = 0; if (M.beat === 1) rise(goal, over(T, goal, GRIP.btl)); reach(goal, 12, dt); inHand(T, axis3, GRIP.btl); M.tilt *= 1 - damp(9); if (M.beat === 1) { if (M.t > 1.0 && room.bottle.cap.visible) { room.bottle.cap.visible = false; sound.fizz(); } if (M.t > 1.45) { M.beat = 2; M.t = 0; M.over = false; } } else { if (M.t > 0.7) room.bottle.cap.visible = true; if (M.t > 1.1) { M.beat = 4; M.t = 0; } }
+      } else if (M.beat === 2) {
+        if (M.left > 0 && !M.over) M.tilt += (0.75 - M.tilt) * damp(4); goal.copy(C).addScaledVector(side3, 0.013); goal.y += 0.109 + 0.024 + 0.05 * (1 - clamp(th / 0.8, 0, 1)); goal.addScaledVector(n, -LIP.btl[0]).addScaledVector(axis3, GRIP.btl - LIP.btl[1]); if (hp.distanceTo(goal) < 0.03 && th > 0.6) M.over = true; reach(goal, 12, dt); inHand(T, axis3, GRIP.btl); lipP.copy(T.group.position).addScaledVector(axis3, LIP.btl[1]).addScaledVector(n, LIP.btl[0]);
+        bar.soda.update(0); const head = bar.soda.litres > 0.002 ? bar.soda.surface(lipP.x, lipP.z) - lipP.y : -1; if (bar.soda.litres <= 0.002) M.left = 0;
+        if (M.left > 0) { if (M.over) { tiltTo(M, head, dt, 2.1); if (head > 0 && Math.hypot(lipP.x - C.x, lipP.z - C.z) < 0.034) { const rate = clamp(head / 0.0042, 0.12, 1.2), q = Math.min(M.left, bar.soda.litres, dt * 0.06 * rate); drunk = Math.min(1, drunk + q / SODA); bottleLook(); bar.addSoda(q); M.left -= q; if (M.left < 2e-4) M.left = 0; jetTo(jetS, rate); } } } else { M.tilt += -M.tilt * damp(6); if (M.tilt < 0.12) { M.beat = 3; M.t = 0; } }
+      } else if (M.beat === 4) { M.tilt *= 1 - damp(9); goal.copy(bHome); goal.y += GRIP.btl; const at = goal.clone(); if (M.t <= dt) twistTo = twistAt(T, bHome.x, bHome.y, bHome.z, GRIP.btl); rise(goal, over(T, goal, GRIP.btl)); reach(goal, 12, dt); inHand(T, axis3, GRIP.btl); if (hp.distanceTo(at) < 0.004) { putThing(T); sound.clink(0.6); M.beat = 5; M.t = 0; } } else if (unhand(T, M.t, dt)) { M.mode = 'idle'; save(); }
+    } else if (M.mode === 'sip') {
+      const T = bar.things.glass, th = M.tilt, bk = a4.set(Math.sin(body.yaw), 0, Math.cos(body.yaw)).clone(); axis3.set(0, Math.cos(th), 0).addScaledVector(bk, Math.sin(th)); const n = bk.clone().multiplyScalar(Math.cos(th)).setY(-Math.sin(th));
+      if (M.beat === 0) { seize(M, T.p, GRIP.glass, null, dt); if (M.t >= 0.7) { M.beat = 1; M.t = 0; sound.clink(0.3); } } else if (M.beat === 1) {
+        // rub čaše na usne, a dalje ide samo onoliko nagiba koliko treba da tekućina dođe do ruba
+        camPt(0, -0.064, -0.052, goal); goal.addScaledVector(n, -LIP.glass[0]).addScaledVector(axis3, GRIP.glass - LIP.glass[1]); twistTo = 0; if (!M.over) rise(goal, over(T, goal, GRIP.glass)); reach(goal, 11, dt); if (hp.distanceTo(goal) < 0.03) M.over = true; if (M.over) hp.lerp(goal, damp(14)); inHand(T, axis3, GRIP.glass); lipP.copy(T.group.position).addScaledVector(axis3, LIP.glass[1]).addScaledVector(n, LIP.glass[0]);
+        bar.mixed.litres = bar.total; bar.mixed.update(0); const head = bar.total > 0 ? bar.mixed.surface(lipP.x, lipP.z) - lipP.y : -1; if (M.over && !M.stop && bar.total > 0) { tiltTo(M, head, dt, 1.95); if (head > 0 || th > 1.9) { const q = Math.min(bar.total, dt * 0.052 * clamp(head / 0.0042, 0.3, 1.1)), w0 = bar.w; bar.sip(q); promil += w0 - bar.w; M.n += q; if (M.n > 0.026 || bar.total === 0) { M.n = 0; M.gulps++; sound.gulp(); buzz(8); tire = Math.max(0.05, tire - 0.1); } } }
+        if (M.over && (M.stop || bar.total === 0 || M.gulps >= 4)) { M.beat = 2; M.t = 0; M.gulps = 0; }
+      } else if (M.beat === 2) { M.tilt *= 1 - damp(6); camPt(0.075, -0.17, -0.36, goal); reach(goal, 9, dt); inHand(T, axis3, GRIP.glass); if (M.n >= 0 && M.t > 0.45) { M.n = -1; if (bar.total === 0 && bar.m + M.w > 0 && Math.random() < 0.4) sound.burp(); else sound.sigh(0.9); } if (M.t > 1.7) { M.n = 0; M.over = false; M.t = 0; M.beat = M.stop || bar.total === 0 ? 3 : 1; } } else if (M.beat === 3) {
+        M.tilt *= 1 - damp(9); goal.copy(T.p); goal.y += GRIP.glass; const at = goal.clone(); if (M.t <= dt) twistTo = twistAt(T, T.p.x, T.p.y, T.p.z, GRIP.glass); rise(goal, over(T, goal, GRIP.glass)); reach(goal, 12, dt); inHand(T, axis3, GRIP.glass); if (hp.distanceTo(at) < 0.004) { putThing(T); sound.clink(0.7); M.beat = 4; M.t = 0; }
+      } else if (unhand(T, M.t, dt)) { M.mode = 'idle'; if (M.w > 0.04 && bar.total === 0) tell('sms.gem'); save(); }
+      if (up3) { const look = M.beat === 1 && M.over ? -0.04 + 0.2 * clamp(th / 1.5, 0, 1) : -0.3; body.pitch += (look - body.pitch) * damp(3.2); }
+    }
+    if (!flow) { jetW.pour(null); jetS.pour(null); } sound.fill(flow, full3); G.k = Math.max(left, G.k - dt * 5);
+  };
+
+  // ---- gablec: pola kruha s podrigušom ili parizerom, uz bocu piva KAJ ----
+  interface Eat { mode: 'idle' | 'bite' | 'beer' | 'slice'; beat: number; t: number; puff: number; tilt: number; over: boolean; stop: boolean; gulps: number; n: number; hold: number; ate: number; edge0?: number; snack: boolean; /** koliko je šnita odlijepljena, 0 do 1 */ peel: number; /** kamo se odlaže kruh */ put?: { x: number; z: number }; /** do koliko litara se pije */ to: number }
+  let eat: Eat | null = null, burps = 0, burpAt = 0; const { food } = bar, noBeer = () => bar.beer.litres < 0.004, flip = makeLighter(0x1c5fb0), FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI), LOAF = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1))), LOAFI = LOAF.clone().invert(), hq = new THREE.Quaternion(), hq2 = new THREE.Quaternion(), loafQ = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), e3 = new THREE.Vector3(), em = new THREE.Matrix4();
+  flip.root.visible = false; scene.add(flip.root);
+  const newEat = (): Eat => ({ mode: 'idle', beat: 0, t: 0, puff: 0, tilt: 0, over: false, stop: false, gulps: 0, n: 0, hold: holdAt(food.bites), ate: 0, snack: false, peel: 0, put: undefined, to: 9 });
+  const eatGo = (mode: Eat['mode']) => { if (eat?.mode === 'idle') Object.assign(eat, newEat(), { mode, snack: mode === 'slice', to: bar.beer.litres }); if (eat && mode !== 'idle') enter(); };
+  /** Koliko je majstor nacvrcan, od 0 do 1. Trijezni se sam, a brže uz kruh i mineralnu. */
+  const tipsy = () => { const q = clamp((promil - 0.14) / 0.3, 0, 1); return q * q * (3 - 2 * q); }; let sway3 = 0, sayAt = 0, tight = false; const say = { text: '', till: 0 }, deck: Record<string, string[]> = {};
+  /** Izreka iz popisa; nijedna se ne ponovi dok se svi ne izredaju. */
+  const quip = (k: 'food.fun' | 'food.funIt' | 'drunk.say', s: number) => { if (!deck[k]?.length) { const a = [...list(k)]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } if (a[a.length - 1] === say.text) a.reverse(); deck[k] = a; } say.text = deck[k].pop()!; say.till = now + s; };
+  const drunkStep = (dt: number) => {
+    const q = tipsy(); sway3 += (q - sway3) * (1 - Math.exp(-dt * 0.9)); post.drunk = sway3; if (phase === 'title') return;
+    if (q > 0.3 && !tight) { tight = true; sayAt = now + 3; tell('sms.drunk'); } if (tight && q < 0.02) { tight = false; say.text = t('drunk.sober'); say.till = now + 5; }
+    if (tight && !rest && now > sayAt) { sayAt = now + 16 + 12 * Math.random(); quip('drunk.say', 4.5); }
+  };
+  const drinkTo = (v: number) => { if (eat?.mode === 'beer' && !eat.stop) eat.to = Math.max(0, v < 0.01 ? 0 : v); }, thirsty = (M: Eat) => bar.beer.litres > M.to + 1e-4, waits = (M: Eat) => M.mode === 'beer' && M.beat === 3 && !M.stop && !noBeer() && !thirsty(M), mouthP = new THREE.Vector3(), tornP = new THREE.Vector3(), tornQ = new THREE.Quaternion();
+  const endEat = () => { if (!eat || !rest) return; food.swallow(); food.jaw.value.z = 0; const home: View = rest; eat = null; rest = null; person.grip.k = 0; flip.root.visible = false; goHome({ ...home }); ui.showSlider(true); save(); };
+  /** Šaka odozgo legne na kruh: dlan na kori, palac prema odrezanoj strani. */
+  const seizeOn = (S: { t: number; puff: number }, p: THREE.Vector3, q: THREE.Quaternion, dt: number) => {
+    const g = S.puff; a4.set(1, 0, 0).applyQuaternion(q); goal.copy(p).addScaledVector(a4, 0.1 * (1 - jerk(g / 0.62))); grasp.open = 1 - 0.92 * jerk((g - 0.62) / 0.38); S.t += dt;
+    if (g === 0) { goal.y += 0.05 * (1 - jerk(S.t / 0.5)); reach(goal, 15, dt); if (S.t > 0.35 && hp.distanceTo(goal) < 0.02) S.puff = 0.001; } else { S.puff += dt / 0.42; hp.lerp(goal, 1 - Math.exp(-dt * 30)); hv.set(0, 0, 0); }
+    grasp.root.position.copy(hp); grasp.root.quaternion.copy(hq.copy(q)); return S.puff >= 1;
+  };
+  /** Gdje je šaka kad kruh stoji na papiru. */
+  const loafGrip = (T: Thing, hold: number, q: THREE.Quaternion, out: THREE.Vector3) => { q.copy(T.group.quaternion); out.set(hold, food.eaten ? 0.012 : 0.037 * (1 - 0.62 * food.squash) + 0.0014, 0).applyQuaternion(q).add(T.group.position); return q.multiply(LOAF); };
+  /** Okret kruha pred licem: `x` je smjer odrezane strane, `u` smjer gornje kore, oba gledano iz kamere. */
+  const loafTurn = (x: THREE.Vector3, u: THREE.Vector3, out: THREE.Quaternion) => { x.normalize(); u.addScaledVector(x, -u.dot(x)).normalize(); return out.setFromRotationMatrix(em.makeBasis(x, u, e3.crossVectors(x, u))).premultiply(cam.quaternion).multiply(LOAF); };
+  const holdLoaf = (hold: number) => { grasp.root.position.copy(hp); grasp.root.quaternion.copy(hq); loafQ.copy(hq).multiply(LOAFI); food.carry(e3.set(-hold, -0.037, 0).applyQuaternion(loafQ).add(hp), loafQ); };
+  /** Šaka se namjesti prema onome što uzima. */
+  const fitHand = () => { const k = carry ? carry.T.key : gem ? gem.mode === 'sip' ? 'glass' : 'btl' : eat ? eat.mode === 'beer' ? 'beer' : 'none' : 'btl'; grasp.fit(k === 'btl' || k === 'beer' || k === 'glass' ? k : 'none'); };
+  const eatStep = (dt: number) => {
+    const M = eat!, R = rest!, beer = M.mode === 'beer', T = beer ? bar.things.beer : M.mode === 'slice' ? bar.things.slices : bar.things.gablec, C = T.p, G = person.grip, damp = (q: number) => 1 - Math.exp(-dt * q), up3 = M.mode !== 'idle' && M.beat > 0 && M.beat < (beer ? 4 : 3) && !(M.mode === 'slice' && M.peel < 1); prev.copy(hp); let left = 0; near(C.x, C.z, 0.62, dt);
+    if (!up3) { peer(C.x, C.z, 0.05, 0.38, 0.5); watch(a1.set(C.x, C.y + 0.04, C.z), R.yaw, 0.95, dt); }
+    if (M.mode === 'bite') {
+      if (M.beat === 0 || M.beat === 2 && M.t > 0.1) food.prepare(); M.hold += (holdAt(food.bites) - M.hold) * damp(M.beat === 2 ? 3 : 0); if (M.beat > 0) M.t += dt;
+      if (M.beat === 0) { loafGrip(T, M.hold, hq2, e1); if (seizeOn(M, e1, hq2, dt)) { M.beat = 1; M.t = 0; sound.paper(0.9); buzz(8); } } else if (M.beat === 1) {
+        // odrezana strana ide ustima; zubi stisnu, kruh se malo opire, a onda se komad otkine
+        const bite = M.over ? M.n : 0, tug = jerk((bite - 0.17) / 0.24), J = food.jaw.value; loafTurn(e1.set(-0.16 - 0.16 * tug, 0.12 - 0.1 * tug, 0.97), e2.set(0.34 + 0.12 * tug, 0.94, 0), hq2); hq.slerp(hq2, damp(6.5 + 8 * tug)); biteAt(food.bites, e1); J.x = e1.x - 0.008; J.y = e1.z; e1.sub(e2.set(M.hold, 0.037, 0)).applyQuaternion(loafQ.copy(hq).multiply(LOAFI)); camPt(0.012 * tug, -0.05 - 0.004 * tug, -0.16 - 0.013 * tug + 0.0009 * tug * Math.sin(now * 70), goal).sub(e1); if (M.t < 0.3) goal.y = Math.min(goal.y, hp.y + 0.1); reach(goal, M.over ? 16 : 10.5, dt); holdLoaf(M.hold);
+        if (!M.over && M.t > 0.45 && hp.distanceTo(goal) < 0.012 && hq.angleTo(hq2) < 0.12) { M.over = true; M.n = 0; sound.paper(0.25); } if (M.over) { M.n += dt; J.z = 0.42 * jerk(M.n / 0.16); if (M.n > 0.42) {
+          M.over = false; M.ate++; promil = Math.max(0, promil - 0.008); if (food.filling === PARIZER && (M.ate & 1)) quip(job.mode === 'it' && Math.random() < 0.4 ? 'food.funIt' : 'food.fun', 4.6); food.tear(); food.piece.getWorldPosition(tornP); tornQ.copy(loafQ); sound.bite(); buzz(14); tire = Math.max(0.05, tire - 0.07); camPt(0, -0.055, -0.165, e1); food.crumb(e1, 16 + Math.round(8 * Math.random()), 0.07, 0.02); M.beat = 2; M.t = 0; M.n = 0; } }
+      } else if (M.beat === 2) {
+        // komad ode u usta, a kruh ostane pred očima da se vidi dokle je zagrizao
+        const far = jerk((M.t - 0.75) / 0.6); food.jaw.value.z = 0.42 * Math.exp(-M.t * 5); if (food.piece.visible) { const k = jerk(M.t / 0.34); camPt(0, -0.05, -0.16, mouthP); camPt(-0.004, -0.115, -0.07, e1).sub(mouthP).multiplyScalar(k).add(tornP); food.carryPiece(e1, hq2.setFromAxisAngle(right, 0.5 * k).multiply(tornQ)); if (M.t > 0.34) food.swallow(); }
+        loafTurn(e1.set(-0.5 - 0.1 * far, 0.24 + 0.02 * far, 0.82 - 0.06 * far), e2.set(0.24, 0.95, 0.2 * far), hq2); hq.slerp(hq2, damp(5)); camPt(0.05 + 0.035 * far, -0.062 - 0.026 * far, -0.27 - 0.08 * far, goal); goal.y += 0.0012 * Math.sin(now * 9); if (food.eaten) camPt(0.17, -0.26, -0.36, goal); reach(goal, 8, dt); if (food.eaten) { grasp.root.position.copy(hp); grasp.root.quaternion.copy(hq); grasp.open += (0.4 - grasp.open) * damp(5); } else holdLoaf(M.hold);
+        if (M.t > 0.5 + M.n * 0.36 && M.n < 5) { M.n++; sound.chew(1 - 0.1 * M.n); if (!food.eaten && Math.random() < 0.4) food.crumb(e1.copy(hp).setY(hp.y - 0.02), 3, 0.02, 0.02); } if (M.t > 2.5) { M.t = 0; M.n = 0; if (food.eaten) { M.beat = 4; sound.sigh(0.9); } else M.beat = M.stop ? 3 : 1; }
+      } else if (M.beat === 3) {
+        if (M.put) { const L = landing(T, M.put.x, M.put.z); M.put = undefined; if (L.ok) { food.leavePaper(); T.on = L.on; T.x = L.on ? L.x - PROPS.stack.x : L.x; T.z = L.on ? L.z - PROPS.stack.z : L.z; T.rot = facing(L.x, L.z) + Math.PI; putThing(T); } }
+        loafGrip(T, M.hold, hq2, goal); e2.copy(goal); hq.slerp(hq2, damp(8)); rise(goal, Math.max(C.y + 0.14, overTop(hp.x, hp.z, goal.x, goal.z, hp.y - 0.06, 0.1, posts(T)) + 0.09)); reach(goal, 12, dt); holdLoaf(M.hold); if (hp.distanceTo(e2) < 0.004 && hq.angleTo(hq2) < 0.03) { food.rest(); sound.paper(0.7); M.beat = 4; M.t = 0; }
+      } else if (letGo(M.t, dt)) {
+        const pod = food.filling === PODRIGUSA; M.mode = 'idle'; if (pod && M.ate > 1) { burps = food.eaten ? 3 : 1; burpAt = now + 2.5; } if (food.eaten) tell(pod ? 'sms.podri' : 'sms.pariz'); save();
+      }
+    } else if (M.mode === 'slice') {
+      // jedna šnita: prsti je podignu za rub, objesi se i ode u usta
+      M.t += dt; const yw = facing(M.beat ? hp.x : C.x, M.beat ? hp.z : C.z), S = bar.slices;
+      if (M.beat === 0) {
+        M.hold = yw + 0.95 - T.rot; /* zdesna, da šaka ne zaklanja šnitu */ S.grip(M.hold, goal); goal.y += 0.0015 + 0.06 * (1 - jerk(M.t / 0.4)); reach(goal, 16, dt); fingers(0, 0, 0, dt, 12); if (M.t > 0.42 && hp.distanceTo(goal) < 0.012) { M.beat = 1; M.t = 0; M.edge0 = M.hold + T.rot; sound.pick('soft'); buzz(6); }
+      } else if (M.beat === 1) {
+        // šnita visi iz prstiju i spušta se u usta: tri zagriza, a ostatak odjednom
+        if (M.peel < 1) {
+          // prsti podignu rub, šnita se malo drži one ispod, pa se polako odlijepi
+          const q0 = M.peel; M.peel = Math.min(1, M.peel + dt / 1.25); const f = M.peel < 0.3 ? 0.3 * (M.peel / 0.3) ** 1.6 * 0.6 : 0.18 + 0.82 * jerk((M.peel - 0.3) / 0.7), D = 0.092 * f, y4 = M.hold + T.rot; M.t = 0; S.peelAt(M.hold, D, goal); hp.lerp(goal, 1 - Math.exp(-dt * 40)); hv.set(0, 0, 0); fingers(0.88, 0.95, 0, dt, 30);
+          S.hold(goal, y4, M.hold, 0, D, 0); S.cling(M.hold, 0.0065 * jerk(D / 0.014) * (1 - jerk((D - 0.021) / 0.007))); hp.copy(goal); if (q0 < 0.42 && M.peel >= 0.42) { sound.unstick(); buzz(6); } if (M.peel >= 1) { S.cling(M.hold, 0); M.edge0 = y4; }
+          picker.root.position.copy(hp); picker.root.rotation.set(-0.12 - 0.35 * jerk(D / 0.05), y4, 0, 'YXZ'); return;
+        }
+        const off4 = M.gulps ? 1 : jerk(M.t / 0.45), y5 = M.edge0! + Math.atan2(Math.sin(yw - M.edge0!), Math.cos(yw - M.edge0!)) * off4; const gulp3 = M.gulps > 2, away = M.over ? 1 - jerk((M.t - 0.55) / 0.5) : 0; fingers(0.88 * jerk(M.t / 0.12 + M.gulps), 0.95 * jerk(M.t / 0.16 + M.gulps), 0, dt, 30); M.tilt += (0.9 - M.tilt) * damp(6); M.puff += (1.2 - M.puff) * damp(M.t > 0.25 || M.gulps ? 6 : 0); S.hold(hp, y5 + M.puff, M.hold, M.tilt, 0.092, off4); S.tip(M.hold, e2);
+        const dip3 = gulp3 && !M.over ? jerk((M.t - 1.1) / 0.3) : 0; camPt(0.03 * away, -0.05 + 0.02 * away - 0.09 * dip3, -0.165 - 0.05 * away + 0.06 * dip3, mouthP); goal.copy(hp).add(mouthP).sub(e2); if (M.t < 0.35 && !M.gulps) goal.lerp(e1.copy(hp).setY(C.y + 0.16), 0.75); reach(goal, 9, dt);
+        if (!M.over && !gulp3 && M.t > (M.gulps ? 0.12 : 1) && e2.distanceTo(mouthP) < 0.007 && (M.n += dt) > 0.12) { M.gulps++; if (M.gulps === 1) quip('food.fun', 5); S.bite(M.hold, M.gulps); sound.chew(1); buzz(8); M.over = true; M.t = 0; M.n = 0; }
+        if (M.over) { if (M.t > 0.3 + M.n * 0.34 && M.n < 2) { M.n++; sound.chew(0.9 - 0.15 * M.n); } if (M.t > 1.05) { M.over = false; M.t = 0; M.n = 0; } }
+        if (gulp3 && !M.over && M.t > 1.42) { S.eat(); if (!S.left) { bar.setSlices(0); putThing(T); } sound.chew(1); buzz(8); tire = Math.max(0.05, tire - 0.04); M.beat = 2; M.t = 0; M.n = 0; }
+      } else if (M.beat === 2) { fingers(0, 0, 0, dt, 12); camPt(0.17, -0.26, -0.36, goal); reach(goal, 7, dt); if (M.t > 0.34 + M.n * 0.36 && M.n < 4) { M.n++; sound.chew(1 - 0.12 * M.n); } if (M.t > 1.9) { M.mode = 'idle'; save(); } }
+      if (M.beat === 2) M.puff *= 1 - damp(4); picker.root.position.copy(hp); picker.root.rotation.set(-0.12, M.beat === 0 ? yw + 0.95 : (M.beat === 1 ? yw + (M.edge0! - yw) * (1 - (M.gulps ? 1 : jerk(M.t / 0.45))) : yw) + M.puff, 0, 'YXZ');
+    } else if (beer) {
+      const th = M.tilt, bk = a4.set(Math.sin(body.yaw), 0, Math.cos(body.yaw)).clone(), snug = () => { grasp.open = 0; }, { beer: brew } = bar; axis3.set(0, Math.cos(th), 0).addScaledVector(bk, Math.sin(th)); const n = bk.clone().multiplyScalar(Math.cos(th)).setY(-Math.sin(th)); if (M.beat > 0) M.t += dt; flip.root.visible = false;
+      if (up3) T.rot += Math.atan2(Math.sin(body.yaw - T.rot), Math.cos(body.yaw - T.rot)) * damp(4); // etiketa gleda prema majstoru
+      if (M.beat === 0) { seize(M, C, KAJ_GRIP, null, dt); if (M.t >= 0.7) { M.beat = bar.opened ? 3 : 1; M.t = bar.opened ? 1.3 : 0; M.n = 1; sound.clink(0.35); buzz(8); } } else if (M.beat === 1) {
+        // čep skida upaljačem u lijevoj: podvuče ga pod zupce i pritisne
+        camPt(0.06, -0.2, -0.4, goal); twistTo = 0; rise(goal, over(T, goal, KAJ_GRIP)); reach(goal, 9, dt); inHand(T, axis3, KAJ_GRIP); snug(); left = jerk((M.t - 0.3) / 0.45) * (1 - jerk((M.t - 1.45) / 0.35)); const pry = jerk((M.t - 0.95) / 0.13);
+        if (left > 0) { G.yaw = body.yaw - 0.25; e1.set(Math.cos(G.yaw), 0, -Math.sin(G.yaw)); const slope = 0.12 - 0.5 * pry; e2.copy(e1).multiplyScalar(Math.cos(slope)).setY(-Math.sin(slope)); e3.copy(T.group.position).addScaledVector(axis3, CAP_Y - 0.004).addScaledVector(e1, -0.0165); G.p.copy(e3).addScaledVector(e2, -0.058).addScaledVector(e1, -0.12 * (1 - left)); G.p.y -= 0.03 * (1 - left); flip.root.visible = left > 0.35; flip.root.position.copy(G.p).addScaledVector(e2, 0.012); flip.root.quaternion.setFromUnitVectors(UP, e2).multiply(FLIP); }
+        if (M.t > 1.05 && !bar.opened) { bar.popCap(T.group, e1.copy(right).multiplyScalar(0.3 + 0.25 * Math.random()).addScaledVector(fwd, 0.35 + 0.3 * Math.random()).setY(1.5)); sound.psst(); buzz(16); window.setTimeout(() => sound.tinkle(), 520); e1.copy(T.group.position).addScaledVector(axis3, KAJ_H + 0.002); for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28; water.drop(e1.x, e1.y, e1.z, Math.cos(a) * 0.12, 0.3 + 0.35 * Math.random(), Math.sin(a) * 0.12, 0.0006 + 0.0005 * Math.random()); } } if (M.t > 1.85) { M.beat = 3; M.t = 2; M.n = 1; }
+      } else if (M.beat === 2) {
+        camPt(0, -0.058, -0.075, goal); twistTo = 0; goal.addScaledVector(n, -KAJ_LIP[0]).addScaledVector(axis3, KAJ_GRIP - KAJ_LIP[1]); if (M.t < 0.35 && !M.over) goal.y = Math.min(goal.y, hp.y + 0.1); reach(goal, 11, dt); if (!M.over) M.tilt += (0.75 - M.tilt) * damp(3); if (hp.distanceTo(goal) < 0.03 && th > 0.5) M.over = true; if (M.over) hp.lerp(goal, damp(14)); inHand(T, axis3, KAJ_GRIP); snug(); lipP.copy(T.group.position).addScaledVector(axis3, KAJ_LIP[1]).addScaledVector(n, KAJ_LIP[0]);
+        brew.update(0); const head = noBeer() ? -1 : brew.surface(lipP.x, lipP.z) - lipP.y; if (M.over && !M.stop && thirsty(M)) { tiltTo(M, head, dt, 2.1); if (head > 0 || th > 2.05) { const q = Math.min(brew.litres - M.to, dt * 0.06 * clamp(head / 0.0042, 0.35, 1.1)); brew.litres -= q; promil += q * 0.42; M.n += q; if (M.n > 0.028 || M.n > 0.008 && !thirsty(M)) { M.n = 0; M.gulps++; sound.gulp(); buzz(8); tire = Math.max(0.05, tire - 0.07); } } }
+        if (noBeer()) brew.litres = 0; if (M.over && (M.stop || !thirsty(M) || M.gulps >= 5)) { M.beat = 3; M.t = 0; M.n = 0; M.gulps = 0; M.over = false; }
+      } else if (M.beat === 3) {
+        M.tilt *= 1 - damp(6); /* boca je pred očima, da se vidi koliko je ostalo */ camPt(0.045, -0.085, -0.4, goal); twistTo = 0; rise(goal, over(T, goal, KAJ_GRIP)); reach(goal, 8, dt); inHand(T, axis3, KAJ_GRIP); snug(); if (!M.n && M.t > 0.45) { M.n = 1; if (Math.random() < (burps || noBeer() ? 0.75 : 0.4)) { sound.burp(); if (burps) burps--; } else sound.sigh(0.9); } if (M.t > 1.6 && !waits(M)) { M.n = 0; M.t = 0; M.beat = M.stop || noBeer() ? 4 : 2; }
+      } else if (M.beat === 4) {
+        M.tilt *= 1 - damp(9); goal.copy(C); goal.y += KAJ_GRIP; e2.copy(goal); if (M.t <= dt) twistTo = twistAt(T, C.x, C.y, C.z, KAJ_GRIP); rise(goal, over(T, goal, KAJ_GRIP)); reach(goal, 12, dt); inHand(T, axis3, KAJ_GRIP); snug(); if (hp.distanceTo(e2) < 0.004) { putThing(T); sound.clink(0.6); M.beat = 5; M.t = 0; }
+      } else if (unhand(T, M.t, dt)) { M.mode = 'idle'; if (noBeer()) tell('sms.beer'); save(); }
+    }
+    if (up3) { const look = beer && M.beat === 2 && M.over ? -0.42 + 0.5 * clamp((M.tilt - 0.5) / 1.4, 0, 1) : -0.32; body.pitch += (look - body.pitch) * damp(3.2); } G.k = Math.max(left, G.k - dt * 5);
+  };
+
   const smokeStep = (dt: number) => {
     const R = rest!; R.t += dt; const t3 = R.t, axis = new THREE.Vector3(), LIT = 5.4, CYC = 5.4, PUFFS = 3; prev.copy(hp); let glow = 0.35;
     const mouthP = camPt(0.012, -0.06, -0.078, new THREE.Vector3()), mouthD = new THREE.Vector3(0.12, 0.1, -0.98).normalize().applyQuaternion(cam.quaternion), pocket = new THREE.Vector3(body.x, body.h - 0.44, body.z).addScaledVector(fwd, 0.13).addScaledVector(right, 0.03), P = new THREE.Vector3(), D = new THREE.Vector3();
@@ -884,22 +1371,101 @@ async function main() {
         if (s > 2.36 && R.puff === n * 3 + 1) { R.puff++; cig.root.updateMatrixWorld(true); cig.tip.getWorldPosition(a1); for (let i = 0; i < 7; i++) mortar.dust(a1.x, a1.y, a1.z, 1); if (a1.z > 0.85) water.spot(a1.x, groundAt(a1.x, a1.z), a1.z, 0.007, 0.18, 90); R.ash = 0; sound.tick(); }
         if (s > 4) { glow = 0.35 + 2.4 * Math.sin(Math.PI * clamp((s - 4) / 1.35, 0, 1)); const b = dt * 0.17; R.left -= b; R.ash += b * 0.045; if (R.puff === n * 3 + 2) { R.puff++; sound.drag(); } } } else {
         // zgazi je na betonu, nikad po pločicama
-        const e = t3 - LIT - PUFFS * CYC, ox = clamp(body.x + right.x * 0.24 + fwd.x * 0.2, 0.3, 2.1), oz = Math.max(TARGET[1] + PIECE.hz + 0.17, body.z + right.z * 0.24 + fwd.z * 0.2), k = jerk(e / 1.0); P.set(ox, 0.012, oz); const spot = P.clone(); rD.lerp(a1.set(0.25, -0.9, -0.2).normalize(), k).normalize(); a1.copy(P); a1.y += 0.03 + R.left * 0.045; P.copy(rest3).lerp(a1, k); if (e > 1) { P.y -= 0.022 * jerk((e - 1) / 0.2); P.x += 0.004 * Math.sin(e * 24); } hold(P, rD); watch(spot, R.yaw, 0.6, dt); if (e > 1.1 && R.beat < 9) { R.beat = 9; sound.hissOut(); } glow = e > 1.15 ? 0 : 0.35;
+        const e = t3 - LIT - PUFFS * CYC, kr = bar.things.krpa, on5 = !!R.lay && !kr.gone; if (on5) near(kr.p.x, kr.p.z, 0.6, dt); const oy = on5 ? kr.p.y + rag.peak - 0.004 : 0, ox = on5 ? kr.p.x : clamp(body.x + right.x * 0.24 + fwd.x * 0.2, 0.3, 2.1), oz = on5 ? kr.p.z : Math.max(TARGET[1] + PIECE.hz + 0.17, body.z + right.z * 0.24 + fwd.z * 0.2), k = jerk(e / 1.0); P.set(ox, 0.012 + oy, oz); const spot = P.clone(); rD.lerp(a1.set(0.25, -0.9, -0.2).normalize(), k).normalize(); a1.copy(P); a1.y += 0.03 + R.left * 0.045; P.copy(R.from ?? rest3).lerp(a1, k); if (on5) P.y += 0.1 * Math.sin(Math.PI * k); if (on5 && e > 1.12) { if (other.soak > 0.15) { sound.sizzle(0.8); note = { text: 'fire.wet', till: now + 5 }; R.from = P.clone(); R.lay = false; R.t = LIT + PUFFS * CYC; hold(P, rD); return; } cig.set(Math.max(0.05, R.left), R.ash); cig.root.position.set(ox - 0.02, oy + 0.004, oz); cig.root.quaternion.setFromUnitVectors(a1.set(0, 1, 0), a2.set(0.93, -0.03, 0.3).normalize()); rag.light(); goHome({ ...(R as View) }); rest = null; sound.setDown(); save(); return; } if (e > 1) { P.y -= 0.022 * jerk((e - 1) / 0.2); P.x += 0.004 * Math.sin(e * 24); } hold(P, rD); watch(spot, R.yaw, 0.6, dt); if (e > 1.1 && R.beat < 9) { R.beat = 9; sound.hissOut(); } glow = e > 1.15 ? 0 : 0.35;
         if (e > 1.55) { cig.root.visible = false; addStub(ox, oz, Math.random() * 6.28); if (stubG.children.length > 12) { stubG.remove(stubG.children[0]); stubs.shift(); } goHome({ ...(R as View) }); rest = null; save(); return; } }
     }
-    cig.set(Math.max(0.05, R.left), R.ash); cig.glow(glow); tire = Math.max(0.05, tire - dt * 0.02); if (glow > 0.2) { R.left -= dt * 0.006; R.ash += dt * 0.0007; R.wisp += dt * (glow > 1.4 ? 40 : 30); cig.root.updateMatrixWorld(true); cig.tip.getWorldPosition(a1); while (R.wisp > 1) { R.wisp--; smoke.add(a1, a2.set((Math.random() - 0.5) * 0.006, 0.12 + 0.03 * Math.random(), (Math.random() - 0.5) * 0.006), 0.0085, 0.8, 2.6 + Math.random() * 1.4); } }
+    cig.set(Math.max(0.05, R.left), R.ash); cig.glow(glow); tire = Math.max(0.05, tire - dt * 0.02); if (glow > 0.2) { R.left -= dt * 0.006; R.ash += dt * 0.0007; cig.root.updateMatrixWorld(true); cig.tip.getWorldPosition(a1); const from3 = R.tip ??= a1.clone(), calm = dt * (glow > 1.4 ? 40 : 30), rate = Math.min(12, Math.max(calm, from3.distanceTo(a1) / 0.007)), w0 = R.wisp; R.wisp += rate; /* kad se ruka miče, nit se razvuče i prorijedi, a ne raspadne u kuglice */ for (let i = 1; R.wisp > 1; i++) { R.wisp--; a4.lerpVectors(from3, a1, Math.min(1, (i - w0) / rate)); const thin = calm / rate; smoke.add(a4, a2.set((Math.random() - 0.5) * 0.006, 0.12 + 0.03 * Math.random(), (Math.random() - 0.5) * 0.006), 0.0085 + 0.004 * (1 - thin), 0.8 * Math.max(0.16, Math.sqrt(thin) * thin), 2.6 + Math.random() * 1.4); } from3.copy(a1); }
   };
 
   const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let askV = true, askT = 0; const askNow = () => { if (now > askT) { askV = askOk(); askT = now + 0.4; } return askV; };
+  const drops = (): [string, string, number] => [t('g.promil'), `${num(promil * 2.4, 1)} ‰`, Math.min(1, promil / 0.6)];
+  // ---- „Završi postavljanje pločice": ista ruka i isti pokreti, od onoga što je već napravljeno ----
+  function* wait(ok: () => boolean, max = 40): Generator<void> { const t0 = now; while (!ok() && now - t0 < max) yield; }
+  const idle = () => !busy() && !back && !leave && !entering && !veil && (phase !== 'place' || dropT < 0);
+  /** Stani tamo odakle se radi, ako je tijelo negdje drugdje. */
+  function* post3(): Generator<void> { ptr.down = false; yield* wait(idle); const f = free('work'), dx = f.at[0] - f.x, dz = f.at[1] - f.z, yaw3 = Math.atan2(-dx, -dz), pitch = -Math.atan2(f.h, Math.hypot(dx, dz)); if (Math.hypot(body.x - f.x, body.z - f.z) < 0.17 && Math.abs(body.yaw - yaw3) < 0.12 && Math.abs(body.pitch - pitch) < 0.12 && Math.abs(body.h - f.h) < 0.08) return; drift.set(0, 0, 0); follow.set(0, 0, 0); goHome({ ...view(), x: f.x, z: f.z, h: f.h, yaw: yaw3, pitch, ax: aimP.x, az: aimP.z, px: ptr.x, py: ptr.y }); yield* wait(idle, 3); }
+  /** Potez alatom kroz zadane točke, `v` metara u sekundi. */
+  function* pass(pts: number[][], v: number): Generator<void> {
+    ptr.down = false; const from = aimP.clone(), [x0, z0] = pts[0], far = Math.hypot(x0 - from.x, z0 - from.z), T = 0.12 + far / 1.1; for (let t = now; now - t < T;) { const k = jerk((now - t) / T); aimP.set(from.x + (x0 - from.x) * k, aimP.y, from.z + (z0 - from.z) * k); yield; }
+    const tw = now; yield* wait(() => Math.hypot(hp.x - goal.x, hp.z - goal.z) < 0.03 && (tool !== trowel || now - tw > 1.2 || Math.abs(Math.sin(wy - body.yaw - yaw)) < 0.05), 3); ptr.t0 = now; ptr.moved = 0; const t1 = now; do { ptr.down = true; yield; } while (!stroked && tool !== hammer && now - t1 < 1.4);
+    for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, d] = pts[i], L = Math.hypot(c - a, d - b), q = L / v * 1.35 + 0.05; for (let t = now; now - t < q;) { const u = (now - t) / q, k = u * u * (3 - 2 * u); ptr.down = true; aimP.x = a + (c - a) * k; aimP.z = b + (d - b) * k; yield; } aimP.x = c; aimP.z = d; }
+    for (let t = now; now - t < 0.12;) { ptr.down = true; yield; } ptr.down = false; if (phase === 'spread') coverage(); yield* wait(() => false, 0.1);
+  }
+  /** Voda, prah i miješanje po receptu. */
+  function* mixing(): Generator<void> {
+    yield* wait(idle); if (!mix) startMix(); yield* wait(() => !!mix, 3); for (let n = 0; n < 9 && mix; n++) {
+      yield* wait(() => !mix || mix.mode === 'idle', 60); if (!mix) return; const S = mixNeed(), { w, p } = mortar; if (S.step === 'water' && mortar.litres < FULL - 0.4) ui.onMix('water', Math.max(0.05, Math.round((p > 0.05 ? p * IDEAL - w : 1.1 - w) * 100) / 100)); else if (S.step === 'powder') ui.onMix('powder', Math.max(0.1, Math.round((w / IDEAL - p) * 10) / 10)); else if (mortar.mixed < 0.98) { mix.mode = 'stir'; mix.t = 0; mix.out = false; mixAt.set(0, 0, 0); } else { endMix(); return; }
+      if (mix.mode !== 'stir') continue; const lim = Math.max(0.03, mortar.radius - 0.056); for (let t = now, a = 0, look3 = 0, u = 0, v = 0; mix && now - t < 45 && mortar.mixed < 0.985;) { ptr.down = mix.t > 1.1; a = (now - t) * 5; if (now > look3) { look3 = now + 0.4; [u, v] = mortar.lumps(); } /* kruži, a najviše ondje gdje još ima grudica */ mixAt.lerp(a1.set(u * lim + Math.cos(a) * lim * 0.3, 0, v * lim + Math.sin(a) * lim * 0.3), 0.07); yield; } ptr.down = false; if (mix) mix.out = true;
+    }
+  }
+  /** Što još fali u traci širokoj kao gleter: manje od 1 kad je tanko ili prazno, a više od 1 kad je previše. */
+  const strip = (x: number) => { const { h, n: N, cell } = adhesive; let m = 0, s = 0, e = 0; for (let j = 0; j < N; j += 3) for (let i = 0; i < N; i += 3) { const wx = FIELD.x0 + i * cell, wz = FIELD.z0 + j * cell; if (Math.abs(wx - x) > BLADE / 2 || Math.abs(wx - TARGET[0]) > PIECE.hx || Math.abs(wz - TARGET[1]) > PIECE.hz) continue; m++; s += h[j * N + i]; if (h[j * N + i] < 0.0004) e++; } return m ? s / m / 0.0046 - e / m : 1; };
+  function* spreading(): Generator<void> {
+    angle = Math.max(angle, 74); /* strmiji gleter ostavi punije brazde */
+    if (sponge === ragT) { layRag(() => {}); yield* wait(idle); } wiping = false; if (adhesive.mess() > 25) yield* wipeUp(); yield* post3(); const half = Math.max(0, PIECE.hx - BLADE / 2), lanes = half > 0.03 ? [-half, half] : [Math.max(0, BLADE / 2 - PIECE.hx)];
+    for (let n = 0; n < 18 && phase === 'spread'; n++) {
+      for (let q = inBed(); q.length && phase === 'spread'; q = inBed()) { startFish(q[0]); yield* wait(() => !fish || fish.stage === 'look' && fish.t > 0.5, 12); if (fish) { if ((fish.b.mud?.amount ?? 0) > 0.08) { fishWash(); yield* wait(() => !fish || fish.stage === 'look' && fish.t > 0.5, 20); } fishPut(); } yield* wait(idle); }
+      coverage(); const need3 = lanes.some(q => strip(TARGET[0] + q) < 0.9); if (covered > 0.93 && !thin && !heaped && (!need3 || n > 9)) break; if (load > 0.76 || (!heaped && load < 0.03)) { if (load < 0.03 && (mortar.litres < 0.14 || mortar.mixed < 0.96)) { yield* mixing(); yield* post3(); } scoop(); yield* wait(() => scoopT < 0 && idle(), 14); yield* post3(); }
+      const x = lanes.map(q => TARGET[0] + q).sort((a, b) => heaped ? strip(b) - strip(a) : strip(a) - strip(b))[0]; yield* pass([[x, TARGET[1] - PIECE.hz + 0.006], [x, TARGET[1] + PIECE.hz + 0.004]], 0.34);
+    }
+  }
+  function* placing(): Generator<void> {
+    park = true; off.set(0, 0, 0); yield* post3(); if (phase !== 'place') return; const step = isSquare() ? QUARTER : Math.PI; let to = Math.round((tile.rot + turnLeft) / step) * step; if (job.ask === 'turn' && isSquare() && ((Math.round((spun + to) / QUARTER) % 2) + 2) % 2 !== job.turnTo) to += QUARTER; turnLeft = to - tile.rot;
+    const from = aimP.clone(), T = 0.5 + Math.hypot(TARGET[0] - from.x, TARGET[1] - from.z) / 0.16; for (let t = now; now - t < T;) { const k = jerk((now - t) / T); park = true; aimP.x = from.x + (TARGET[0] - from.x) * k; aimP.z = from.z + (TARGET[1] - from.z) * k; yield; }
+    yield* wait(() => homed() && Math.abs(turnLeft) < 0.002 && hv.length() < 0.01, 3); yield* wait(() => false, 0.35); drop(); yield* wait(() => phase === 'bed' && laid, 5); yield* wait(() => false, 0.5);
+  }
+  /** Najviša ili najšuplja točka do koje se može čekićem: ne na libelu, klin ni čašu. */
+  const highSpot = (): [number, number, number, number] | null => {
+    const { hx, hz } = PIECE, c = Math.cos(tile.rot), s = Math.sin(tile.rot); let best: [number, number, number, number] | null = null, top = -9; for (const u of [0, -0.62, 0.62]) for (const v of [0, -0.62, 0.62]) {
+      const lx = u * hx, lz = v * hz, x = tile.x + c * lx + s * lz, z = tile.z - s * lx + c * lz; if (clips.near(x, z, 0.036) || onLevel(x, z) || touching(x, z, 0.05) || clips.mine.some(q => !q.gone && Math.hypot(q.x - x, q.z - z) < 0.035)) continue;
+      const e = tile.y + tile.ax * lx + tile.az * lz - TILE.bed + 0.0011 * (1 - adhesive.near(tile, lx, lz)) + (u || v ? 0 : 0.00004); if (e > top) { top = e; best = [x, z, lx, lz]; }
+    } return best;
+  };
+  function* knock(): Generator<void> {
+    const S = highSpot(); if (!S) return; const [x, z, lx, lz] = S, rim = clamp((Math.max(Math.abs(lx) - PIECE.hx, Math.abs(lz) - PIECE.hz) + 0.08) / 0.08, 0, 1), under = 0.35 * info.fill + 0.65 * adhesive.near(tile, lx, lz), m = measure(), rest3 = Math.max(Math.abs(m.lip), m.tilt * PIECE.hx * 2), power = clamp(Math.min((0.5 + 0.28 * under - 0.12 * rim) * 0.56, 0.16 + rest3 * 260), 0.12, 0.45); aimP.x = x; aimP.z = z;
+    yield* wait(() => Math.hypot(hp.x - x, hp.z - z) < 0.012, 1.4); ptr.t0 = now; nudged = false; while (now - ptr.t0 < power * 0.9) { ptr.down = true; yield; } ptr.down = false; ui.power(0, 0, 0); strike(power, hp.x, hp.z); yield* wait(() => false, 0.09);
+  }
+  /** Pločica koja je sjela malo ukrivo gurne se rukom na mjesto, dok je ljepilo mekano. */
+  function* nudge(): Generator<void> {
+    if (clips.loosen()) sound.plastic(0.35); yield* wait(() => false, 0.2); const { x, z, rot } = tile, X = TARGET[0], Z = TARGET[1], dx = X - x, dz = Z - z, L = Math.hypot(dx, dz) || 1, T = 0.7 + L * 90; aimP.x = x - dx / L * PIECE.hx * 0.55; aimP.z = z - dz / L * PIECE.hz * 0.55; const ax = aimP.x, az = aimP.z; yield* wait(() => Math.hypot(hp.x - ax, hp.z - az) < 0.015, 1.5);
+    for (let t = now; now - t < T;) { const k = jerk((now - t) / T); ptr.down = nudged = true; tile.x = x + dx * k; tile.z = z + dz * k; tile.rot = rot * (1 - k); aimP.x = ax + dx * k; aimP.z = az + dz * k; yield; } ptr.down = nudged = false; adhesive.squeeze(tile); info = adhesive.info(tile);
+  }
+  function* wipeUp(): Generator<void> {
+    wiping = true; yield* post3(); for (let n = 0, was = 1e9; n < 26 && (phase === 'spread' || phase === 'bed'); n++) { const S = adhesive.dirtiest(), m = adhesive.mess(); if (!S || m < 1 || (n > 5 && m > was * 0.995 && grout.dirt < 0.6)) break; was = m; if (grout.dirt > 0.62) { rinse(); yield* wait(idle); yield* post3(); } const x = clamp(S[0], 0.13, 2.27), z = Math.max(S[1], 0.07); yield* pass([[x - 0.05, z], [x + 0.05, z], [x - 0.05, z + 0.012], [x + 0.05, z]], 0.42); }
+    wiping = false;
+  }
+  function* finishing(): Generator<void> {
+    const say = (s: string) => { if (help) help.say = s; }, G = LIMITS[job.mode]; let lifts = 0;
+    for (let turn3 = 0; turn3 < 12; turn3++) {
+      yield* wait(idle); if (phase === 'spread') { say('help.spread'); yield* spreading(); if (phase !== 'spread') continue; say('help.take'); yield* wait(idle); takeTile(); yield* wait(() => (phase as Phase) === 'place' && idle(), 14); continue; }
+      if (phase === 'place') { say('help.place'); yield* placing(); continue; } if (phase !== 'bed' || tileBroken) return; if (wiping) { if (sponge === ragT) { layRag(() => {}); yield* wait(idle); } wiping = false; }
+      levelAxis = 0; info = adhesive.info(tile); let m = measure(); const again = riding || Math.hypot(tile.x - TARGET[0], tile.z - TARGET[1]) > 0.012 || Math.abs(tile.rot) > 0.05 || (info.fill < G.fill && tile.y < TILE.bed - 0.0003) || m.lip < -0.0012; if (again && lifts < 2) { lifts++; say('help.lift'); yield* post3(); startLift(); yield* wait(idle); continue; }
+      say('help.tap'); yield* post3(); if (m.joint > G.joint * 0.6) { yield* nudge(); m = measure(); }
+      for (let n = 0; n < 46 && !tileBroken; n++) { m = measure(); if (info.fill >= G.fill5 + 0.005 && Math.max(...clips.left.map(c => Math.abs(clips.gap(c, tile))), Math.abs(m.lip) * 0.8) < pullMax() * 0.6 || m.lip < -0.0004) break; yield* knock(); }
+      if (tileBroken) return; if (clips.left.length) { startNip(clips.left, true); yield* wait(idle, 20); yield* post3(); }
+      for (let n = 0, was = -9; n < 40 && !tileBroken; n++) { m = measure(); if (n % 8 === 7) { const good = info.fill - (Math.abs(m.lip) + m.tilt) * 200; if (good - was < 0.003) break; was = good; } if (info.fill >= G.fill5 + 0.005 && Math.abs(m.lip) < G.lip5 * 0.8 && m.tilt < G.tilt5 * 0.7 || m.lip < -G.lip5 * 0.8) break; yield* knock(); }
+      if (tileBroken) return; if (adhesive.mess() > 1) { say('help.wipe'); yield* wipeUp(); }
+      say('help.level'); if (levelBroken || levelGone) newLevel(); for (const a of [1, 2]) { yield* post3(); setLevel(a); yield* wait(() => false, 1.9); } setLevel(0); return;
+    }
+  }
+  const canHelp = () => (phase === 'spread' || phase === 'place' || (phase === 'bed' && laid)) && !tileBroken && !busy() && !rag.burning && !veil && (phase !== 'place' || dropT < 0);
+  const startHelp = () => { if (help || !canHelp()) return; sound.click(); keys.clear(); eyeOn = breakMenu = false; spinDir = wrDir = 0; pend = pendT = null; pendF = pendH = null; blow = null; note.till = 0; job.helped = true; help = { run: finishing(), say: 'help.tap', wy, handOn, angle }; ptr.id = -9; ptr.down = nudged = false; tell('sms.help'); save(); };
+  const stopHelp = (done = false) => { if (!help) return; ({ wy, handOn, angle } = help); help = null; ptr.id = -1; ptr.down = nudged = false; ui.power(0, 0, 0); ui.only = null; if (!busy()) { wiping = false; ui.showSlider(!levelAxis); } if (phase === 'place') { park = true; off.set(0, 0, 0); } note = { text: done ? tileBroken ? 'crack' : 'help.done' : 'help.stop', till: now + 6 }; coverage(); save(); };
+  /** Jedan korak pomoći; dok igrač gleda oko sebe ili je otvoren prozor, ruka čeka. */
+  const helpStep = () => { if (!help) return; if (!working() || looking || veil) { ptr.down = false; ui.power(0, 0, 0); return; } handOn = true; wy = body.yaw; if (help.run.next().done) stopHelp(true); };
+  const helpBtn: Btn = { label: '', run: () => stopHelp() };
+
   const hud = () => {
-    ui.wrist(canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : phase === 'place' && dropT < 0 && working() && (touch || ptr.touch) ? { v: Math.round(shownRot() * 10) / 10, hand: true, knob: true, tile: true } : null); ui.level(null);
-    if (!mix) ui.mixer(null);
+    ui.only = help ? [Object.assign(helpBtn, { label: t('btn.helpStop') })] : null;
+    ui.wrist(help ? null : canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : phase === 'place' && dropT < 0 && working() && (touch || ptr.touch) ? { v: Math.round(shownRot() * 10) / 10, hand: true, knob: true, tile: true } : null); ui.level(null);
+    if (!mix && !gem) ui.mixer(null);
     if (haul) { ui.hint = t('hint.haul'); ui.setButtons([]); return; }
     if (mix) {
       const m = mix, ok = mortar.mixed >= 0.96, raw = mortar.mixed < 0.96; ui.showSlider(false); ui.setGauges([[t('g.water'), `${num(mortar.w, 2)} l`], [t('g.powder'), `${num(mortar.p, 2)} kg`], [t('g.mixed'), `${num(mortar.mixed * 100, 0)} %`, mortar.mixed]]);
       const S = mixNeed(), pouring = m.mode === 'water' || m.mode === 'powder', full = mortar.litres > FULL - 0.4, step = m.mode === 'idle' ? S.step : null, amt = step ? ui.mixAt : 0;
-      ui.mixer({ at: pouring ? m.mode as 'water' | 'powder' : m.mode === 'stir' ? 'stir' : S.step ?? (ok ? 'done' : 'stir'), step, max: step === 'water' ? clamp(1.6 - mortar.w, 0, 1.6) : clamp(6.2 - mortar.p, 0, 6), need: S.need, zone: S.zone });
+      const wet = step === 'water', Z = S.zone, by = Z ? wet ? 0.01 : 0.1 : wet ? 0.05 : 0.1, room3 = wet ? clamp(1.6 - mortar.w, 0, 1.6) : clamp(6.2 - mortar.p, 0, 6), top3 = Math.max(by * 2, Math.min(room3, Z ? Math.max(Z[1] * 1.55, by * 6) : wet ? 1.6 : 6)), at3 = pouring ? m.mode : m.mode === 'stir' ? 'stir' : S.step ?? (ok ? 'done' : 'stir');
+      ui.mixer({ steps: [t('g.water'), t('g.powder'), t('g.stir')], at: ['water', 'powder', 'stir', 'done'].indexOf(at3), pick: step ? { name: t(wet ? 'g.water' : 'g.powder'), unit: wet ? 'l' : 'kg', d: wet ? 2 : 1, step: by, max: top3, start: Z ? top3 * 0.35 : Math.min(wet ? 0.5 : 1, top3), zone: Z } : null });
       ui.hint = m.mode === 'water' ? t('mix.water') : m.mode === 'powder' ? t('mix.powder') : m.mode === 'stir' ? t(ok ? mortar.runny > 0.05 ? 'mix.runny' : mortar.dry > 0.05 ? 'mix.dry' : 'mix.good' : 'mix.stir')
         : step === 'water' ? S.need ? t('mix.addWater', { v: num(S.need, 2) }) : t(mortar.p > 0.05 && mortar.dry > 0.05 ? 'mix.dry' : 'mix.first') : step === 'powder' ? S.need ? t(mortar.p > 0.05 ? 'mix.addPowder' : 'mix.then', { w: num(mortar.w, 2), p: num(S.need, 1) }) : t(mortar.p > 0.05 && mortar.runny > 0.05 ? 'mix.runny' : 'mix.thenRaw') : raw ? t('mix.ready', { b: t('btn.stir') }) : t('mix.good');
       const more: Btn[] = full ? [] : [...(step !== 'water' ? [{ label: t('btn.moreWater'), run: () => { m.want = 'water' as const; } }] : []), ...(step !== 'powder' && mortar.w > 0.02 ? [{ label: t('btn.morePowder'), run: () => { m.want = 'powder' as const; } }] : [])];
@@ -908,26 +1474,56 @@ async function main() {
         : raw ? [{ label: t('btn.stir'), run: () => { m.mode = 'stir'; m.t = 0; m.out = false; mixAt.set(0, 0, 0); }, main: true }, ...more, { label: t('btn.back'), run: endMix }] : [{ label: t('btn.mixDone'), run: endMix, main: true }, ...more]); return;
     }
     if (pick) { const P = pick; ui.showSlider(false); ui.hint = t(P.cur ? 'pick.carry' : 'pick.hint', { n: P.parts.length }); ui.setGauges([[t('g.shards'), `${P.total - P.parts.length} / ${P.total}`, 1 - P.parts.length / P.total]]); ui.setButtons([]); return; }
-    if (rest) { ui.showSlider(false); ui.hint = t(rest.kind === 'drink' ? 'rest.drink' : 'rest.smoke'); ui.setButtons(rest.kind === 'smoke' && rest.t > 5.5 && !rest.stop ? [{ label: t('btn.stub'), run: () => { if (rest) rest.stop = true; } }] : []); return; }
+    if (gem) {
+      const M = gem, idle = M.mode === 'idle', S = idle ? gemNeed() : null, dl = (l: number) => `${num(l * 10, 1)} dl`, room3 = Math.floor((FULL_GLASS - bar.total) * 100 + 1e-6) / 10, wine = S === 'wine', has = bar.total > 0.004, s = bar.share, assist = settings.assist && S && (wine ? bar.m : bar.w) > 0.004, need = (wine ? bar.m - bar.w : bar.w - bar.m) * 10, zone: [number, number] | null = assist && need > 0.15 ? [need * 0.75, need * 1.25] : null, top3 = Math.max(0.2, Math.min(room3, 2, (wine ? bar.wine.litres : bar.soda.litres) * 10));
+      ui.showSlider(false); ui.setGauges([[t('g.wine'), dl(bar.w)], [t('g.soda'), dl(bar.m)], ...(has ? [[t('g.share'), `${num(s * 100, 0)} %`, s] as [string, string, number]] : []), ...(promil > 0.02 ? [drops()] : [])]);
+      ui.mixer({ steps: [t('g.wine'), t('g.soda'), t('gem.step3')], at: M.mode === 'wine' ? 0 : M.mode === 'water' ? 1 : M.mode === 'sip' ? 2 : wine ? 0 : S ? 1 : 2, pick: S ? { name: t(wine ? 'g.wine' : 'g.soda'), unit: 'dl', d: 1, step: 0.1, max: top3, start: zone ? Math.min(1, top3) * 0.3 : Math.min(1, top3), zone } : null });
+      const taste = s > 0.97 ? 'gem.pure' : s > 0.62 ? 'gem.strong' : s > 0.42 ? 'gem.half' : s > 0.03 ? 'gem.light' : 'gem.soda';
+      ui.hint = M.mode === 'wine' ? t('gem.pourWine') : M.mode === 'water' ? t('gem.pourSoda') : M.mode === 'sip' ? t('gem.sip') : note.till > now ? t(note.text as 'bar.new') : M.want ? t('gem.more') : S === 'wine' ? t(has ? 'gem.more' : 'gem.first') : S ? t(bar.w > 0.004 ? 'gem.then' : 'gem.noWine') : has ? t(taste, { p: num(s * 100, 0) }) : t('gem.dry');
+      const go3: Btn[] = has ? [{ label: t(s > 0.03 && s < 0.97 ? 'gem.drink' : 'gem.drink1'), run: () => gemGo('sip'), main: !S }] : [], more: Btn[] = (['wine', 'water'] as Pour[]).filter(k => k !== S && canPour(k) && has).map(k => ({ label: t(k === 'wine' ? 'gem.addWine' : 'gem.addSoda'), run: () => { M.want = k; } }));
+      ui.setButtons(M.mode === 'sip' ? M.beat < 3 && !M.stop ? [{ label: t('gem.enough'), run: () => { M.stop = true; } }] : [] : !idle ? [] : [...(S ? [{ label: t(wine ? 'gem.doWine' : 'gem.doSoda', { v: num(ui.mixAt, 1) }), run: () => gemGo(S, ui.mixAt / 10), main: true }] : []), ...go3, ...more, { label: t('btn.back'), run: endGem, main: !S && !has }]); return;
+    }
+    if (eat) {
+      const M = eat, idle = M.mode === 'idle', pod = food.filling === PODRIGUSA, left3 = BITES - food.bites, name = t(pod ? 'food.podri' : 'food.pariz'); ui.showSlider(false); ui.setGauges([[name, food.eaten ? t('food.gone') : `${left3} / ${BITES}`, left3 / BITES], [t('g.beer'), `${num(bar.beer.litres * 10, 1)} dl`, bar.beer.litres / BEER], ...(promil > 0.02 ? [drops()] : [])]);
+      ui.hint = M.mode === 'slice' ? t('food.slice') : M.mode === 'bite' ? t(M.beat === 2 && M.ate % 4 === 2 ? 'food.put' : M.beat === 2 ? pod ? 'food.chewPodri' : 'food.chewPariz' : 'food.bite') : M.mode === 'beer' ? t(waits(M) ? 'food.howMuch' : bar.opened ? 'food.sip' : 'food.open') : t(food.eaten ? 'food.done' : food.squash > 0.2 ? 'food.flat' : food.bites ? 'food.more' : pod ? 'food.askPodri' : 'food.askPariz');
+      if (M.mode === 'beer') {
+        const L = bar.beer.litres; ui.setButtons(waits(M) ? [{ label: t('food.sipOne'), run: () => drinkTo(L - 0.05), main: true }, ...(L > BEER / 2 + 0.01 ? [{ label: t('food.half'), run: () => drinkTo(BEER / 2) }] : []), { label: t('food.all'), run: () => drinkTo(0) }, { label: t('food.stopBeer'), run: () => { M.stop = true; } }] : M.beat > 1 && M.beat < 4 && thirsty(M) && !M.stop ? [{ label: t('food.enough'), run: () => { M.to = bar.beer.litres; } }] : []); return;
+      }
+      if (!idle) { ui.setButtons(M.stop || M.mode === 'slice' || M.beat > 2 || left3 < 1 ? [] : [{ label: t('food.stop'), run: () => { M.stop = true; } }]); return; }
+      ui.setButtons([...(M.snack && bar.slices.left ? [{ label: t('food.sliceMore'), run: () => eatGo('slice') }] : []), food.eaten ? { label: t('food.again'), run: () => cut(() => food.freshLoaf()), main: false } : { label: t(food.bites ? 'food.biteMore' : pod ? 'food.bitePodri' : 'food.bitePariz'), run: () => eatGo('bite'), main: true }, ...(food.bites || M.snack ? [] : [{ label: t(pod ? 'food.toPariz' : 'food.toPodri'), run: () => cut(() => food.freshLoaf(pod ? PARIZER : PODRIGUSA)) }]),
+        noBeer() ? { label: t('food.beerNew'), run: () => cut(() => { bar.freshBeer(); placeThings(); }) } : { label: t(bar.opened ? 'food.beerMore' : 'food.beer'), run: () => eatGo('beer') }, { label: t('btn.back'), run: endEat, main: food.eaten }]); return;
+    }
+    if (nip) { ui.showSlider(false); ui.hint = t(nip.wedge ? 'clip.wedge' : 'clip.set'); ui.setButtons([]); return; }
+    if (dump) { ui.showSlider(false); ui.hint = t('skip.go'); ui.setButtons(dump.stop ? [] : [{ label: t('btn.skipStop'), run: () => { if (dump) dump.stop = true; } }]); return; }
+    if (fish) { const F = fish, dirty = (F.b.mud?.amount ?? 0) > 0.08; ui.showSlider(false); ui.hint = t(F.stage === 'go' ? 'fish.go' : F.stage === 'pull' ? F.stuck ? 'fish.pull' : 'fish.go' : F.stage === 'wash' ? 'fish.wash' : F.stage === 'look' && dirty ? 'fish.dirty' : 'fish.put'); ui.setButtons(F.stage === 'look' && dirty ? [{ label: t('btn.fishWash'), run: fishWash, main: true }, { label: t('btn.fishPut'), run: () => fishPut() }] : []); return; }
+    if (douse) { ui.hint = t(rag.burning ? 'fire.pour' : 'fire.out'); ui.showSlider(false); ui.setButtons([]); return; }
+    if (carry) { ui.showSlider(false); ui.hint = t(!carry.done ? 'hint.carry' : carry.T.key === 'gablec' ? 'hint.carryFood' : carry.T.key === 'krpa' ? 'hint.carryRag' : 'hint.carryDown'); ui.setButtons([]); return; }
+    if (rest) { ui.showSlider(false); ui.hint = t(rest.kind === 'drink' ? 'rest.drink' : 'rest.smoke'); ui.setButtons(rest.kind === 'smoke' && rest.t > 5.5 && !rest.stop ? [{ label: t('btn.stub'), run: () => { if (rest) rest.stop = true; } }, ...(bar.things.krpa.gone || rag.burning || rag.char > 0.06 ? [] : [{ label: t('btn.ragBurn'), run: () => { if (rest) { rest.lay = true; rest.stop = true; } } }])] : []); return; }
+    if (scoopT >= 0 && bathing) { ui.hint = t(scoopT < 2.8 ? 'bath.wash' : 'bath.drip'); ui.setButtons([]); return; }
     if (scoopT >= 0) { ui.hint = t(phase === 'grout' ? scoopGot < 0 ? 'btn.gunload' : 'hint.gscooping' : load > 0.76 ? 'btn.unload' : 'hint.scooping'); ui.setButtons([]); return; }
-    if (dunk) { ui.hint = t(dunk.t > 2.5 ? 'hint.rinse' : 'btn.rinse'); ui.showSlider(false); ui.setButtons([]); return; }
+    if (dunk) { ui.hint = t(sponge === ragT ? dunk.wring ? 'hint.ragWring' : 'hint.ragRinse' : dunk.t > 2.5 ? 'hint.rinse' : 'btn.rinse'); ui.showSlider(false); ui.setButtons([]); return; }
     if (lift) { const L = lift, b = 0.95 + L.hold; ui.hint = t(L.t < b ? 'hint.pry' : L.t < b + 0.95 ? 'hint.peel' : 'hint.look'); ui.showSlider(false); ui.setButtons([]); return; }
     if (phase === 'report' || phase === 'done') { ui.hint = ''; ui.setButtons(ui.open || veil ? [] : [{ label: t(phase === 'report' ? 'r.title' : 'r.final'), run: reopen, main: true }]); ui.setGauges([]); return; }
     const g: [string, string, number?][] = [], b: Btn[] = [], it = job.mode === 'it';
-    if (phase !== 'grout' && phase !== 'wash') g.push([t('g.tile'), `${nth()} / ${wanted}`, (nth() - 1) / wanted]);
-    if (it) { g.push([`KER#${101 + job.ticket}`, list('day')[weekday(job)]]); if (job.debt) g.push([t('g.debt'), String(job.debt)]); if (job.ask && phase !== 'grout' && phase !== 'wash') g.push([t(`ask.${job.ask}`), askNow() ? '✓' : '✗']); } else { const D = due(), left = D - job.clock; g.push([t(left > 0 ? 'g.due' : 'g.late'), clockText(Math.abs(left)), Math.max(0, left / D)]); }
-    if (phase !== 'grout' && phase !== 'wash') g.push([t('g.adh'), t(age < 240 ? 'g.fresh' : age < 360 ? 'g.skin' : 'g.dead'), 1 - age / 360]);
+    if (!after()) g.push([t('g.tile'), `${nth()} / ${wanted}`, (nth() - 1) / wanted]);
+    if (it) { g.push([`KER#${101 + job.ticket}`, list('day')[weekday(job)]]); if (job.debt) g.push([t('g.debt'), String(job.debt)]); if (job.ask && !after()) g.push([t(`ask.${job.ask}`), askNow() ? '✓' : '✗']); } else { const D = due(), left = D - job.clock; g.push([t(left > 0 ? 'g.due' : 'g.late'), clockText(Math.abs(left)), Math.max(0, left / D)]); }
+    if (!after()) g.push([t('g.adh'), t(age < 240 ? 'g.fresh' : age < 360 ? 'g.skin' : 'g.dead'), 1 - age / 360]);
     const mess = phase === 'spread' || phase === 'bed' ? messNow() : 0; if (mess > 4 && settings.assist) g.push([t('g.mess'), `${num(mess, 0)} cm²`]);
-    const swap: Btn = { label: t(wiping ? (phase === 'bed' ? 'btn.hammer' : 'btn.trowel') : 'btn.sponge'), run: () => { wiping = !wiping; ui.showSlider(!wiping); }, main: !wiping && mess > 25 };
-    if (wiping && (phase === 'spread' || phase === 'bed')) { const call = phase === 'bed' && laid && !riding && !tileBroken, clean = call && mess < 1; ui.hint = t(clean ? 'hint.clean' : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : age > 300 ? 'hint.dried' : 'hint.wipe'); if (call) b.push({ label: t('btn.investor'), run: report, main: clean }); b.push(swap, { label: t('btn.rinse'), run: rinse, main: !clean && grout.dirt > 0.7 }); } else if (phase === 'spread') {
+    const swap: Btn = { label: t(wiping ? (phase === 'bed' ? 'btn.hammer' : 'btn.trowel') : 'btn.sponge'), run: () => { const go5 = () => { wiping = !wiping; ui.showSlider(!wiping); }; if (sponge === ragT) layRag(go5); else go5(); }, main: !wiping && mess > 25 }, inRag = sponge === ragT, wipers = (): Btn[] => inRag ? [{ label: t('btn.sponge'), run: () => layRag(() => {}) }, { label: t(soak > 0.5 && grout.dirt < 0.3 ? 'btn.ragWring' : 'btn.ragRinse'), run: () => rinse(), main: soak > 0.5 || grout.dirt > 0.6 }] : bar.things.krpa.gone || rag.burning ? [] : [{ label: t('btn.rag'), run: takeRag }], ragHint = () => soak > 0.5 ? 'hint.ragWet' : grout.dirt > 0.6 ? 'hint.ragDirty' : 'hint.ragWipe';
+    if (wiping && (phase === 'spread' || phase === 'bed')) { const call = phase === 'bed' && laid && !riding && !tileBroken, clean = call && mess < 1; ui.hint = t(clean ? 'hint.clean' : inRag ? ragHint() : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : age > 300 ? 'hint.dried' : 'hint.wipe'); if (call) b.push({ label: t('btn.investor'), run: report, main: clean }); b.push(swap, ...(inRag ? [] : [{ label: t('btn.rinse'), run: () => rinse(), main: !clean && grout.dirt > 0.7 }]), ...wipers()); } else if (phase === 'spread') {
       g.push([t('g.load'), `${num(load * 1.6, 1)} kg`, load / 0.75]); ui.hint = load > 1.1 ? t('hint.full') : load < 0.01 && !(covered > 0.9 && !thin && !heaped && mess <= 25) ? t(mortar.litres < 0.14 ? 'hint.noMortar' : covered > 0.05 ? 'hint.empty' : 'hint.scoop') : mess > 25 ? t('hint.mess') : heaped ? t('hint.heap') : thin ? t('hint.thin') : covered > 0.6 ? t('hint.enough', { p: Math.round(covered * 100) }) : t(ptr.touch || touch ? 'hint.spreadTouch' : 'hint.spread');
-      b.push({ label: t(load > 0.76 ? 'btn.unload' : 'btn.scoop'), run: scoop, main: (load < 0.01 && mortar.litres > 0.14 && !(covered > 0.9 && !thin)) || load > 0.76, off: load <= 0.76 && mortar.litres < 0.14 }, { label: t('btn.takeTile'), run: () => go('place'), main: covered > 0.9 && mess < 25 && !thin, off: covered < 0.25 }, swap);
+      b.push({ label: t(load > 0.76 ? 'btn.unload' : 'btn.scoop'), run: scoop, main: (load < 0.01 && mortar.litres > 0.14 && !(covered > 0.9 && !thin)) || load > 0.76, off: load <= 0.76 && mortar.litres < 0.14 }, { label: t('btn.takeTile'), run: takeTile, main: covered > 0.9 && mess < 25 && !thin, off: covered < 0.25 }, swap, ...(grime > 0.3 && load < 0.05 ? [{ label: t('btn.bathe'), run: bathe }] : []));
+      const stray = inBed(); if (stray.length) { for (const q of b) q.main = false; b.unshift({ label: t(adhesive.at(stray[0].o.position.x, stray[0].o.position.z) > 0.0012 ? 'btn.fish' : 'btn.fishDry'), run: () => startFish(stray[0]), main: true }); if (!ptr.down) ui.hint = t(adhesive.at(stray[0].o.position.x, stray[0].o.position.z) > 0.0012 ? 'fish.in' : 'fish.inDry'); }
     } else if (phase === 'place') { const T = ptr.touch || touch, ok = homed(); if (dropT >= 0) ui.hint = ''; else { ui.hint = t(ok ? T ? 'hint.placeOkTouch' : 'hint.placeOk' : T ? 'hint.placeTouch' : park ? 'hint.parked' : 'hint.place'); b.push({ label: t('btn.drop'), run: drop, main: true }, { label: t('btn.quarter'), run: () => quarter(1) }); } }
     else if (phase === 'bed' && tileBroken) { ui.hint = t(tileBroken.more?.length ? 'crack.more' : 'crack'); ui.showSlider(false); b.push({ label: t('btn.clear'), run: startPick, main: true }); } else if (phase === 'bed' && riding) { ui.hint = t('hint.over'); ui.showSlider(false); b.push({ label: t('btn.lift'), run: startLift, main: true }); } else if (phase === 'bed') {
       const m = measure(); if (it) g.push([t('g.tests'), `${green()} / 2`]); if (settings.assist && (it || levelAxis)) g.push([t('g.left'), `${mm(m.left)} mm`], [t('g.top'), `${mm(m.top)} mm`], [t('g.step'), `${m.lip > 0 ? '+' : ''}${mm(m.lip)} mm`]); const L = levelAxis && !levelBroken ? readLevel() : null; if (L) ui.level({ v: L.v, ok: L.ok, wide: L.wide, limit: LIMITS[job.mode].tilt * 0.7 });
       const even = L ? L.both : holds(0) && holds(1), proud = m.lip > LIMITS[job.mode].lip;
-      ui.hint = L && !(stuckTill > now) && !L.both ? L.ok ? t('lvl.turn') : t('lvl.high', { s: L.side }) : even && !(stuckTill > now) && !(info.fill > 0.88 && m.lip > 0.0015) && m.lip <= 0.01 && m.lip >= -0.001 ? proud ? t('lvl.flush', { v: mm(m.lip) }) : t(L ? 'lvl.done' : 'lvl.call') : t(stuckTill > now ? 'hint.stuck' : (info.fill > 0.88 && m.lip > 0.0015) || m.lip > 0.01 ? 'hint.thick' : m.lip < -0.001 ? 'hint.sunk' : it ? 'hint.bed' : 'hint.proBed');
-      if (L) b.push({ label: t('btn.levelTurn'), run: () => setLevel(3 - levelAxis), main: L.ok && !L.both }, { label: t('btn.levelOff'), run: () => setLevel(0), main: L.both && !proud }, { label: t('btn.investor'), run: report }); else b.push({ label: t('btn.investor'), run: report, main: true }, levelBroken ? { label: t('btn.newLevel'), run: () => { newLevel(); setLevel(0); } } : { label: t('btn.level'), run: () => setLevel(1) }, swap, { label: t('btn.lift'), run: startLift });
+      const open4 = clips.left, worst = open4.reduce<Clip | null>((a, c) => !a || Math.abs(clips.gap(c, tile)) > Math.abs(clips.gap(a, tile)) ? c : a, null), step4 = worst ? Math.abs(clips.gap(worst, tile)) : 0, can4 = !!worst && step4 <= pullMax(), tight4 = clips.tight.length > 0; if (tight4) ui.showSlider(false);
+      ui.hint = !L && can4 && !(stuckTill > now) ? t('clip.go') : !L && worst && step4 < 0.01 && clips.gap(worst, tile) > 0 && info.fill <= 0.88 && !(stuckTill > now) ? t('clip.far', { s: t(worst.a ? 'side.f' : 'side.l'), v: mm(step4), m: mm(pullMax()) }) : !L && !worst && tight4 && !even ? t('clip.done') : L && !(stuckTill > now) && !L.both ? L.ok ? t('lvl.turn') : t('lvl.high', { s: L.side }) : even && !(stuckTill > now) && !(info.fill > 0.88 && m.lip > 0.0015) && m.lip <= 0.01 && m.lip >= -0.001 ? proud ? t('lvl.flush', { v: mm(m.lip) }) : t(L ? 'lvl.done' : 'lvl.call') : t(stuckTill > now ? 'hint.stuck' : (info.fill > 0.88 && m.lip > 0.0015) || m.lip > 0.01 ? 'hint.thick' : m.lip < -0.001 ? 'hint.sunk' : it ? 'hint.bed' : 'hint.proBed');
+      if (L) b.push({ label: t('btn.levelTurn'), run: () => setLevel(3 - levelAxis), main: L.ok && !L.both }, { label: t('btn.levelOff'), run: () => setLevel(0), main: L.both && !proud }, { label: t('btn.investor'), run: report }); else b.push(...(worst ? [{ label: t('btn.clip'), run: () => startNip(clips.left, true), main: can4 }] : []), { label: t('btn.investor'), run: report, main: !worst && !swap.main /* dok je previsoka, na redu je čekić, a ne gumb */ }, levelBroken ? { label: t('btn.newLevel'), run: () => { newLevel(); setLevel(0); } } : { label: t('btn.level'), run: () => setLevel(1) }, { ...swap, main: swap.main && !can4 }, ...(tight4 && !worst ? [{ label: t('btn.clipOff'), run: () => { clips.loosen(); sound.plastic(0.35); ui.showSlider(true); save(); } }] : []), { label: t('btn.lift'), run: startLift });
+    } else if (phase === 'knock') {
+      const n = clips.floor.length; ui.showSlider(false); g.push([t('g.clips'), `${kickAll - n} / ${kickAll}`, kickAll ? 1 - n / kickAll : 1]); ui.hint = t(n ? touch || ptr.touch ? 'clip.offTouch' : 'clip.off' : 'clip.none');
+      const grout4 = () => cut(() => { clips.clear(); go('grout'); }); if (n) b.push({ label: t('btn.clipNext'), run: kickNext, main: true }, { label: t('btn.clipSkip'), run: grout4 }); else b.push({ label: t('btn.grout'), run: grout4, main: true });
     } else if (phase === 'grout') {
       if (pot.l < 0.05 && grout.load < 0.006 && !busy() && grout.stats().mean < 0.95) { pot.fill(1.4); note = { text: 'hint.gmore', till: now + 5 }; sound.plastic(0.4); }
       const s = grout.stats(), full = s.mean > 0.95 && s.min > 0.78, low4 = s.mean > 0.95 && !full, st = steepness(gAngle), out = mustEmpty(); if (grout.dragged > 0.7) gMsg = now + 2.5;
@@ -935,15 +1531,18 @@ async function main() {
       ui.hint = t(gMsg > now ? 'hint.galong' : grout.load > FULL_FLOAT * 1.25 ? 'hint.gfull' : low4 && grout.load > 0.006 ? 'hint.gshallow' : full ? s.film > 0.03 ? st > 0.5 ? 'hint.gclean' : 'hint.gsteep' : 'hint.gdone' : grout.load < 0.006 ? 'hint.gscoop' : st > 0.5 ? 'hint.gflat' : 'hint.grout', { r: rowOf(s.worst) + 1, c: colOf(s.worst) + 1 });
       b.push({ label: t(out ? 'btn.gunload' : 'btn.gscoop'), run: dip, main: out ? grout.load > FULL_FLOAT * 1.25 : !full && grout.load < 0.006, off: !out && (pot.l < 0.03 || grout.load > FULL_FLOAT * 0.85) }, { label: t('btn.wait'), run: () => { pot.take(pot.group.position.x, pot.group.position.z, -grout.load); grout.load = 0; grout.set = 0; go('wash'); }, main: full && s.film < 0.04, off: s.mean < 0.3 });
     } else if (phase === 'wash') {
-      const s = grout.stats(); g.push([t('g.set'), `${num(grout.set * 100, 0)} %`, grout.set], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean], [t('r.haze'), `${num(s.haze * 100, 0)} %`, s.haze]); ui.hint = t(soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : s.film > 0.06 && grout.set >= 0.35 ? 'hint.gthick' : grout.set < 0.35 ? 'hint.wait' : grout.set < 0.8 ? 'hint.wash' : 'hint.late');
-      b.push({ label: t('btn.finish'), run: finish, main: s.haze < 0.05 }, { label: t('btn.rinse'), run: rinse, main: grout.dirt > 0.7 });
+      const s = grout.stats(); g.push([t('g.set'), `${num(grout.set * 100, 0)} %`, grout.set], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean], [t('r.haze'), `${num(s.haze * 100, 0)} %`, s.haze]); ui.hint = t(inRag ? ragHint() : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : s.film > 0.06 && grout.set >= 0.35 ? 'hint.gthick' : grout.set < 0.35 ? 'hint.wait' : grout.set < 0.8 ? 'hint.wash' : 'hint.late');
+      b.push({ label: t('btn.finish'), run: finish, main: s.haze < 0.05 }, ...(inRag ? [] : [{ label: t('btn.rinse'), run: () => rinse(), main: grout.dirt > 0.7 }]), ...wipers());
     }
     if (phase === 'spread' && !wiping && mortar.litres < 0.95) b.push({ label: t('btn.mix'), run: startMix, main: mortar.litres < 0.14 || mortar.mixed < 0.96 });
-    if (phase !== 'place' && !(phase === 'bed' && tileBroken)) { if (breakMenu) { b.length = 0; b.push({ label: t('btn.drink'), run: () => startRest('drink') }, { label: t('btn.smoke'), run: () => startRest('smoke') }, { label: t('btn.back'), run: () => { breakMenu = false; } }); } else if (tire > 0.42) b.push({ label: t('btn.break'), run: () => { breakMenu = true; }, main: false }); }
+    if (phase !== 'place' && !(phase === 'bed' && tileBroken)) { if (breakMenu) { b.length = 0; b.push({ label: t('btn.drink'), run: () => startRest('drink') }, { label: t('btn.food'), run: () => startRest('food') }, { label: t('btn.gem'), run: () => startRest('gem') }, { label: t('btn.smoke'), run: () => startRest('smoke') }, { label: t('btn.back'), run: () => { breakMenu = false; } }); } else if (tire > 0.42 || things.some(T => T.gone) || food.squash) b.push({ label: t('btn.break'), run: () => { breakMenu = true; }, main: false }); }
     if (it && phase === 'bed' && commit) b.push({ label: t('btn.undo', { n: job.undos }), run: undo, off: job.undos <= 0, main: !!tileBroken && job.undos > 0 });
+    if (rubble.children.length && phase !== 'place' && !wiping && !inBed().length && !(phase === 'bed' && tileBroken)) b.push({ label: t('btn.dump'), run: startDump });
+    if (rag.burning) { for (const q of b) q.main = false; b.unshift({ label: t('btn.fire'), run: startDouse, main: true }); ui.hint = t(rag.flame > 0.05 ? 'fire.on' : 'fire.smoke'); }
+    if (help) { ui.showSlider(false); ui.hint = t(help.say as 'help.tap'); } else if (canHelp() && !wiping && !(phase === 'bed' && holds(0) && holds(1) && !clips.left.length)) b.push({ label: t('btn.helpTile'), run: startHelp });
     if (eyeOn) ui.hint = t('hint.eye');
     if (note.till > now) ui.hint = t(note.text as 'rest.empty', note.v);
-    ui.setGauges(g); ui.setButtons(b);
+    if (tight) g.push(drops()); ui.setGauges(g); ui.setButtons(b);
   };
 
   // ---- veličina i prilagodba brzini uređaja ----
@@ -961,9 +1560,9 @@ async function main() {
   /** Šaka je masa na opruzi mišića: ubrzava, koči i kasni za pogledom. */
   /** Visina plohe na koju pada kap. */
   const groundAt = (x: number, z: number) => { const c = Math.cos(tile.rot), q = Math.sin(tile.rot), dx = x - tile.x, dz = z - tile.z; return laidAt(x, z) >= 0 ? TOP : tileMesh.visible && laid && Math.abs(c * dx - q * dz) < PIECE.hx && Math.abs(q * dx + c * dz) < PIECE.hz ? tile.y + TILE.thick : 0; };
-  bits.ground = radio.debris.ground = groundAt;
+  bits.ground = radio.debris.ground = old.ground = groundAt; food.crumbs.ground = bar.debris.ground = (x, z) => Math.abs(x - PROPS.stack.x) < 0.2 && Math.abs(z - PROPS.stack.z) < 0.2 ? room.top : groundAt(x, z); placeThings(); bottleLook(); strew();
   /** Visina onoga što leži pod čekićem: libela ili komadi. */
-  const onTop = (x: number, z: number) => { let y = Math.max(bits.top(x, z), radio.debris.top(x, z)); if (levelAxis && !levelGone) { const c = Math.cos(levelPos.rot), s = Math.sin(levelPos.rot), dx = x - levelPos.x, dz = z - levelPos.z, lx = c * dx - s * dz; if (Math.abs(lx) < 0.2 && Math.abs(s * dx + c * dz) < 0.03) { let k = 0; for (const q of dents) k += q.d * Math.exp(-(((lx - q.x) / 0.026) ** 2)); y = Math.max(y, tile.y + TILE.thick + 0.053 * (1 - Math.min(0.78, k))); } } return y; };
+  const onTop = (x: number, z: number) => { let y = Math.max(phase === 'bed' ? clips.top(x, z) : -1, bits.top(x, z), old.top(x, z), radio.debris.top(x, z), bar.debris.top(x, z)); if (levelAxis && !levelGone) { const c = Math.cos(levelPos.rot), s = Math.sin(levelPos.rot), dx = x - levelPos.x, dz = z - levelPos.z, lx = c * dx - s * dz; if (Math.abs(lx) < 0.2 && Math.abs(s * dx + c * dz) < 0.03) { let k = 0; for (const q of dents) k += q.d * Math.exp(-(((lx - q.x) / 0.026) ** 2)); y = Math.max(y, tile.y + TILE.thick + 0.053 * (1 - Math.min(0.78, k))); } } return y; };
   /** Alat u šaci zakreće se onoliko koliko zapešće dopušta i svojom brzinom, nikad u trenu. */
   let twistA = 0, twistV = 0, twistT: Tool | null = null;
   const twist = (to: number, dt: number) => {
@@ -971,12 +1570,43 @@ async function main() {
     const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { twistV += clamp((to - twistA) * 196 - twistV * 28, -60, 60) * h; twistA += twistV * h; } return twistA;
   };
   /** Koliko teži ono što je u šaci (kg): pločica je teška, spužva gotovo ništa. */
-  const heft = () => mix ? mix.mode === 'stir' ? 3.4 : 1.4 : tool === sucker ? 3.3 : tool === trowel ? 0.45 + 1.3 * load : tool === hammer ? 0.6 : tool === floatT ? 0.35 + 1.3 * grout.load : tool === sponge ? 0.05 + 0.35 * soak : 0.1;
+  const heft = () => carry || gem || eat ? tool === grasp ? 0.8 : tool === hook ? 1.3 : 0.1 : mix ? mix.mode === 'stir' ? 3.4 : 1.4 : tool === sucker ? 3.3 : tool === trowel ? 0.45 + 1.3 * load : tool === hammer ? 0.6 : tool === floatT ? 0.35 + 1.3 * grout.load : tool === sponge ? 0.05 + 0.35 * soak : 0.1;
   const reach = (to: THREE.Vector3, w0: number, dt: number) => {
     const kg = heft(), w = w0 / (1 + 0.07 * kg), most = 32 / (1 + 0.26 * kg), fast = 2 / (1 + 0.13 * kg); // teže se sporije pokrene, ali i ranije koči
     const n = Math.max(1, Math.ceil(dt / 0.006)), h = dt / n; for (let i = 0; i < n; i++) { v1.copy(to).sub(hp).multiplyScalar(w * w).addScaledVector(hv, -2 * w); if (v1.y > 0) v1.y *= 1 - 0.06 * kg; if (v1.length() > most) v1.setLength(most); hv.addScaledVector(v1, h); if (hv.length() > fast) hv.setLength(fast); hp.addScaledVector(hv, h); }
   };
   const bx = new THREE.Vector3(), by = new THREE.Vector3(), bz = new THREE.Vector3(), bm = new THREE.Matrix4(), rq = new THREE.Quaternion();
+  /** Cijeli list gletera s drškom i šakom ostaje izvan svega čvrstog, a ne samo sredina šake. */
+  const TALL = ['bucket', 'water', 'pot', 'skip', 'stack', 'bag', 'radio', 'btl', 'glass', 'jug', 'beer'] as const, BLADE4: [number, number, number, number][] = [[-0.14, 0, 0, 0.006], [-0.07, 0, 0, 0.006], [0, 0, 0, 0.006], [0.07, 0, 0, 0.006], [0.14, 0, 0, 0.006], [-0.138, 0.118, 0, 0.006], [-0.07, 0.118, 0, 0.006], [0, 0.118, 0, 0.006], [0.07, 0.118, 0, 0.006], [0.138, 0.118, 0, 0.006], [-0.05, 0.066, 0.055, 0.045], [0, 0.066, 0.06, 0.047], [0.05, 0.066, 0.055, 0.045]];
+  const clearBlade = (p: THREE.Vector3, v: THREE.Vector3 | null) => {
+    const ux = Math.cos(yaw), uz = Math.sin(yaw), L = tool === floatT ? 0.88 : 1, cs = Math.cos(ang * REST) * lean, sn = Math.sqrt(1 - cs * cs);
+    for (let k = 0; k < 5; k++) {
+      let deep = 0.0005, gx = 0, gz = 0; for (const key of TALL) { const S = solids[key]; if (S.y1 < p.y + 0.004 || S.y1 < 0.05) continue; for (const [u, h, w, r] of BLADE4) { const o4 = h * cs, x = p.x + ux * u * L - uz * o4, z = p.z + uz * u * L + ux * o4, y = p.y + h * sn - r; if (y > S.y1 || y + 2 * r < S.y0) continue; const d = r - flat(S, x, z); if (d > deep) { deep = d; gx = outward.nx; gz = outward.nz; } } }
+      if (!gx && !gz) return; p.x += gx * deep; p.z += gz * deep; if (v) { const q = v.x * gx + v.z * gz; if (q < 0) { v.x -= q * gx; v.z -= q * gz; } }
+    }
+  };
+  /** Ni podlaktica ne ide kroz kantu: dok alat radi, šaka ostane s one strane kante s koje je i došla, a inače prijeđe iznad ruba. */
+  const aside = new THREE.Vector3(); /** Kamo se tijelo pomakne da podlaktica prođe uz kantu, a alat ostane pod pokazivačem. */
+  const clearArm = (to: THREE.Vector3, hold: boolean, soon = hold) => {
+    aside.set(0, 0, 0);
+    const W = arm.wrist, E = arm.elbow; for (const key of ['bucket', 'water', 'pot', 'skip'] as const) {
+      const S = solids[key]; if (S.y1 < 0.05) continue; const gx = to.x - hp.x, gz = to.z - hp.z, ax = W.x + gx, az = W.z + gz, ay = W.y + to.y - hp.y, ex = E.x + gx * 0.45 - ax, ez = E.z + gz * 0.45 - az, l = Math.hypot(ex, ez) || 1, u = clamp(((S.x - ax) * ex + (S.z - az) * ez) / (l * l), 0, 1), R = S.r + 0.056, far = Math.hypot(ax + ex * u - S.x, az + ez * u - S.z); if (u <= 0) continue;
+      const wx = E.x - W.x, wz = E.z - W.z, was = clamp(((S.x - W.x) * wx + (S.z - W.z) * wz) / (wx * wx + wz * wz || 1), 0, 1);
+      if (soon && was > 0 && W.y + (E.y - W.y) * was - 0.1 <= S.y1) {
+        // uz lakat se odmiče ravno od kante, a duž podlaktice na onu stranu na kojoj je ruka već bila
+        const end = u >= 1, nx = end ? (S.x - ax - ex) / far : -ez / l, nz = end ? (S.z - az - ez) / far : ex / l, side = end || (S.x - W.x) * -wz + (S.z - W.z) * wx > 0 ? 1 : -1, d = end ? far : ((S.x - ax) * nx + (S.z - az) * nz) * side, q = Math.max(0, R + (end ? 0.02 : 0) - d), k = -side * Math.min(1, Math.max(0, q - 0.014) / Math.max(0.45, 1 - 0.55 * u)), v = -side * Math.min(q * 9, 0.5); aside.x += nx * v; aside.z += nz * v; if (hold) {
+          to.x += nx * k; to.z += nz * k; const gap = (mx: number, mz: number) => { const px = W.x + mx, pz = W.z + mz, qx = E.x + mx * 0.45 - px, qz = E.z + mz * 0.45 - pz, w = clamp(((S.x - px) * qx + (S.z - pz) * qz) / (qx * qx + qz * qz || 1), 0, 1); return Math.hypot(px + qx * w - S.x, pz + qz * w - S.z); };
+          const g1 = gap(to.x - hp.x, to.z - hp.z); if (g1 < S.r + 0.045 && g1 < gap(0, 0)) { to.x = hp.x; to.z = hp.z; } /* preko pune kante se ne ide: ruka ondje stane */
+        }
+      } if (hold) continue;
+      if (far > R) continue; const low4 = ay + (E.y - ay) * Math.max(0, u - Math.sqrt(R * R - far * far) / l) - 0.05; if (low4 < S.y1) to.y += Math.min(0.32, S.y1 + 0.01 - low4);
+    }
+  };
+  /** Kad je na putu kanta, ruka se prvo digne, pa prijeđe preko ruba. */
+  const hurdle = (to: THREE.Vector3, r: number) => {
+    const dx = to.x - hp.x, dz = to.z - hp.z, l = Math.hypot(dx, dz); if (l < 0.03) return; let top = 0; for (const key of TALL) { const S = solids[key]; if (S.y1 < 0.05) continue; for (let i = 0; i <= 8; i++) { const k = i / 8, x = hp.x + dx * k, z = hp.z + dz * k; if (flat(S, x, z) < r * (i === 8 || i === 0 ? 0.4 : 1)) { top = Math.max(top, S.y1 + 0.045); break; } } }
+    if (!top || top < to.y) return; to.y = top; if (hp.y < top - 0.05) { const k = clamp((hp.y - top + 0.13) / 0.08, 0, 1); to.x = hp.x + dx * k * 0.5; to.z = hp.z + dz * k * 0.5; }
+  };
   const placeTrowel = (yw: number, an: number, ln: number, ld: number, ro: number) => {
     // oštrica duž bx, lim se naginje u smjeru povlačenja
     bx.set(-Math.cos(yw), 0, -Math.sin(yw)); const a = an * REST; by.set(-Math.sin(yw), 0, Math.cos(yw)).multiplyScalar(Math.cos(a) * ln).setY(Math.sqrt(1 - (Math.cos(a) * ln) ** 2)); bz.crossVectors(bx, by); bm.makeBasis(bx, by, bz);
@@ -1019,11 +1649,11 @@ async function main() {
       if (raw > 0.03 && raw < 0.5) { slow++; fast = 0; } else { fast++; if (fast > 40) slow = 0; }
       if (slow > 45 && scale > 0.6) { scale = Math.max(0.6, scale * 0.85); slow = 0; resize(); }
     }
-    if (veil) veilStep(dt); const w = working(), damp = (r: number) => 1 - Math.exp(-dt * r);
+    if (veil) veilStep(dt); helpStep(); const w = working(), damp = (r: number) => 1 - Math.exp(-dt * r);
 
     // ---- tijelo: kretanje, pogled, naginjanje ----
     if (eyeHeld && working()) { const l = Math.hypot(look.x, look.y), k = l > 0.12 ? Math.pow((l - 0.12) / 0.88, 1.4) / l * dt : 0; turn(-look.x * k * 2.1, -look.y * k * 1.4); }
-    const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pad.x, kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + pad.y;
+    if (help) { keys.clear(); pad.x = pad.y = 0; } const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pad.x, kz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + pad.y;
     fwd.set(-Math.sin(body.yaw), 0, -Math.cos(body.yaw)); right.set(-fwd.z, 0, fwd.x);
     if (w) {
       v1.copy(right).multiplyScalar(kx).addScaledVector(fwd, -kz); if (v1.length() > 1) v1.normalize(); vb.lerp(v1.multiplyScalar(0.75), damp(7)); body.x += vb.x * dt; body.z += vb.z * dt; bob += vb.length() * dt;
@@ -1042,40 +1672,41 @@ async function main() {
       if (leaning > 0) leaning--; else leanTo.set(0, 0, 0); lean3.lerp(leanTo, damp(4.2)); v1.set(body.x, body.h + 0.0004 * Math.sin(bob * 6) + 0.0007 * Math.sin(now * 1.5), body.z).add(lean3); cam.position.lerp(v1, damp(ease));
       camQ.slerp(rq.setFromEuler(new THREE.Euler(body.pitch, body.yaw, 0, 'YXZ')), damp(ease)); post.exposure += ((leaning ? 1.1 : dusk()) - post.exposure) * damp(leaning ? 1.8 : 2.6); cf += (56 - (leaning ? 8 : 0) + portrait * 12 - cf) * damp(3); ca += ((rest ? 0.0004 : 0.0035) - ca) * damp(rest ? 8 : 3);
     }
-    cam.quaternion.copy(camQ); if (!rest) cam.quaternion.multiply(rq.setFromEuler(sway.set(0.00055 * Math.sin(now * 0.83) + 0.0003 * Math.sin(now * 1.9 + 1), 0.0006 * Math.sin(now * 0.61 + 2), 0.0009 * Math.sin(now * 0.47)))); /* kamera diše jedva vidljivo */ cam.fov = cf; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    cam.quaternion.copy(camQ); if (!rest) cam.quaternion.multiply(rq.setFromEuler(sway.set(0.00055 * Math.sin(now * 0.83) + 0.0003 * Math.sin(now * 1.9 + 1), 0.0006 * Math.sin(now * 0.61 + 2), 0.0009 * Math.sin(now * 0.47)))); /* kamera diše jedva vidljivo */ if (sway3 > 0.002) cam.quaternion.multiply(rq.setFromEuler(sway.set(0.011 * sway3 * Math.sin(now * 0.62), 0.014 * sway3 * Math.sin(now * 0.41 + 1), 0.034 * sway3 * Math.sin(now * 0.5 + 2)))); /* soba se ljulja */ cam.fov = cf; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     // rame visi s trupa, ne s kamere
     base.set(body.x, body.h - 0.255, body.z).addScaledVector(right, 0.184).addScaledVector(fwd, -0.005); if (phase === 'title') {
       // rame i trup idu za rukom, kasne za njom i dišu
       v1.set(1.27 + 0.28 * (hp.x - 1.05), 0.625 - 0.07 * clamp(0.75 - hp.z, 0, 0.4) + 0.05 * hp.y + 0.005 * Math.sin(now * 1.7), 1.13 + 0.34 * (hp.z - 0.62)); if (demoBase.y === 0) demoBase.copy(v1); demoBase.lerp(v1, damp(3.6)); base.copy(demoBase); right.set(1, 0, 0); }
 
     // vrijeme radi protiv tebe
-    if (phase === 'spread' || phase === 'place' || phase === 'bed') { if (covered > 0 && !ui.open) age += dt * (job.mode === 'pro' ? DRY : 1); adhesive.skinning = clamp((age - 200) / 160, 0, 1); } else if (phase === 'wash') { if (!ui.open) grout.set = Math.min(1, grout.set + dt * (job.fast ? 1.6 : 1) / (grout.set < 0.35 ? 70 : 270 * clamp(laidCount() / 9, 1, 4))); grout.wetness = 1 - 0.9 * grout.set; adhesive.skinning = 1; } else { grout.wetness = phase === 'done' ? 0.1 : 1; adhesive.skinning = phase === 'title' ? 0 : phase === 'grout' || phase === 'done' ? 1 : clamp((age - 200) / 160, 0, 1); }
+    if (phase === 'spread' || phase === 'place' || phase === 'bed') { if (covered > 0 && !ui.open) age += dt * (job.mode === 'pro' ? DRY : 1); adhesive.skinning = clamp((age - 200) / 160, 0, 1); } else if (phase === 'wash') { if (!ui.open) grout.set = Math.min(1, grout.set + dt * (job.fast ? 1.6 : 1) / (grout.set < 0.35 ? 70 : 270 * clamp(laidCount() / 9, 1, 4))); grout.wetness = 1 - 0.9 * grout.set; adhesive.skinning = 1; } else { grout.wetness = phase === 'done' ? 0.1 : 1; adhesive.skinning = phase === 'title' ? 0 : phase === 'grout' || phase === 'knock' || phase === 'done' ? 1 : clamp((age - 200) / 160, 0, 1); }
 
     // umor raste radom, a pada odmorom; sagibanje i ustajanje se čuju
     jobStep(dt); if (tire > tireWas) tire += (tire - tireWas) * 0.45 * clumsy(job); /* nenaviknuto tijelo brže se umori */
     tire = clamp(tire + (w ? torso.length() * 0.05 + vb.length() * 0.05 : 0) * dt - (0.018 + tire * 0.03) * dt, 0.05, 1); tireWas = tire; hSlow += (body.h - hSlow) * damp(1.3);
     if (w && now > gruntAt && Math.abs(body.h - hSlow) > 0.17) { sound.grunt(0.35 + 0.5 * tire + (body.h > hSlow ? 0.2 : 0)); if (body.h > hSlow) sound.kneePop(); gruntAt = now + 2.6; tire += 0.06; }
-    [PROPS.bucket, PROPS.water, PROPS.pot].forEach((B, i) => bucketAO.value[i].set(B.x, B.z, B.r * 0.8, i < 2 || pot.group.visible ? B.h : 0)); refresh(room.radio.group, radio.broken > 0, pot.group.visible); water.update(dt, groundAt); mortar.update(dt, cam, room.bucket.position.y); smoke.scale.value = innerHeight * scale; smoke.update(dt, now);
+    [PROPS.bucket, PROPS.water, PROPS.pot].forEach((B, i) => bucketAO.value[i].set(B.x, B.z, B.r * 0.8, i < 2 || pot.group.visible ? B.h : 0)); bucketAO.value[5].set(PROPS.skip.x, PROPS.skip.z, PROPS.skip.r * 0.8, PROPS.skip.h); skip.update(dt); refresh(room.radio.group, radio.broken > 0, pot.group.visible); water.update(dt, groundAt); room.yard.update(now, cam); mortar.update(dt, cam, room.bucket.position.y); smoke.scale.value = innerHeight * scale; smoke.update(dt, now);
     // na prerijetkoj masi pločica sama tone
-    if (phase === 'bed' && laid && !tileBroken && !lift && !riding && w && adhesive.runny > 0.15 && tile.y > 0.0022 && (sinkAt += dt) > 0.5) { sinkAt = 0; tile.y -= 0.00014 * adhesive.runny; adhesive.squeeze(tile); info = adhesive.info(tile); } eggStep(dt); if (hops.length) hopStep(dt); radio.update(dt); bits.update(dt); radio.lit = settings.radio && !radio.broken; v1.copy(room.radio.group.position).sub(cam.position); sound.placeRadio(v1.length(), v1.normalize().dot(v2.set(1, 0, 0).applyQuaternion(cam.quaternion)) * 0.8, v1.dot(cam.getWorldDirection(v2)));
+    if (phase === 'bed' && laid && !tileBroken && !lift && !riding && w && adhesive.runny > 0.15 && tile.y > 0.0022 && (sinkAt += dt) > 0.5) { sinkAt = 0; tile.y -= 0.00014 * adhesive.runny; clips.hold(tile); adhesive.squeeze(tile); info = adhesive.info(tile); } eggStep(dt); if (hops.length) hopStep(dt); radio.update(dt); bits.update(dt); old.update(dt); bar.update(dt); ragStep(dt); promil = clamp(promil - dt * (0.0006 + 0.0026 * tipsy()), 0, 0.75); drunkStep(dt); if (promil > 0.24 && w && !rest && now > hicAt) { if (hicAt) sound.hic(); hicAt = now + 14 + 34 * Math.random(); } if (burps && w && !rest && now > burpAt) { burps--; sound.burp(); burpAt = now + 9 + 15 * Math.random(); if (!burps) tell('sms.burp'); } radio.lit = settings.radio && !radio.broken; v1.copy(room.radio.group.position).sub(cam.position); sound.placeRadio(v1.length(), v1.normalize().dot(v2.set(1, 0, 0).applyQuaternion(cam.quaternion)) * 0.8, v1.dot(cam.getWorldDirection(v2)));
     if (phase !== 'title') { sound.breathe(tire); sound.motion(tool ? hv.length() : 0, w ? vb.length() : 0); }
 
     // ---- koji je alat u ruci ----
-    const want = mix ? (mix.mode === 'water' ? jug : mix.mode === 'powder' ? ladle : mix.mode === 'stir' ? mixer : null) : rest ? rest.kind === 'drink' ? grasp : fist : pick ? picker : haul ? grab : lift ? (lift.t < 1.9 + lift.hold ? trowel : grab) : phase === 'title' ? trowel : !w ? null : wiping || phase === 'wash' ? sponge : phase === 'spread' ? trowel : phase === 'place' ? sucker : phase === 'bed' ? hammer : phase === 'grout' ? floatT : null;
-    if (want !== tool) { if (tool === sucker && phase === 'bed') sound.suction(false); tool = want; arm.reset(); if (tool && phase !== 'title') { stow(); if (tool === sucker) sound.suction(true); else sound.pick(tool === trowel ? 'metal' : tool === sponge || tool === fist || tool === grab || tool === picker ? 'soft' : tool === mixer || tool === ladle ? 'metal' : 'rubber'); } prev.copy(hp); }
+    const want = douse ? jug : mix ? (mix.mode === 'water' ? jug : mix.mode === 'powder' ? ladle : mix.mode === 'stir' ? mixer : null) : rest ? rest.kind === 'food' ? eat && eat.mode !== 'idle' ? eat.mode === 'slice' ? picker : grasp : null : rest.kind === 'drink' ? grasp : rest.kind === 'smoke' ? fist : carry ? pinchy(carry.T.key) ? picker : carry.T.key === 'jug' ? hook : grasp : gem?.mode === 'wine' ? hook : gem && gem.mode !== 'idle' ? grasp : null : pick || nip || fish || dump ? picker : haul ? grab : lift ? (lift.t < 1.9 + lift.hold ? trowel : grab) : phase === 'title' ? trowel : !w ? null : wiping || phase === 'wash' ? sponge : phase === 'spread' ? trowel : phase === 'place' ? sucker : phase === 'bed' || phase === 'knock' ? hammer : phase === 'grout' ? floatT : null;
+    if (sponge === ragT && !dunk && !lay && want !== ragT && (want || !(wiping || phase === 'wash'))) dropRag(false); if (want !== tool) { if (tool === sucker && phase === 'bed') sound.suction(false); tool = want; arm.reset(); if (tool && phase !== 'title') { stow(); if (tool === sucker) sound.suction(true); else sound.pick(tool === trowel ? 'metal' : tool === sponge || tool === fist || tool === grab || tool === picker ? 'soft' : tool === mixer || tool === ladle ? 'metal' : 'rubber'); } prev.copy(hp); }
     // dok glava ne stigne na svoje mjesto, ruke nema u kadru; onda uđe odozdo zdesna
     if (entering && (isShot(phase) || blend >= 1 || Math.hypot(cam.position.x - body.x - lean3.x, cam.position.y - body.h - lean3.y, cam.position.z - body.z - lean3.z) < 0.09)) { entering = false; if (!isShot(phase)) { hp.set(clamp(body.x + right.x * 0.3 + fwd.x * 0.12, 0.1, 2.25), 0.3, clamp(body.z + right.z * 0.3 + fwd.z * 0.12, 0.15, HALL.end - 0.2)); prev.copy(hp); hv.set(0, 0, 0); } }
     for (const q of tools) q.root.visible = q === tool && !entering; arm.mesh.visible = !!tool && !entering;
-    tileMesh.visible = phase === 'place' || phase === 'bed' || phase === 'report'; if (lift) { const rest = lift.t > 1.9 + lift.hold; trowel.glove.visible = !rest; if (rest) trowel.root.visible = true; if (lift.t > lift.hold + 4.65) { tileMesh.visible = false; } } else { trowel.glove.visible = true; if (phase !== 'spread') backTile.visible = false; } bits.group.visible = phase === 'bed'; level.root.visible = levelAxis > 0 && (phase === 'bed' || phase === 'report');
+    tileMesh.visible = phase === 'place' || phase === 'bed' || phase === 'report'; if (lift) { const rest = lift.t > 1.9 + lift.hold; trowel.glove.visible = !rest; if (rest) trowel.root.visible = true; if (lift.t > lift.hold + 4.65) { tileMesh.visible = false; } } else { trowel.glove.visible = true; if (phase !== 'spread') backTile.visible = false; } bits.group.visible = phase === 'bed' || phase === 'knock'; clips.draw((phase === 'place' || phase === 'bed' || phase === 'report' || !!nip) && !riding && !lift); level.root.visible = levelAxis > 0 && (phase === 'bed' || phase === 'report');
 
     if (!lift && !dunk && !haul && !rest && mix?.mode !== 'stir' && person.grip.k > 0) person.grip.k = Math.max(0, person.grip.k - dt * 4);
-    if (phase === 'title') demo(dt); else if (lift) liftStep(dt); else if (haul) haulStep(dt); else if (mix) mixStep(dt); else if (rest) { if (rest.kind === 'drink') drinkStep(dt); else smokeStep(dt); } else if (pick && (pick.cur || pick.queue.length)) { if (!pick.cur) nextShard(); pickStep(dt); }
+    if (phase === 'title') demo(dt); else if (lift) liftStep(dt); else if (haul) haulStep(dt); else if (nip) nipStep(dt); else if (fish) fishStep(dt); else if (dump) dumpStep(dt); else if (douse) douseStep(dt); else if (mix) mixStep(dt); else if (rest) { fitHand(); if (rest.kind === 'drink') drinkStep(dt); else if (rest.kind === 'gem') gemStep(dt); else if (rest.kind === 'food') eatStep(dt); else if (rest.kind === 'move') carryStep(dt); else smokeStep(dt); } else if (pick && (pick.cur || pick.queue.length)) { if (!pick.cur) nextShard(); pickStep(dt); }
     else if (tool) {
       const walking = Math.abs(kx) + Math.abs(kz) > 0.05; if (!looking) {
         if (phase === 'place') { if (walking) { if (park && ptr.over) keepTile(); park = false; } else if (ptr.touch && !ptr.down) park = true; } if (park) { /* pločica čeka na mjestu */ } else if (ptr.over || ptr.down) { if (walking || keys.size || creep.lengthSq() > 1e-5 || follow.lengthSq() > 1e-5) setPos(); }
         // kružić vuče druga ruka: alat ostaje opušten ispred tijela
         else if (walking) { v2.set(body.x, 0, body.z).addScaledVector(fwd, 0.5).addScaledVector(right, 0.1); aimP.lerp(v2, damp(6)); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); }
-      } const press = ptr.down && !looking; goal.copy(aimP); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
+      } if (blow) { aimP.x = blow.T.p.x; aimP.z = blow.T.p.z; if (now > blow.at) { const B = blow; blow = null; if (tool === hammer && !B.T.gone && Math.hypot(hp.x - B.T.p.x, hp.z - B.T.p.z) < 0.3) strike(B.power, B.T.p.x, B.T.p.z); } }
+      kickStep(dt); const press = (ptr.down && !looking) || kicks.length > 0; goal.copy(aimP); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
       // dokle čovjek može dohvatiti s nagnutim trupom
       v1.set(goal.x - base.x, 0, goal.z - base.z); const onRadio = tool === hammer && !radio.broken && radio.under(aimP.x, aimP.z, 0.03) /* čekić cilja radio: ruka ide na njega odozgo, a do vrha dosegne dalje nego do poda */, far = Math.sqrt(Math.max(0.04, 0.88 * 0.88 - (base.y - (onRadio ? radio.top : 0)) ** 2));
       // predaleko: priđi na koljenima, pa tek onda posegni
@@ -1089,7 +1720,7 @@ async function main() {
       }
       pull.sub(drift); if (pull.length() < 0.003) pull.set(0, 0, 0); else pull.multiplyScalar(3.4).clampLength(0, 0.55);
       if (v1.length() > far) { v1.setLength(far); goal.x = base.x + v1.x; goal.z = base.z + v1.z; }
-      if (scoopT < 0 && !radio.broken && tool !== sucker && !onRadio) radio.keepOut(goal, tool === trowel || tool === floatT ? 0.15 : 0.085, 0.07);
+      if (scoopT < 0 && !radio.broken && tool !== sucker && !onRadio) radio.keepOut(goal, tool === trowel || tool === floatT ? 0.15 : 0.085, 0.07); if (scoopT < 0 && tool === trowel && clips.keepOut(goal, Math.cos(yaw), Math.sin(yaw), 0.14, 0.03)) over = Math.max(over, TOP + 0.024); if (scoopT < 0 && !dunk && tool === sponge) { const a = sponge.root.rotation.y; if (clips.keepOut(goal, Math.cos(a), -Math.sin(a), 0.075, 0.05, old.spots(), false)) over = Math.max(over, TOP + 0.024); }
       // koliko alat zauzima po x i z, pa toliko staje prije zida
       const [ax, az, ay] = tool === trowel ? [0.14, 0.035, yaw] : tool === floatT ? [0.122, 0.048, yaw] : tool === sponge ? [0.08, 0.055, sponge.root.rotation.y] : tool === hammer ? [0.035, 0.06, 0] : [0.05, 0.05, 0], cy = Math.abs(Math.cos(ay)), sy = Math.abs(Math.sin(ay)), wx = Math.max(0.045, cy * ax + sy * az), wz = Math.max(0.045, sy * ax + cy * az), foot = tool === sponge ? 0.095 : Math.min(0.075, ax);
       const walls = (p: THREE.Vector3) => { p.x = clamp(p.x, wx, 2.4 - wx); p.z = clamp(p.z, wz, HALL.end - wz); };
@@ -1098,23 +1729,25 @@ async function main() {
         for (const S of Object.values(solids)) {
           // predmet je čvrst: na nisku hrpu ruka se popne, a visoki obiđe
           if (onRadio && S === solids.radio) { over = Math.max(over, radio.top + 0.008); continue; }
-          if (S === solids.pipe || S.y1 < 0.03 || S === solids.radio) { if (S !== solids.radio) continue; } else { const d = flat(S, goal.x, goal.z) - foot; if (d < 0) { if (S.y1 < 0.12 && S !== solids.stack) shelf = Math.max(shelf, S.y1 + 0.006); else { goal.x -= outward.nx * d; goal.z -= outward.nz * d; } } }
+          if (S === solids.pipe || S.y1 < 0.03 || S === solids.radio) { if (S !== solids.radio) continue; } else { const d = flat(S, goal.x, goal.z) - foot; if (d < 0) { if (S.y1 < 0.12 && S !== solids.stack && S !== solids.glass) shelf = Math.max(shelf, S.y1 + 0.006); else { goal.x -= outward.nx * d; goal.z -= outward.nz * d; } } }
           // podlaktica prelazi iznad, a dok radiš tijelo se pomakne u stranu
           const dx = goal.x - sx, dz = goal.z - sz; let worst = 0, u = 0; for (let k = 2; k <= 9; k++) { const q = k / 10, d = 0.055 - flat(S, sx + dx * q, sz + dz * q); if (d > worst) { worst = d; u = q; } } if (worst <= 0) continue;
           const need = (S.y1 + 0.07 - base.y * (1 - u)) / Math.max(0.3, u); if (need <= goal.y) continue; if (press && S.y1 > 0.12) { flat(S, sx + dx * u, sz + dz * u); const k = Math.min(worst * 6, 0.6); push.x += outward.nx * k; push.z += outward.nz * k; } else if (need < 0.44) over = Math.max(over, need); else { const k = Math.max(0.2, u - 0.18); goal.x = sx + dx * k; goal.z = sz + dz * k; }
         }
       }
+      if (scoopT < 0 && !dunk && (tool === trowel || tool === floatT)) { if (press && jam > now) over = Math.max(over, jamY); clearBlade(goal, null); if (!press) hurdle(goal, 0.15); }
       // tijelo klizi za rukom bez trzaja: brzina se postupno mijenja
       follow.lerp(pull, damp(5)); if (follow.lengthSq() > 1e-6) { const x0 = body.x, z0 = body.z; body.x += follow.x * dt; body.z += follow.z * dt; stayOut(); drift.x += body.x - x0; drift.z += body.z - z0; bob += Math.hypot(body.x - x0, body.z - z0); }
-      creep.lerp(push, damp(5)); if (creep.lengthSq() > 1e-6) { body.x = clamp(body.x + creep.x * dt, 0.25, 2.15); body.z = clamp(body.z + creep.z * dt, 0.72, HALL.knees); bob += creep.length() * dt; }
-      const low3 = tool === trowel ? 0 : TOP + 0.001; goal.y = Math.max(over, shelf, low3 + (press ? 0 : tool === trowel ? 0.032 : 0.028)); let stiffW = press ? 17 : 13;
+      if (press) push.add(aside); creep.lerp(push, damp(5)); if (creep.lengthSq() > 1e-6) { body.x = clamp(body.x + creep.x * dt, 0.25, 2.15); body.z = clamp(body.z + creep.z * dt, 0.72, HALL.knees); bob += creep.length() * dt; }
+      const coming = press && !kicks.length && !stroked && (tool === trowel || tool === floatT || tool === sponge) && now - ptr.t0 < (ptr.moved < 12 ? 2.2 : 0.4) && (Math.hypot(hp.x - aimP.x, hp.z - aimP.z) > 0.045 || aside.length() > 0.13 && now - ptr.t0 < 0.9); /* na početak poteza alat dođe zrakom, pa tek onda sjedne */ const low3 = tool === trowel ? 0 : TOP + 0.001; goal.y = Math.max(over, shelf, low3 + (press && !coming ? 0 : tool === trowel ? 0.032 : 0.028)); let stiffW = press ? 17 : 13; if (scoopT < 0 && !dunk && !lay && !leave) { clearArm(goal, press && !coming, press); if (press && (tool === trowel || tool === floatT)) clearBlade(goal, null); }
       if (scoopT >= 0) {
-        if (phase === 'grout') dipStep(dt); else scoopStep(dt); stiffW = 16;
+        if (phase === 'grout') dipStep(dt); else if (bathing) bathStep(dt); else scoopStep(dt); stiffW = 16;
       }
       if (tool === hammer) goal.y = over > 0 || shelf > 0 ? Math.max(over, shelf) : radio.under(goal.x, goal.z, 0.03) ? radio.top : laid && !tileBroken ? Math.max(tileTop(goal.x, goal.z), laidAt(goal.x, goal.z) >= 0 ? TOP : 0.004) : TOP; if (tool === hammer) goal.y = Math.max(goal.y, onTop(goal.x, goal.z)); if (tool === sucker) goal.y = Math.max(over, 0.05);
-      if (dunk) { dunkStep(dt); stiffW = 12; } else if (leave) { if (tool === sponge && overRim()) stiffW = 12; else leave = false; }
-      reach(goal, stiffW, dt); const open = dunk ? solids.water : scoopT >= 0 ? phase === 'grout' ? solids.pot : solids.bucket : null; eject(hp, hv, foot * 0.8, open && (scoopT >= 0 || flat(open, hp.x, hp.z) < -open.r * 0.4) ? open : undefined); if (!open) { const qx = hp.x, qz = hp.z; walls(hp); if (hp.x !== qx) hv.x = 0; if (hp.z !== qz) hv.z = 0; }
-      if (scoopT < 0 && !dunk) hp.y = Math.max(low3 * (tool === trowel ? 1 : 0.5), hp.y);
+      if (dunk) { dunkStep(dt); stiffW = 12; } else if (lay) { layStep(dt); stiffW = 13; } else if (leave) { if (tool === sponge && overRim()) stiffW = 12; else leave = false; }
+      reach(goal, stiffW, dt); if (scoopT < 0 && !dunk && tool !== sponge) { const T = touching(hp.x, hp.z, foot * 0.8 + 0.014), ok3 = T && !T.on && !pinchy(T.key) && hp.y < T.p.y + T.h, dx3 = ok3 ? T.p.x - hp.x : 0, dz3 = ok3 ? T.p.z - hp.z : 0, in3 = (hv.x * dx3 + hv.z * dz3) / (Math.hypot(dx3, dz3) || 1) /* i kad ga alat samo okrzne, u punoj brzini ga sruši */, v = in3 > 0.12 ? Math.max(in3, Math.hypot(hv.x, hv.z) * 0.8) : 0; if (T && v > 0.35) { if (v > 0.75) hitThing(T, clamp(v * 0.5, 0.3, 0.9), hp.x, hp.z); else if (now > clinkAt) { clinkAt = now + 0.5; if (T.key === 'gablec') sound.paper(v); else sound.clink(v); } } }
+      const open = dunk ? solids.water : scoopT >= 0 ? phase === 'grout' ? solids.pot : bathing ? solids.water : solids.bucket : null; eject(hp, hv, foot * 0.8, open && (scoopT >= 0 || flat(open, hp.x, hp.z) < -open.r * 0.4) ? open : undefined); if (!open) { const qx = hp.x, qz = hp.z; walls(hp); if (hp.x !== qx) hv.x = 0; if (hp.z !== qz) hv.z = 0; }
+      if (scoopT < 0 && !dunk && (tool === trowel || tool === floatT)) clearBlade(hp, hv); if (scoopT < 0 && !dunk) hp.y = Math.max(low3 * (tool === trowel ? 1 : 0.5), hp.y);
       hp.x += 0.00012 * Math.sin(now * 31) + 0.0001 * Math.sin(now * 47); // sitno podrhtavanje ruke
       const mx = hp.x - prev.x, mz = hp.z - prev.z, dist = Math.hypot(mx, mz), sp = dist / dt, touchY = hp.y < low3 + 0.004, across = dist > 1e-5 ? (Math.cos(yaw) * mz - Math.sin(yaw) * mx) / dist : 0, dirS = Math.abs(across) < 0.2 ? (lean < 0 ? -1 : 1) : Math.sign(across); // list se naginje u smjeru poteza
       // zapešće ne može u svaki smjer: zakret alata je ograničen prema podlaktici
@@ -1129,7 +1762,7 @@ async function main() {
         if (byHand) { const vm = Math.abs(aim3 - yaw) > 1.3 ? 8 : 4.5, v0 = clamp((aim3 - yaw) * 13, -vm, vm); yawV += clamp(v0 - yawV, -45 * dt, 45 * dt); yaw += yawV * dt; }
       }
       if (tool === trowel) {
-        const contact = press && touchY && scoopT < 0;
+        const contact = press && touchY && scoopT < 0; if (press && scoopT < 0 && hp.y < low3 + 0.013 && dist > 1e-5) plough(dt, sp); if (contact && load > 0.004) grime = Math.min(0.85, Math.max(grime, 0.3) + dist * 0.5); gunk.wet = Math.max(0, gunk.wet - dt * 0.05); gunk.amount = grime; gunk.update();
         if (contact && dist > 0.0003) {
           const kk = 1 - Math.exp(-dist * 24); if (!byHand) { const ty = along(mx, mz, dist, v => wristYaw(v, 1.0)); yawV += clamp((ty - yaw) * kk / dt - yawV, -45 * dt, 45 * dt); yawV = clamp(yawV, -4.5, 4.5); yaw += yawV * dt; } leanV += clamp(clamp((dirS - lean) * kk / dt, -11, 11) - leanV, -130 * dt, 130 * dt); lean = clamp(lean + leanV * dt, -1, 1); /* zapešće se okreće svojom brzinom, bez trzaja */
           still = 0; if (load > 0) covered = Math.max(covered, 0.01); { const l0 = load; load = adhesive.comb(prev.x, prev.z, hp.x, hp.z, yaw, angle * REST, load); const used = l0 - load; if (used > 0) { bedL += used; bedRatio += (loadRatio - bedRatio) * Math.min(1, used / bedL); } }
@@ -1158,7 +1791,7 @@ async function main() {
         sucker.root.position.set(tile.x, tile.y + TILE.thick, tile.z); sucker.root.rotation.set(-tile.az, tile.rot + gripS, tile.ax, 'YXZ');
       } else if (tool === hammer) {
         spinStep(dt);
-        const hold = press && !nudged ? clamp((now - ptr.t0) / 0.9, 0, 1) : 0; ui.power(ptr.x, ptr.y, hold);
+        const hold = press && !nudged && phase === 'bed' ? clamp((now - ptr.t0) / 0.9, 0, 1) : 0; ui.power(ptr.x, ptr.y, hold);
         if (swingV > 0) { swing += (-0.03 - swing) * damp(60); swingV -= dt * 8; } else swing += (0.3 + hold * 0.75 - swing) * damp(hold ? 9 : 13);
         const raise = Math.max(0, swing) * 0.07; hammer.root.position.set(hp.x, hp.y + 0.0008 + raise, hp.z); hammer.root.rotation.y = twist(clamp(armYaw * 0.85, -0.7, 1.1), dt); hammer.swing.rotation.x = swing;
       } else if (tool === picker) { fingers(0.45, 0.4, 0, dt, 6); picker.root.position.copy(hp); picker.root.position.y += 0.03; picker.root.rotation.set(-0.12, twist(facing(hp.x, hp.z), dt), 0, 'YXZ'); sound.scrape(0, 0); } else if (tool === grab) { grab.root.position.copy(hp); grab.root.position.y += 0.03; grab.root.rotation.set(-0.12, twist(facing(hp.x, hp.z), dt), 0, 'YXZ'); sound.scrape(0, 0); } else if (tool === floatT) {
@@ -1170,9 +1803,9 @@ async function main() {
         sound.scrape(on ? sp : 0, clamp(grout.load / 0.08, 0, 1), 1, steepness(gAngle));
       } else if (tool === sponge) {
         if (press && touchY && dist > 0.0003) {
-          const n = Math.ceil(dist / 0.015); for (let i = 1; i <= n; i++) { const x = prev.x + mx * i / n, z = prev.z + mz * i / n; const was = grout.dirt; if (phase === 'wash') grout.sponge(x, z, dist / n, skin.touch); else grout.dirt = Math.min(1, grout.dirt + adhesive.wipe(x, z, dist / n, clamp((age - 200) / 160, 0, 1), grout.dirt, skin.touch) * 7); skin.soakUp(grout.dirt - was); }
+          const n = Math.ceil(dist / 0.015); for (let i = 1; i <= n; i++) { const x = prev.x + mx * i / n, z = prev.z + mz * i / n; const was = grout.dirt; if (phase === 'wash') grout.sponge(x, z, dist / n, skin.touch); else grout.dirt = Math.min(1, grout.dirt + adhesive.wipe(x, z, dist / n, clamp((age - 200) / 160, 0, 1), grout.dirt, skin.touch) * 7); grout.dirt = Math.min(1, grout.dirt + 0.16 * wipeFat(dist / n)); skin.soakUp(grout.dirt - was); }
           // vlažan trag koji se brzo osuši
-          trail += dist; if (trail > 0.035) { trail = 0; const gy = groundAt(hp.x, hp.z); if (gy >= TOP - 0.001) water.spot(hp.x, gy + 0.0012, hp.z, 0.052 + 0.02 * Math.random(), 0.05 + 0.13 * soak, 5 + 9 * soak); soak = Math.max(0.24, soak - 0.004); }
+          trail += dist; if (trail > 0.035) { trail = 0; const gy = groundAt(hp.x, hp.z); if (gy >= TOP - 0.001) water.spot(hp.x, gy + 0.0012, hp.z, 0.052 + 0.02 * Math.random(), 0.05 + 0.13 * soak, 5 + 9 * soak); soak = Math.max(sponge === ragT ? Math.min(soak, 0.1) : 0.24, soak - 0.004); }
         }
         // mokra spužva kaplje čim nije iznad kante
         if (!dunk && soak > 0.3 && !press) { dripT += dt * (soak - 0.27) * 11; if (dripT > 1) { dripT = Math.random() * 0.5; soak -= 0.011; water.drop(hp.x + (Math.random() - 0.5) * 0.12, hp.y - 0.001, hp.z + (Math.random() - 0.5) * 0.07, hv.x * 0.6, 0, hv.z * 0.6, 0.0017 + 0.001 * Math.random()); } }
@@ -1194,13 +1827,13 @@ async function main() {
     person.root.visible = w && !entering; if (tool && (!w || entering)) arm.skin(null); if (w) person.update(eye.copy(cam.position).sub(lean3), tool && !entering ? arm : null, fwd, right, dt, cam.quaternion, torso); person.head.position.add(lean3);
 
     if (phase !== 'title') {
-      hud(); ui.eye((touch || ptr.touch) && working(), eyeOn, t('btn.eye')); radioMenu(); if (!busy() && w && ptr.over && !ptr.down) { const Z = phase === 'place' ? null : overPause(ptr.x, ptr.y), B = phase === 'place' || Z ? null : bucketAt(ptr.x, ptr.y); canvas.style.cursor = Z ? 'pointer' : B ? 'grab' : ''; if (Z) ui.hint = t(Z === 'drink' ? 'hint.drink' : 'hint.smoke'); if (B) ui.hint = t(B === PROPS.pot ? phase === 'grout' ? 'hint.pot' : 'hint.bucket' : B === PROPS.water ? wiping || phase === 'wash' ? 'hint.bucketRinse' : 'hint.bucket' : phase === 'spread' && !wiping ? 'hint.bucketScoop' : 'hint.bucket'); } else canvas.style.cursor = haul ? 'grabbing' : '';
-      if (w && now > smsAt) { if (phase === 'spread' || phase === 'place' || phase === 'bed' || phase === 'grout' || phase === 'wash') { ui.sms(Math.random() < 0.55 ? inbox.next(job.mode === 'it' ? 'sms.it' : 'sms.pro', `sms.${phase}`) : inbox.next(`sms.${phase}`, 'sms.any')); sound.ding(); } smsAt = now + 22 + Math.random() * 14; }
+      if (goldSay && w) { goldSay = false; eggs.say('egg.gold'); } hud(); if (say.till > now && w && note.till < now) ui.hint = say.text; ui.eye((touch || ptr.touch) && working(), eyeOn, t('btn.eye')); radioMenu(); if (!busy() && w && ptr.over && !ptr.down) { const Z = phase === 'place' ? null : overThing(ptr.x, ptr.y), B = phase === 'place' || Z ? null : bucketAt(ptr.x, ptr.y), F = !Z && !B && !!overLoose(ptr.x, ptr.y); if (F) ui.hint = t('hint.fish'); else if (!Z && !B && overHeap(ptr.x, ptr.y)) ui.hint = t('hint.shards'); canvas.style.cursor = Z || F ? 'grab' : B ? 'grab' : ''; if (Z) ui.hint = t(Z === 'btl' ? 'hint.drink' : Z === 'cigs' ? 'hint.smoke' : Z === 'gablec' ? 'hint.food' : Z === 'beer' ? 'hint.beer' : Z === 'slices' ? 'hint.slices' : Z === 'krpa' ? rag.burning ? 'fire.on' : 'hint.rag' : 'hint.gem'); if (B) ui.hint = t(B === PROPS.skip ? skip.count ? 'hint.skipFull' : 'hint.skip' : B === PROPS.pot ? phase === 'grout' ? 'hint.pot' : 'hint.bucket' : B === PROPS.water ? wiping || phase === 'wash' ? 'hint.bucketRinse' : phase === 'spread' ? 'hint.bucketWash' : 'hint.bucket' : phase === 'spread' && !wiping ? 'hint.bucketScoop' : 'hint.bucket'); } else canvas.style.cursor = haul || carry ? 'grabbing' : '';
+      if (w && now > smsAt && hello) { hello = false; tell('sms.old'); } else if (w && now > smsAt) { if (phase === 'spread' || phase === 'place' || phase === 'bed' || phase === 'grout' || phase === 'wash') { ui.sms(Math.random() < 0.55 ? inbox.next(job.mode === 'it' ? 'sms.it' : 'sms.pro', `sms.${phase}`) : inbox.next(`sms.${phase}`, 'sms.any')); sound.ding(); } smsAt = now + 22 + Math.random() * 14; }
       if (now > saveAt && !ptr.down) { save(); saveAt = now + 15; }
     }
     // autofokus prati ruku
     const fp = phase === 'title' ? hit.set(1.0, 0, Math.max(0.6, hp.z - 0.06)) : isShot(phase) ? hit.copy(shots[phase].l) : tool ? hit.copy(hp) : null;
-    if (fp) { cam.getWorldDirection(v2); let fd = v1.copy(fp).sub(cam.position).dot(v2); const seen = fd > 0.12 && v1.lengthSq() < fd * fd * 2.2; if (!seen) fd = v2.y < -0.05 ? Math.min(2.4, cam.position.y / -v2.y) : 1.6; /* ruka izvan kadra: izoštri ono što se gleda */ fd = Math.max(0.15, fd); post.focus += (fd - post.focus) * damp(5); } post.aperture = ca; dm.uniforms.uT.value = now;
+    if (fp) { cam.getWorldDirection(v2); let fd = v1.copy(fp).sub(cam.position).dot(v2); const seen = fd > 0.12 && v1.lengthSq() < fd * fd * 2.2; if (!seen) fd = v2.y < -0.05 ? Math.min(2.4, cam.position.y / -v2.y) : 1.6; /* ruka izvan kadra: izoštri ono što se gleda */ /* kad se gleda kroz prozor, oštro je dvorište, a okvir je mekan */ const wq = (WINDOW.frameX - cam.position.x) / Math.min(-1e-3, v2.x), wy4 = cam.position.y + v2.y * wq, wz4 = cam.position.z + v2.z * wq; outside += ((!seen && !rest && v2.x < -0.3 && wy4 > WINDOW.y0 - 0.12 && wy4 < WINDOW.y1 + 0.2 && wz4 > WINDOW.z0 - 0.15 && wz4 < WINDOW.z1 + 0.15 ? 1 : 0) - outside) * damp(3); fd += (5.2 - fd) * outside; fd = Math.max(0.15, fd); post.focus += (fd - post.focus) * damp(5); } post.aperture = ca + (0.011 - ca) * outside; dm.uniforms.uT.value = now;
     post.render(scene, cam, now);
   };
   adhesive.clear(); prev.copy(from); hp.copy(from); canSave = await write('settings', settings);
@@ -1209,7 +1842,7 @@ async function main() {
   ui.progress(0.24, 'load.tex'); await compiled(renderer, k => ui.progress(0.24 + 0.24 * k)); await forge.finish(k => { ui.progress(0.48 + 0.07 * k); return paint(); });
   // odrazi: prostorija snimljena sa svojim vlastitim svjetlom, bez alata i igrača. Prazna snimka na početku daje materijalima konačan oblik, pa se prevode samo jednom.
   ui.progress(0.55, 'load.light');
-  const cubeRT = new THREE.WebGLCubeRenderTarget(low ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cube = new THREE.CubeCamera(0.05, 12, cubeRT); cube.position.copy(ENV_POS); cube.updateMatrixWorld(true);
+  const cubeRT = new THREE.WebGLCubeRenderTarget(low ? 256 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cube = new THREE.CubeCamera(0.05, 90, cubeRT); cube.position.copy(ENV_POS); cube.updateMatrixWorld(true);
   const pm = new THREE.PMREMGenerator(renderer); cube.update(renderer, new THREE.Scene()); scene.environment = pm.fromCubemap(cubeRT.texture).texture; await paint();
   renderer.setRenderTarget(cubeRT, 0); renderer.compile(scene, cam); renderer.setRenderTarget(null); post.compile(); await paint();
   await compiled(renderer, k => ui.progress(0.56 + 0.34 * k));
@@ -1219,7 +1852,7 @@ async function main() {
   frame(performance.now(), true); ui.progress(1); await paint(); ui.loaded();
   let auto = true; const loop = (ms: number) => { if (auto) frame(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 
-  if (import.meta.env.DEV) Object.assign(window, { K: { get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, readLevel, setLevel, homed, get park() { return park; }, get dropT() { return dropT; }, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
+  if (import.meta.env.DEV) Object.assign(window, { K: { startHelp, stopHelp, get help() { return help; }, get info() { return info; }, skip, breakTile, tileNow: tile, startDump, pickAll: () => { for (const q of pick?.parts ?? []) if (pick!.cur?.m !== q.m && !pick!.queue.includes(q.m)) pick!.queue.push(q.m); }, get pickOn() { return !!pick; }, get dump() { return dump; }, heapAt, tipped, hv, get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, readLevel, setLevel, homed, get park() { return park; }, get dropT() { return dropT; }, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, bar, things, startCarry, hitThing, landing, placeThings, gemGo, get gem() { return gem; }, food, rag, ragT, takeRag, layRag, startDouse, other, get fish() { return fish; }, startFish, fishWash, fishPut, inBed, overLoose, loose, bathe, get grime() { return grime; }, set grime(v: number) { grime = v; }, solids, flat, get lay() { return lay; }, get douse() { return douse; }, get wiper() { return sponge === ragT ? 'krpa' : 'spužva'; }, skinNow: () => skin, eatGo, endEat, get eat() { return eat; }, get burps() { return burps; }, get carry() { return carry; }, clips, old, takeTile, startNip, kickNext, kicks, get nip() { return nip; }, get promil() { return promil; }, set promil(v: number) { promil = v; }, hook, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
     /** Za testiranje: ručno odvrti n kadrova. */ run(n: number, dt = 16.7) { auto = false; for (let i = 0; i < n; i++) frame(last + dt, true); }, set auto(v: boolean) { auto = v; last = performance.now(); } } });
 }
 main().catch(e => { console.error(e); bootFail(t('load.err')); });

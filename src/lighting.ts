@@ -46,7 +46,7 @@ export function patchChunks(low = false) {
 }
 
 export async function loadLightmaps(on: (k: number) => void = () => {}): Promise<Record<string, THREE.DataTexture>> {
-  const res = await fetch(`${import.meta.env.BASE_URL}light.bin?v=2`);
+  const res = await fetch(`${import.meta.env.BASE_URL}light.bin?v=3`);
   if (!res.ok) throw new Error(`light.bin: ${res.status}`);
   const total = SURFACES.reduce((n, q) => n + q.w * q.h * 8, 0), raw = new Uint8Array(total), rd = res.body!.getReader(); let got = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; if (got + value.length > total) throw new Error('light.bin: veličina'); raw.set(value, got); got += value.length; on(got / total); }
@@ -64,7 +64,7 @@ export async function loadLightmaps(on: (k: number) => void = () => {}): Promise
 
 /** Položaj pločice koju držiš: središte x, z, kut i visina donje strane. Baca meku sjenu na okolinu. */
 /** Kante, vreća i hrpa: x, z, polumjer dna, visina. Zaklanjaju svjetlo podu ispod i oko sebe. */
-export const bucketAO = { value: [new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0)] };
+export const bucketAO = { value: [new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0), new THREE.Vector4(0, 0, 0.1, 0)] };
 export const tileShade = { value: new THREE.Vector4(0, 0, 0, 10) }, tileHalf = { value: new THREE.Vector2(0.2, 0.2) };
 
 /**
@@ -83,8 +83,8 @@ export function floorLit<T extends THREE.MeshStandardMaterial>(
         vWp=(modelMatrix*vec4(transformed,1.)).xyz; vLightMapUv=vWp.xz/vec2(${ROOM.w.toFixed(4)},${ROOM.d.toFixed(4)});`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWp; uniform vec4 uTileShade; uniform vec2 uTileHalf; uniform vec4 uBuckets[5];
-        float bucketShade(){ float a=1.; for(int i=0;i<5;i++){ vec4 b=uBuckets[i]; float l=distance(vWp.xz,b.xy),d=max(l-b.z,0.); float occ=.9*(1.-d/sqrt(d*d+b.w*b.w+1e-5))*mix(1.,asin(min(1.,b.z/max(l,b.z)))*.637,.75); a*=1.-occ*step(.01,b.w); } return a; }
+        varying vec3 vWp; uniform vec4 uTileShade; uniform vec2 uTileHalf; uniform vec4 uBuckets[6];
+        float bucketShade(){ float a=1.; for(int i=0;i<6;i++){ vec4 b=uBuckets[i]; float l=distance(vWp.xz,b.xy),d=max(l-b.z,0.); float occ=.9*(1.-d/sqrt(d*d+b.w*b.w+1e-5))*mix(1.,asin(min(1.,b.z/max(l,b.z)))*.637,.75); a*=1.-occ*step(.01,b.w); } return a; }
         float tileAO(){ vec2 q=vWp.xz-uTileShade.xy; float c=cos(uTileShade.z),s=sin(uTileShade.z); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y);
           vec2 e=abs(q)-uTileHalf; float d=length(max(e,0.))+min(max(e.x,e.y),0.); float h=max(uTileShade.w-vWp.y,.0004);
           if(uTileShade.w<vWp.y-.004) return 1.;

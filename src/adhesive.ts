@@ -108,6 +108,12 @@ export class Adhesive {
   clear() { this.h.fill(0); this.smear.h.fill(0); this.travel = 0; this.bed.upload(); this.smear.upload(); }
   /** Zaprljana površina gotovih pločica u cm². */
   mess() { let c = 0; const { h, cell } = this.smear; for (let k = 0; k < h.length; k++) if (h[k] > 0.00015) c++; return c * cell * cell * 1e4; }
+  /** Sredina najprljavijeg mjesta na gotovim pločicama. */
+  dirtiest(): [number, number] | null {
+    const { h, nx, nz, cell, area } = this.smear, B = Math.max(2, Math.round(0.05 / cell)); let best = 0, at: [number, number] | null = null;
+    for (let j = 0; j < nz; j += B) for (let i = 0; i < nx; i += B) { let n = 0, x = 0, z = 0; for (let b = j; b < Math.min(nz, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) if (h[b * nx + a] > 0.00015) { n++; x += a; z += b; } if (n > best) { best = n; at = [area.x0 + (x / n + 0.5) * cell, area.z0 + (z / n + 0.5) * cell]; } }
+    return at;
+  }
   /** Brisanje spužvom. `dry` 0 svježe, 1 stvrdnuto. Vraća skinutu masu u litrama. */
   wipe(x: number, z: number, d: number, dry: number, dirt: number, on?: (u: number, w: number, a: number) => void): number {
     const { h, nx, nz, cell, area } = this.smear; let took = 0; x -= area.x0; z -= area.z0;
@@ -186,6 +192,14 @@ export class Adhesive {
       const a = Math.sqrt(q) * (0.65 + 0.7 * smoothNoise(u * 4.3 + 9, 21) * smoothNoise(v * 2.7 + 5, 22) + 0.25 * smoothNoise((u + v) * 17 + 40, 23)); w.push([k, a]); sum += a;
     }
     if (!sum || j1 < j0) return load; const put = Math.min(vol, load), per = put / (sum * cell * cell * 1000); for (const [k, a] of w) h[k] += a * per; L.upload(j0, j1); return load - put;
+  }
+  /** Debljina ljepila na golom podu. */
+  at(x: number, z: number) { const i = Math.floor((x - FIELD.x0) / this.cell), j = Math.floor((z - FIELD.z0) / this.cell); return i < 0 || j < 0 || i >= this.n || j >= this.n || laidAt(x, z) >= 0 ? 0 : this.h[j * this.n + i]; }
+  /** Izvađen komad za sobom ostavi udubinu s povučenim rubom. Poluosi `a` i `b` su u tlocrtu, `yaw` je smjer dulje. */
+  pluck(x: number, z: number, yaw: number, a: number, b: number) {
+    const { n, cell, h } = this, c = Math.cos(yaw), s = Math.sin(yaw), R = Math.max(a, b) + 0.012, i0 = Math.max(0, Math.floor((x - R - FIELD.x0) / cell)), i1 = Math.min(n - 1, Math.ceil((x + R - FIELD.x0) / cell)), j0 = Math.max(0, Math.floor((z - R - FIELD.z0) / cell)), j1 = Math.min(n - 1, Math.ceil((z + R - FIELD.z0) / cell)); if (i1 < i0 || j1 < j0) return;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * n + i; if (h[k] < 0.0006) continue; const wx = FIELD.x0 + (i + 0.5) * cell, wz = FIELD.z0 + (j + 0.5) * cell, dx = wx - x, dz = wz - z, u = Math.abs(c * dx - s * dz) - a, v = Math.abs(s * dx + c * dz) - b, d = Math.max(u, v); if (d < 0) h[k] *= 0.3 + 0.4 * noise2(wx * 260, wz * 260); else if (d < 0.007) h[k] = Math.min(0.012, h[k] * (1 + 0.5 * (1 - d / 0.007) * noise2(wx * 190 + 5, wz * 190))); }
+    this.bed.upload(j0, j1);
   }
   /** Najdeblji sloj i razlika između četvrtina ležaja, u metrima. */
   heap(p: TilePose) { const q = this.tops(p); return { top: Math.max(...q), uneven: Math.max(...q) - Math.min(...q) }; }

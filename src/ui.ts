@@ -16,6 +16,8 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Partial<Rec
   for (const [k, v] of Object.entries(p)) if (k === 'class') e.className = v as string; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener); else if (k in e) (e as unknown as Record<string, unknown>)[k] = v; else e.setAttribute(k, String(v));
   e.append(...kids.filter((c): c is Node | string => !!c)); return e;
 };
+/** Natpis u dva reda: glavni naziv i ispod njega sitnije objašnjenje. */
+const two = (s: string): (Node | string)[] => { const [a, b] = s.split('\n'); return b ? [el('span', { class: 'two' }, a, el('small', {}, b))] : [a]; };
 export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean }
 export interface Row { label: string; value: string; ok?: boolean }
 
@@ -85,7 +87,7 @@ export class UI {
     const draw = () => this.title.replaceChildren(
       el('div', {}, el('h1', { 'aria-label': 'Keramichar Simulator 2027' }, el('div', { class: 'tiles', 'aria-hidden': 'true' }, ...[...'KERAMICHAR'].map(c => el('span', {}, c)))), el('p', { class: 'sub' }, t('app.sub')), el('p', { class: 'tag' }, t('app.tag'))),
       el('div', { class: 'row' }, canContinue && el('button', { class: 'main', onclick: on.cont }, t('btn.continue')), el('button', { class: canContinue ? '' : 'main', onclick: on.start }, t(canContinue ? 'btn.newGame' : 'btn.start')),
-        el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')), el('p', { class: 'credit' }, el('b', { onclick: () => this.onTop.version() }, `KERAMICHAR v.${version}. alpha`), ' by ', el('b', {}, 'HABJAN'), el('a', { class: 'mail', href: `mailto:${MAIL}` }, MAIL), this.count !== null && el('small', { class: 'count' }, t('count.all', { v: num(this.count, 0) })))));
+        el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')), el('p', { class: 'credit' }, el('b', { onclick: () => this.onTop.version() }, `KERAMICHAR v.${version}`), ' by ', el('b', {}, 'HABJAN'), el('a', { class: 'mail', href: `mailto:${MAIL}` }, MAIL), this.count !== null && el('small', { class: 'count' }, t('count.all', { v: num(this.count, 0) })))));
     draw(); this.titleDraw = draw;
   }
   private titleDraw: (() => void) | null = null;
@@ -99,14 +101,14 @@ export class UI {
   onMix: (what: 'water' | 'powder', v: number) => void = () => {}; private mixEl = el('div', { class: 'mixer', hidden: true }); private mixKey = '';
   /** Količina na klizaču za korak koji je na redu. */
   mixAt = 0;
-  /** Miješanje u tri koraka: voda, prah, mješalica. Klizač postoji samo za korak koji je na redu, a zeleni dio je količina po receptu. */
-  mixer(o: { at: 'water' | 'powder' | 'stir' | 'done'; step: 'water' | 'powder' | null; max: number; need: number; zone: [number, number] | null } | null) {
-    this.mixEl.hidden = !o; if (!o) { this.mixKey = ''; return; } const key = JSON.stringify([current(), o.at, o.step, o.max.toFixed(2), o.need.toFixed(2)]); if (key === this.mixKey) return; this.mixKey = key; if (!this.mixEl.parentElement) this.actions.before(this.mixEl);
-    const all = ['water', 'powder', 'stir'] as const, k = o.at === 'done' ? 3 : all.indexOf(o.at), steps = el('ol', {}, ...all.map((q, i) => el('li', { class: i < k ? 'ok' : i === k ? 'now' : '' }, el('b', {}, i < k ? '✓' : String(i + 1)), t(q === 'water' ? 'g.water' : q === 'powder' ? 'g.powder' : 'g.stir')))); if (!o.step) { this.mixEl.replaceChildren(steps); return; }
-    const wet = o.step === 'water', unit = wet ? 'l' : 'kg', d = wet ? 2 : 1, step = o.zone ? wet ? 0.01 : 0.1 : wet ? 0.05 : 0.1, grid = (v: number) => Math.round(v / step) * step, max = Math.max(step * 2, grid(Math.min(o.max, o.zone ? Math.max(o.zone[1] * 1.55, step * 6) : wet ? 1.6 : 6))), min = step;
-    this.mixAt = grid(o.zone ? max * 0.35 : wet ? Math.min(0.5, max) : Math.min(1, max)); const out = el('output'), i = el('input', { type: 'range', min, max, step, value: String(this.mixAt), 'aria-label': t(wet ? 'g.water' : 'g.powder') }), pos = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
-    const say = () => { this.mixAt = +i.value; out.value = `${num(this.mixAt, d)} ${unit}`; i.style.setProperty('--p', String(pos(this.mixAt))); }; i.addEventListener('input', say); say(); if (o.zone) { i.classList.add('zone'); i.style.setProperty('--z1', String(pos(o.zone[0]))); i.style.setProperty('--z2', String(pos(o.zone[1]))); }
-    this.mixEl.replaceChildren(steps, el('div', { class: 'slider' }, el('span', {}, t(wet ? 'g.water' : 'g.powder')), i, out));
+  /** Točenje u koracima. Klizač postoji samo za korak koji je na redu, a zeleni dio je količina po receptu. */
+  mixer(o: { steps: string[]; at: number; pick: { name: string; unit: string; d: number; step: number; max: number; start: number; zone: [number, number] | null } | null } | null) {
+    this.mixEl.hidden = !o; if (!o) { this.mixKey = ''; return; } const P = o.pick, key = JSON.stringify([current(), o.steps, o.at, P && [P.name, P.max.toFixed(2), P.zone?.map(v => v.toFixed(2))]]); if (key === this.mixKey) return; this.mixKey = key; if (!this.mixEl.parentElement) this.actions.before(this.mixEl);
+    const steps = el('ol', {}, ...o.steps.map((q, i) => el('li', { class: i < o.at ? 'ok' : i === o.at ? 'now' : '' }, el('b', {}, i < o.at ? '✓' : String(i + 1)), q))); if (!P) { this.mixEl.replaceChildren(steps); return; }
+    const { step, d, zone } = P, grid = (v: number) => Math.max(step, Math.round(v / step) * step), max = grid(P.max), min = step; this.mixAt = grid(P.start);
+    const out = el('output'), i = el('input', { type: 'range', min, max, step, value: String(this.mixAt), 'aria-label': P.name }), pos = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
+    const say = () => { this.mixAt = +i.value; out.value = `${num(this.mixAt, d)} ${P.unit}`; i.style.setProperty('--p', String(pos(this.mixAt))); }; i.addEventListener('input', say); say(); if (zone) { i.classList.add('zone'); i.style.setProperty('--z1', String(pos(zone[0]))); i.style.setProperty('--z2', String(pos(zone[1]))); }
+    this.mixEl.replaceChildren(steps, el('div', { class: 'slider' }, el('span', {}, P.name), i, out));
   }
   private lvEl = el('div', { class: 'vial', hidden: true, role: 'img' }); private lvKey = '';
   /** Uvećana libela: mjehurić ide prema višoj strani, a `limit` je nagib do kojeg još vrijedi kao ravno. */
@@ -116,9 +118,12 @@ export class UI {
     const [a, tube, b, n] = this.lvEl.children as unknown as HTMLElement[]; a.textContent = t(o.wide ? 'lvl.l' : 'lvl.f'); b.textContent = t(o.wide ? 'lvl.r' : 'lvl.n'); n.textContent = `${o.ok ? '✓ ' : ''}${mmv} mm/m`; this.lvEl.classList.toggle('ok', o.ok);
     (tube.firstElementChild as HTMLElement).style.left = `${50 + 36 * Math.max(-1, Math.min(1, o.v / (o.limit * 4)))}%`; this.lvEl.setAttribute('aria-label', `${t('btn.level')}: ${n.textContent}`);
   }
+  /** Dok pomoć radi, vrijede samo ovi gumbi. */
+  only: Btn[] | null = null;
   setButtons(b: Btn[]) {
+    if (this.only) b = this.only;
     const key = current() + JSON.stringify(b.map(q => [q.label, q.main, q.off])); if (key === this.lastBtns) return; this.lastBtns = key;
-    this.actions.replaceChildren(...b.map(q => el('button', { class: q.main ? 'main' : '', disabled: !!q.off, onclick: q.run }, q.label)));
+    this.actions.replaceChildren(...b.map(q => el('button', { class: q.main ? 'main' : '', disabled: !!q.off, onclick: q.run }, ...two(q.label))));
   }
   setSlider(o: { name: string; min: number; max: number; step: number; value: number; fmt: (v: number) => string; turn?: (d: number) => void } | null) {
     this.slider.hidden = !o; if (!o) return; this.slider.querySelectorAll('.turn').forEach(b => b.remove()); if (o.turn) this.turners(o.turn); this.fmt = o.fmt; this.sName.textContent = o.name; Object.assign(this.sIn, { min: o.min, max: o.max, step: o.step }); this.sIn.value = String(o.value); this.sOut.value = o.fmt(o.value); this.mark();
@@ -131,13 +136,13 @@ export class UI {
   }
   setValue(v: number) { this.sIn.value = String(v); this.sOut.value = this.fmt(v); this.mark(); }
   private mark() { const i = this.sIn; i.style.setProperty('--p', String((+i.value - +i.min) / (+i.max - +i.min))); }
-  onRadio: (w: 'power' | 'next' | 'prev') => void = () => {}; onMenu = false; private rm: HTMLElement | null = null; private rmKey = '';
-  radioMenu(o: { x: number; y: number; on: boolean; name: string; sub: string } | null) {
+  onRadio: (w: 'power' | 'next' | 'prev' | 'up' | 'down') => void = () => {}; onMenu = false; private rm: HTMLElement | null = null; private rmKey = '';
+  radioMenu(o: { x: number; y: number; on: boolean; name: string; sub: string; volume: number } | null) {
     if (!o) { if (this.rm) { this.rm.classList.add('off'); this.onMenu = false; } return; }
-    if (!this.rm) { this.rm = el('div', { class: 'rmenu off', role: 'group', onpointerenter: () => { this.onMenu = true; }, onpointerleave: () => { this.onMenu = false; } }); this.hud.append(this.rm); }
-    const key = JSON.stringify([o.on, o.name, o.sub, current()]); if (key !== this.rmKey) {
-      this.rmKey = key; const b = (w: 'power' | 'next' | 'prev', label: string, icon: string) => { const q = el('button', { class: w === 'power' && o.on ? 'main' : '', 'aria-label': label, title: label, onclick: () => this.onRadio(w), disabled: w !== 'power' && !o.on }); q.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`; return q; };
-      this.rm.replaceChildren(b('power', t(o.on ? 's.turnOff' : 's.turnOn'), '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'), b('prev', t('s.prev'), '<path d="M15 5l-7 7 7 7"/>'), el('div', { class: 'now' }, el('b', {}, o.name), el('small', {}, o.sub)), b('next', t('s.next'), '<path d="M9 5l7 7-7 7"/>'));
+    if (!this.rm) { this.rm = el('div', { class: 'rmenu off', role: 'group', onpointerenter: () => { this.onMenu = true; }, onpointerleave: () => { this.onMenu = false; } }); this.rm.addEventListener('wheel', e => { e.preventDefault(); this.onRadio((e.deltaY || e.deltaX) < 0 ? 'up' : 'down'); }, { passive: false }); this.hud.append(this.rm); }
+    const key = JSON.stringify([o.on, o.name, o.sub, Math.round(o.volume * 10), current()]); if (key !== this.rmKey) {
+      this.rmKey = key; const v = Math.round(o.volume * 10), b = (w: 'power' | 'next' | 'prev' | 'up' | 'down', label: string, icon: string) => { const q = el('button', { class: w === 'power' && o.on ? 'main' : '', 'aria-label': label, title: label, onclick: () => this.onRadio(w), disabled: w !== 'power' && !o.on || w === 'up' && v >= 10 || w === 'down' && v <= 0 }); q.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`; return q; };
+      const had = (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'); this.rm.replaceChildren(b('power', t(o.on ? 's.turnOff' : 's.turnOn'), '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'), b('prev', t('s.prev'), '<path d="M15 5l-7 7 7 7"/>'), el('div', { class: 'now' }, el('b', {}, o.name), el('small', {}, o.sub)), b('next', t('s.next'), '<path d="M9 5l7 7-7 7"/>'), el('div', { class: 'vol' }, b('down', t('s.quieter'), '<path d="M5 12h14"/>'), el('div', { class: 'bars', role: 'img', 'aria-label': `${t('s.volume')} ${v * 10} %` }, ...Array.from({ length: 10 }, (_, i) => el('i', { class: i < v ? 'on' : '', style: `--n:${i}` }))), b('up', t('s.louder'), '<path d="M5 12h14M12 5v14"/>'))); if (had) for (const q of this.rm.querySelectorAll('button')) if (q.getAttribute('aria-label') === had) q.focus({ preventScroll: true });
     }
     this.rm.classList.remove('off'); const w = this.rm.offsetWidth / 2 + 10, h = this.rm.offsetHeight; this.rm.style.transform = `translate(${Math.round(Math.max(w, Math.min(innerWidth - w, o.x)))}px,${Math.round(Math.max(72 + h, Math.min(innerHeight - 20, o.y)))}px) translate(-50%,-100%)`;
   }
@@ -187,7 +192,7 @@ export class UI {
       const d = o(); let c: HTMLCanvasElement | null = null; if (d.bed) { c = el('canvas', { width: 132, height: 132 }); d.bed(c.getContext('2d')!, 132); }
       return el('section', { class: 'panel', role: 'dialog', 'aria-label': d.title }, el('h2', {}, d.title), el('dl', {}, ...d.rows.flatMap(r => [el('dt', {}, r.label), el('dd', { class: r.ok === undefined ? '' : r.ok ? 'ok' : 'bad' }, r.value)])),
         c && el('div', { class: 'bed' }, c, t('r.bed')), el('p', { class: 'quote' }, d.quote), el('div', { class: 'stars', role: 'img', 'aria-label': t('r.stars', { n: d.stars }) }, '★'.repeat(d.stars) + '☆'.repeat(5 - d.stars)),
-        el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, b.label))));
+        el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, ...two(b.label)))));
     });
   }
   private job: JobInput = { roomW: 2400, roomD: 2200, tileW: 400, tileD: 400, joint: 3, edge: 8, thick: 9, bed: 4, reservePct: 10 };

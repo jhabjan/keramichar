@@ -20,6 +20,8 @@ export const setLang = (l: Lang) => { lang = l; document.documentElement.lang = 
 /** IT-jevac iste stvari zove drugim imenom. */
 const JARGON: Record<Lang, Partial<Record<Str, string>>> = { hr: itHr, en: itEn };
 let jargon = false; export const setJargon = (v: boolean) => { jargon = v; };
-export const t = (k: Str, v: Record<string, string | number> = {}) => ((jargon && JARGON[lang][k]) || LANGS[lang].dict[k]).replace(/\{(\w+)\}/g, (_, n: string) => String(v[n] ?? ''));
+/** Na gumbu uz IT naziv u drugom redu uvijek stoji i majstorski. */
+const word = (k: Str) => { const p = LANGS[lang].dict[k] as string, j = jargon && JARGON[lang][k]; return !j ? p : k.startsWith('btn.') && !j.includes('\n') ? `${j}\n${p}` : j; };
+export const t = (k: Str, v: Record<string, string | number> = {}) => word(k).replace(/\{(\w+)\}/g, (_, n: string) => String(v[n] ?? ''));
 export const list = (k: Arr) => LANGS[lang].dict[k];
 export const num = (v: number, d = 1) => new Intl.NumberFormat(lang === 'hr' ? 'hr-HR' : 'en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);

@@ -37,8 +37,10 @@ export class Sound {
   set on(v: boolean) { this._on = v; if (this.ctx) this.out.gain.setTargetAtTime(v ? 0.8 : 0, this.ctx.currentTime, 0.05); }
   set radio(v: boolean) { if (v !== this._radio) { this._radio = v; this.lost = false; this.applyRadio(); } }
   set station(v: Station) { if (v !== this._station) { this._station = v; this.lost = false; this.applyRadio(); } }
+  /** Glasnoća radija od 0 do 1; 0,6 je kako je ugođen. */
+  volume = 0.6;
   /** Udaljenost, strana i smjer radija: `front` je 1 kad gledaš ravno u njega, 0 kad je sa strane, a -1 kad ti je iza leđa. Straga je tiši i mukliji. */
-  placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)), t, 0.1); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
+  placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)) * (this.volume / 0.6) ** 1.6, t, 0.06); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
   /** Uključi ono što radio treba svirati: prijenos uživo ili glazbu iz igre. */
   private applyRadio() {
     const c = this.ctx; if (!c) return; const t = c.currentTime, on = this._radio && !this.dead, live = on && !this.lost && this._station !== 'game', key = live ? STATIONS[this._station].url : '';
@@ -92,6 +94,20 @@ export class Sound {
   shard(p: number) { const f = 1500 + Math.random() * 900; this.tone(f, f * 0.97, 0.12, 0.11 * p, 'triangle'); this.tone(f * 2.71, f * 2.6, 0.07, 0.06 * p); this.burst(3300, 2.5, 0.05, 0.4 * p); if (Math.random() < 0.6) window.setTimeout(() => { this.tone(f * 1.2, f * 1.15, 0.06, 0.05 * p, 'triangle'); this.burst(4200, 3, 0.03, 0.2 * p); }, 55 + Math.random() * 60); }
   /** Otvaranje boce: čep i mjehurići. */
   fizz() { this.tick(); const c = this.ctx; if (!c) return; for (let i = 0; i < 16; i++) window.setTimeout(() => this.burst(5200 + Math.random() * 3000, 1.2, 0.05, 0.16 * (1 - i / 16)), 60 + i * 42); }
+  /** Staklo dotakne pločicu ili staklo. */
+  clink(p: number) { const f = 2350 + 500 * Math.random(); this.tone(f, f * 0.995, 0.22, 0.07 * p, 'sine'); this.tone(f * 2.32, f * 2.31, 0.12, 0.035 * p); this.burst(1500, 2, 0.025, 0.3 * p); }
+  /** Mlaz u čašu: što je punija, to je ton viši. */
+  fill(v: number, full: number) { if (!this.ctx) return; if (!v && !this.filling) return; this.filling = v > 0; this.lay('rubber', Math.min(1, v) * 0.17, 1000 + 1500 * full + 300 * Math.random(), 1.5); if (v > 0.1 && Math.random() < 0.4) { const f = 520 + 900 * full + 260 * Math.random(); this.tone(f, f * 1.35, 0.045, 0.03 * v); } } private filling = false;
+  /** Zagriz: kora zapucketa, a sredina popusti. */
+  bite() { for (let i = 0; i < 11; i++) window.setTimeout(() => this.burst(2300 + Math.random() * 3600, 3, 0.016, 0.34 * (1 - i / 14)), i * 13 + Math.random() * 14); this.burst(560, 0.9, 0.15, 0.4); window.setTimeout(() => this.burst(380, 1.2, 0.1, 0.25), 110); }
+  chew(p: number) { this.burst(420 + 260 * Math.random(), 1.6, 0.085, 0.24 * p); if (Math.random() < 0.6) window.setTimeout(() => this.burst(1500 + 900 * Math.random(), 2.2, 0.03, 0.09 * p), 30 + 30 * Math.random()); }
+  /** Masni papir. */
+  paper(p: number) { for (let i = 0; i < 8; i++) window.setTimeout(() => this.burst(3000 + Math.random() * 3800, 1.5, 0.022, 0.17 * p * (0.4 + Math.random())), i * 24 + Math.random() * 26); }
+  /** Čep piva: upaljač zapne, škljocne i zašišti. */
+  psst() { this.burst(3300, 4, 0.02, 0.7); this.tone(1500, 900, 0.04, 0.16, 'triangle'); this.tone(330, 720, 0.07, 0.2); this.burst(6100, 0.7, 0.4, 0.4); for (let i = 0; i < 14; i++) window.setTimeout(() => this.burst(5400 + Math.random() * 2800, 1.2, 0.05, 0.11 * (1 - i / 14)), 300 + i * 48); }
+  /** Lim čepa poskoči po pločici. */
+  tinkle() { for (let i = 0; i < 6; i++) window.setTimeout(() => { const f = 3600 + Math.random() * 900; this.tone(f, f * 0.985, 0.05, 0.06 * (1 - i / 7), 'triangle'); this.burst(5200, 5, 0.012, 0.2 * (1 - i / 7)); }, i * 78 - i * i * 6); }
+  hic() { this.vocal(0.13, 0.3, 0.9, 205, [560, 1250, 2700], 0.1, 1.5); this.burst(420, 1.5, 0.05, 0.12); }
   gulp() { this.tone(190, 330, 0.09, 0.2); this.burst(420, 2.4, 0.09, 0.28); window.setTimeout(() => this.tone(260, 140, 0.07, 0.12), 90); }
   /** Gumena patkica. */
   squeak() { this.tone(620, 1180, 0.09, 0.16, 'square'); this.tone(1240, 2300, 0.08, 0.05); window.setTimeout(() => { this.tone(1020, 540, 0.13, 0.13, 'square'); this.burst(2600, 1.4, 0.1, 0.12); }, 105); }
@@ -101,6 +117,14 @@ export class Sound {
   sigh(p: number) { this.vocal(0.95, 0.13 * p, 0.05, 90, [620, 1350, 2700], 1); if (this.ctx) this.breathAt = this.ctx.currentTime + 1.3; }
   drag() { const c = this.ctx; if (!c) return; this.vocal(1.1, 0.07, 0, 0, [1500, 2900, 4600], 1); for (let i = 0; i < 9; i++) window.setTimeout(() => this.burst(5200 + Math.random() * 2500, 4, 0.012, 0.1), 100 + Math.random() * 900); this.breathAt = c.currentTime + 1.6; }
   flint(ok: boolean) { this.burst(4600, 1.6, 0.045, 0.42); this.tone(2900, 2500, 0.02, 0.06); if (ok) window.setTimeout(() => this.burst(900, 0.5, 0.3, 0.12), 40); }
+  /** Vlažna šnita se odlijepi od donje. */
+  unstick() { for (let i = 0; i < 5; i++) window.setTimeout(() => this.burst(900 + 500 * Math.random(), 1.1, 0.035, 0.05 + 0.02 * i), 45 * i); window.setTimeout(() => this.burst(480, 1.3, 0.05, 0.16), 250); }
+  /** Vatra pucketa. */
+  crackle(p: number) { this.burst(1400 + 3800 * Math.random(), 3.5, 0.012 + 0.02 * Math.random(), 0.32 * p); if (Math.random() < 0.3) this.burst(210 + 120 * Math.random(), 0.7, 0.22, 0.16 * p); }
+  /** Voda na vatri. */
+  sizzle(p: number) { this.burst(4300 + 1500 * Math.random(), 0.5, 0.35, 0.22 * p); }
+  /** Platno padne na pločicu, suho ili mokro. */
+  flop(wet: number) { this.burst(420 - 160 * wet, 0.8, 0.09, 0.2 + 0.4 * wet); if (wet > 0.3) this.burst(1500, 0.9, 0.07, 0.2 * wet); }
   hissOut() { this.burst(5200, 0.8, 0.32, 0.2); }
   private lay(k: keyof Sound['layers'], gain: number, freq?: number, rate?: number) {
     const l = this.layers[k], t = this.ctx!.currentTime; l.g.gain.setTargetAtTime(gain, t, 0.028); if (freq) l.f.frequency.setTargetAtTime(freq, t, 0.04); if (rate) l.s.playbackRate.setTargetAtTime(rate, t, 0.05);

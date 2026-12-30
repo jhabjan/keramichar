@@ -3,7 +3,7 @@ export type V3 = [number, number, number];
 
 export const ROOM = { w: 2.4, d: 2.2, h: 2.5 };
 /** Prozor je u lijevom zidu (x = 0). */
-export const WINDOW = { z0: 0.5, z1: 1.36, y0: 0.8, y1: 2.1, depth: 0.25, frameX: -0.14, mullion: 0.05 };
+export const WINDOW = { z0: 0.36, z1: 1.6, y0: 0.7, y1: 2.16, depth: 0.25, frameX: -0.14, mullion: 0.05 };
 
 const norm = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 /** Smjer u kojem putuje sunčeva svjetlost. */
@@ -50,10 +50,11 @@ export const PROPS = {
   water: { x: 1.74, z: 1.3, r: 0.145, h: 0.25 },
   /** Zdjela s fugir masom; pojavi se tek kad počne fugiranje. */
   pot: { x: 1.36, z: 0.99, r: 0.155, h: 0.105 },
+  /** Gumena korpa za šutu. */
+  skip: { x: 0.32, z: 1.68, r: 0.2, h: 0.3 },
   bag: { x: 2.2, z: 0.98, w: 0.2, h: 0.5, d: 0.4 },
   stack: { x: 0.3, z: 1.12, w: 0.4, h: 0.095, d: 0.4 },
   radio: { x: 1.8, z: 0.2, w: 0.27, h: 0.16, d: 0.09 },
-  bottle: { x: 0.2, z: 1.06, r: 0.04, h: 0.29 },
 };
 
 export interface Box { min: V3; max: V3; albedo: V3 }
