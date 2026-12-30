@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SUN_DIR, WINDOW } from './layout.ts';
+import { drape, type Laundry } from './rublje.ts';
 import { canvasTex } from './textures.ts';
 
 /** Stalan niz slučajnih brojeva: dvorište je svaki put isto. */
@@ -33,7 +34,7 @@ export class Dvor {
   constructor(low: boolean) {
     this.low = low; seed = 7; const K = low ? 0.4 : 1, olive: Card[] = [], near: Card[] = [], far: Card[] = [];
     // maslina do prozora, jabuka pokraj rublja, orah i breza iza ograde, a dalje šumarak
-    this.olive(olive, -4.5, 2.0, 2500 * K); this.tree(near, -10.6, 4.7, 5.6, 1.9, [0.075, 0.105, 0.02], 1500 * K, 0x4a4034, 0.38);
+    this.olive(olive, -4.7, 0.95, 2900 * K); this.tree(near, -10.6, 4.7, 5.6, 1.9, [0.075, 0.105, 0.02], 1500 * K, 0x4a4034, 0.38);
     this.tree(near, -6.9, -1.7, 4, 1.45, [0.095, 0.125, 0.026], 1700 * K, 0x51463a, 0.3);
     this.tree(near, -11.8, 1.5, 6.6, 1.9, [0.085, 0.115, 0.024], 1600 * K, 0x8d8a80, 0.34);
     this.tree(near, -14.5, -8, 7, 2.5, [0.055, 0.085, 0.017], 1300 * K, 0x433a30, 0.46);
@@ -56,11 +57,11 @@ export class Dvor {
   }
   /** Sjene krošnji, kuće, ograde i rublja na travi. */
   private shadows() {
-    this.casts.push([-3.5, 1.9, 0.3, 0.8]); const t = canvasTex(1024, 1024, g => {
+    this.casts.push([-3.6, 0.75, 0.32, 0.8]); const t = canvasTex(1024, 1024, g => {
       const X = (x: number) => (x + 20) / 19 * 1024, Z = (z: number) => (z + 10) / 22 * 1024; seed = 61; g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = 'rgba(0,0,0,.85)'; g.filter = 'blur(5px)'; g.fillRect(0, Z(-6.9), X(-16.2), Z(1.3) - Z(-6.9)); g.filter = 'none';
       for (const [x, z, r, a] of this.casts) { g.fillStyle = `rgba(0,0,0,${a})`; g.beginPath(); g.ellipse(X(x), Z(z), r * 54, r * 46, rnd() * 3, 0, TAU); g.fill(); }
       g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; for (let i = 0; i < 74; i++) { const z = -7 + i * 0.215; if (Math.abs(z - 0.42) < 0.56) continue; g.beginPath(); g.moveTo(X(-8.3), Z(z)); g.lineTo(X(-7.5), Z(z - 0.24)); g.stroke(); }
-      g.filter = 'blur(3px)'; g.fillStyle = 'rgba(0,0,0,.55)'; for (const [z, w, h] of [[-2, 0.95, 1.05], [-1.1, 0.5, 0.66], [-0.48, 0.46, 0.62]]) g.fillRect(X(-5.6 + (1.9 - h) * 0.77), Z(z - w / 2 - 0.36), h * 0.77 * 54, w * 46); g.filter = 'none';
+      g.filter = 'blur(3px)'; g.fillStyle = 'rgba(0,0,0,.55)'; for (const [z, w, h] of [[-2, 0.95, 1.05], [-1.11, 0.55, 0.8], [-0.48, 0.46, 0.62]]) g.fillRect(X(-5.6 + (2.15 - h) * 0.77), Z(z - w / 2 - 0.36), h * 0.77 * 54, w * 46); g.filter = 'none';
     }); t.colorSpace = THREE.NoColorSpace; return t;
   }
 
@@ -119,7 +120,7 @@ export class Dvor {
     for (let i = 0; i < p.count; i++) { const x = p.getX(i) - 23.3, z = p.getZ(i) + 1; p.setXYZ(i, x, this.rise(x, z), z); u.setXY(i, x / 3.2, z / 3.2); const v = 0.9 + 0.2 * rnd(); c.set([1.15 * v, 1.02 * v, 0.74 * v], i * 3); }
     g.setAttribute('aC', new THREE.BufferAttribute(c, 3)); this.put(g, this.flat(map, { vertex: true, shade: true })); this.grass();
     // stazica od starih betonskih ploča prema vrtnim vratima
-    const slabs: THREE.BufferGeometry[] = []; for (let i = 0; i < 11; i++) { const b = new THREE.BoxGeometry(0.52, 0.05, 0.62); b.rotateY((rnd() - 0.5) * 0.12); b.translate(-1.1 - i * 0.66, GROUND + 0.05, 0.35 + 0.16 * Math.sin(i * 0.7) + (rnd() - 0.5) * 0.05); slabs.push(b); }
+    const slabs: THREE.BufferGeometry[] = []; for (let i = 0; i < 11; i++) { const b = new THREE.BoxGeometry(0.52, 0.05, 0.62); b.rotateY((rnd() - 0.5) * 0.12); b.translate(-1.1 - i * 0.66, GROUND + 0.05, 0.4 - 0.75 * THREE.MathUtils.smoothstep(-Math.abs(-1.1 - i * 0.66 + 4.4), -3.4, -1.6) + (rnd() - 0.5) * 0.05); slabs.push(b); }
     const conc = canvasTex(128, 128, q => { seed = 5; q.fillStyle = '#7f786b'; q.fillRect(0, 0, 128, 128); for (let i = 0; i < 1600; i++) { const v = 70 + rnd() * 80; q.fillStyle = `rgba(${v},${v * 0.97},${v * 0.88},.5)`; q.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 2); } }); this.put(this.lit(mergeGeometries(slabs)), this.flat(conc, { vertex: true, shade: true }));
   }
   private rise(x: number, z: number) { return GROUND + 0.05 * Math.sin(x * 0.6) * Math.cos(z * 0.5) + 0.0042 * Math.max(0, -x - 9) ** 1.4; }
@@ -192,13 +193,51 @@ export class Dvor {
 
   /** Rublje se suši: majica, plahta i još jedna međimurska krpa. */
   private washing() {
-    const post = this.flat(null, { color: 0x24231f }), z0 = -2.7, z1 = 0.0, X = -5.6; for (const z of [z0, z1]) { this.put(new THREE.CylinderGeometry(0.025, 0.03, 1.95, 10), post, X, GROUND + 0.97, z); this.put(new THREE.BoxGeometry(0.5, 0.035, 0.035), post, X, GROUND + 1.9, z); }
-    this.put(new THREE.CylinderGeometry(0.004, 0.004, z1 - z0, 5).rotateX(Math.PI / 2), this.flat(null, { color: 0xb0aca2 }), X, GROUND + 1.9, (z0 + z1) / 2);
-    const cloth = (w: number, h: number, z: number, map: THREE.Texture) => { const m = this.flat(map, { side: THREE.DoubleSide, cut: 0.5 }); m.uniforms.uT = this.time; m.vertexShader = m.vertexShader.replace('void main(){', 'uniform float uT; void main(){').replace('vec4(position,1.)', 'vec4(position+vec3(0.,0.,1.)*(1.-uv.y)*(.05*sin(uT*1.3+position.x*6.+float(' + z.toFixed(1) + '))+.03*sin(uT*2.9+position.y*7.)),1.)'); m.fragmentShader = m.fragmentShader.replace('gl_FragColor=', 'float fo=.5+.5*sin(vQ.x*23.+2.*sin(vQ.y*3.)+vQ.y*2.); c*=mix(vec3(.62,.66,.74),vec3(1.12,1.,.8),.35+.5*fo*(.4+.6*vQ.y)); if(vQ.y<.035||vQ.x<.03||vQ.x>.97) c*=.72; gl_FragColor='); /* sunce prosijava kroz platno, a nabori i porub su tamniji */ const o = this.put(new THREE.PlaneGeometry(w, h, 14, 12), m, X, GROUND + 1.9 - h / 2, z); o.rotation.y = Math.PI / 2; for (const q of [-0.4, 0.4]) { const pin = new THREE.BoxGeometry(0.014, 0.07, 0.014); this.put(pin, this.flat(null, { color: 0x6b5232 }), X, GROUND + 1.91, z + q * w); } };
-    const shade = (g: Ctx, w: number, h: number) => { for (let i = 0; i < 9; i++) { const x = rnd() * w, q = g.createLinearGradient(x - 14, 0, x + 14, 0); q.addColorStop(0, 'rgba(60,70,90,0)'); q.addColorStop(0.5, `rgba(60,70,90,${0.1 + rnd() * 0.16})`); q.addColorStop(1, 'rgba(60,70,90,0)'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = q; g.fillRect(x - 14, 0, 28, h); } g.globalCompositeOperation = 'source-over'; };
-    cloth(0.95, 1.05, -2.0, canvasTex(256, 256, g => { seed = 3; g.fillStyle = '#e2e4e6'; g.fillRect(0, 0, 256, 256); shade(g, 256, 256); }));
-    cloth(0.6, 0.66, -1.1, canvasTex(256, 256, g => { seed = 4; g.fillStyle = '#2d5a92'; g.beginPath(); for (const [x, y] of [[70, 0], [186, 0], [256, 52], [224, 96], [194, 74], [194, 256], [62, 256], [62, 74], [32, 96], [0, 52]]) g.lineTo(x, y); g.fill(); g.fillStyle = '#f1efe8'; g.textAlign = 'center'; g.font = '900 34px Arial'; g.fillText('404', 128, 130); shade(g, 256, 256); }));
-    cloth(0.46, 0.62, -0.48, canvasTex(256, 256, g => { seed = 6; g.fillStyle = '#eeeae2'; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(190,40,44,.75)'; for (let i = 0; i < 6; i++) { g.fillRect(20 + i * 42, 0, 2.5, 256); g.fillRect(0, 14 + i * 34, 256, 2.5); } for (let i = 0; i < 5; i++) g.fillRect(0, 206 + i * 8, 256, 5); shade(g, 256, 256); }));
+    const post = this.flat(null, { color: 0x24231f }), z0 = -2.7, z1 = 0.0, X = -5.6; for (const z of [z0, z1]) { this.put(new THREE.CylinderGeometry(0.025, 0.03, 2.2, 10), post, X, GROUND + 1.095, z); this.put(new THREE.BoxGeometry(0.5, 0.035, 0.035), post, X, GROUND + 2.15, z); }
+    this.put(new THREE.CylinderGeometry(0.004, 0.004, z1 - z0, 5).rotateX(Math.PI / 2), this.flat(null, { color: 0xb0aca2 }), X, GROUND + 2.15, (z0 + z1) / 2);
+    const hang = (o: Laundry, z: number, map: THREE.Texture, thin: number) => {
+      const m = new THREE.ShaderMaterial({
+        uniforms: { uDay: this.day, uT: this.time, uMap: { value: map }, uThin: { value: thin } }, side: THREE.DoubleSide, alphaToCoverage: true,
+        vertexShader: `attribute float aO; uniform float uT; varying vec2 vQ; varying vec3 vW,vN; varying float vO; void main(){ vQ=uv; vO=aO; vec3 p=position; float d=max(0.,-p.y), a=uT*1.1+${z.toFixed(2)}*3.; p.z+=d*d*(.03+.08*sin(a)+.04*sin(a*2.3+p.x*5.))+d*.012*sin(uT*3.4+p.x*13.-p.y*6.); p.x+=d*d*.03*sin(a*.8+1.); vN=mat3(modelMatrix)*normal; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`,
+        fragmentShader: `${HAZE} uniform sampler2D uMap; uniform float uThin; varying vec2 vQ; varying vec3 vN; varying float vO; void main(){ vec4 t=texture2D(uMap,vQ); float A=clamp((t.a-.5)/max(fwidth(t.a),.02)+.5,0.,1.); if(A<.02) discard;
+          vec3 n=normalize(vN); if(dot(n,vW)>0.) n=-n; float s=dot(n,SD); vec3 c=t.rgb*${v3(SKYC)}*clamp(.98+.8*n.y+.85*n.z,.25,1.9)*vO; c+=t.rgb*${v3(SUNC)}*max(s,0.)*.85*vO; c+=t.rgb*sqrt(t.rgb)*(1.+.9*n.z)*${v3(SUNC)}*max(-s,0.)*uThin*(.55+.45*vO); /* sunce prosijava kroz pletivo */ gl_FragColor=vec4(air(c),A); }`,
+      });
+      const g = drape(o); this.put(g, m, X, GROUND + 2.15, z).rotation.y = Math.PI / 2;
+      for (const [, , x] of o.pins) { const pin = new THREE.BoxGeometry(0.013, 0.075, 0.02); pin.rotateZ(x * 0.4); this.put(this.lit(pin), this.flat(null, { color: 0x8a6c44, vertex: true }), X, GROUND + 2.155, z - x - 0.012); }
+    };
+    const steps = this.low ? 110 : 180, weave = (g: Ctx, w: number, h: number) => { g.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = v < 0.5 ? 'rgba(40,44,60,.018)' : 'rgba(255,255,255,.02)'; g.fillRect(rnd() * w, rnd() * h, 6 + rnd() * 40, 1 + rnd() * 2); } g.globalCompositeOperation = 'source-over'; };
+    hang({ w: 0.95, h: 1.05, nx: 26, ny: 24, steps, gather: 0.17, pins: [[0.02, 0, -0.43], [0.35, 0, -0.135], [0.65, 0, 0.135], [0.96, 0, 0.425]] }, -2, canvasTex(256, 256, g => { seed = 3; g.fillStyle = '#dfe1e2'; g.fillRect(0, 0, 256, 256); weave(g, 256, 256); g.fillStyle = 'rgba(110,116,130,.35)'; g.fillRect(0, 246, 256, 1.5); g.fillRect(4, 0, 1.5, 256); g.fillRect(250, 0, 1.5, 256); }), 0.62);
+    this.jersey(hang, steps, weave);
+    hang({ w: 0.46, h: 0.62, nx: 16, ny: 18, steps, gather: 0.2, pins: [[0.04, 0, -0.19], [0.9, 0, 0.175]] }, -0.48, canvasTex(256, 256, g => { seed = 6; g.fillStyle = '#e6e2da'; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(182,38,44,.75)'; for (let i = 0; i < 6; i++) { g.fillRect(20 + i * 42, 0, 2.5, 256); g.fillRect(0, 14 + i * 34, 256, 2.5); } for (let i = 0; i < 5; i++) g.fillRect(0, 206 + i * 8, 256, 5); weave(g, 256, 256); }), 0.6);
+  }
+
+  /** Susjedov dres s broja 10: dva kroja sašivena po ramenima, rukavima i bokovima, s ovratnikom, porubima i tiskanim brojem. */
+  private jersey(hang: (o: Laundry, z: number, map: THREE.Texture, thin: number) => void, steps: number, weave: (g: Ctx, w: number, h: number) => void) {
+    // kroj, desna polovica: rame, rukav, manžeta, pazuh, bok; zadnji broj kaže je li rub sašiven
+    const half = [[0.6, 0.03, 1], [0.735, 0.075, 1], [0.975, 0.27, 0], [0.865, 0.385, 1], [0.742, 0.3, 1], [0.735, 0.62, 1], [0.745, 0.985, 0]], right = half.map(([x, y]) => [x, y]), poly = [...right, ...right.map(([x, y]) => [1 - x, y]).reverse()];
+    const inside = (u: number, v: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if (b > v !== e > v && u < (d - a) * (v - b) / (e - b) + a) c = !c; } return c; };
+    const seam = (u: number, v: number) => { const x = u < 0.5 ? 1 - u : u; for (let i = 0; i < half.length - 1; i++) if (half[i][2]) { const [a, b] = half[i], [d, e] = half[i + 1], l = (d - a) ** 2 + (e - b) ** 2, t = THREE.MathUtils.clamp(((x - a) * (d - a) + (v - b) * (e - b)) / l, 0, 1); if (Math.hypot(x - a - (d - a) * t, (v - b - (e - b) * t) * 0.76) < 0.021) return true; } return false; };
+    const S = this.low ? 512 : 1024, map = canvasTex(S * 2, S, g => {
+      seed = 4; for (let side = 0; side < 2; side++) {
+        g.save(); g.scale(S / 1024, S / 1024); g.translate(side * 1024, 0); const P = (x: number, y: number) => [x * 1024, y * 1024] as [number, number], dip = side ? 0.13 : 0.06;
+        const cut = () => { g.beginPath(); g.moveTo(...P(0.4, 0.03)); g.quadraticCurveTo(...P(0.5, 0.03 + dip * 1.5), ...P(0.6, 0.03)); for (const [x, y] of poly.slice(1, -1)) g.lineTo(...P(x, y)); g.closePath(); }; cut(); g.save(); g.clip();
+        g.fillStyle = '#dedcd6'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#b3101d'; const Q = 81, W = 81 * 1.08 / 0.8; for (let y = 0; y < 11; y++) for (let x = -2; x < 14; x++) if ((x + y) & 1) g.fillRect(512 + (x - 6) * Q - Q / 2, 18 + y * W, Q, W);
+        // rukavi imaju svoj smjer kockica jer su krojeni zasebno
+        for (const m of [1, -1]) { g.save(); g.translate(512, 0); g.scale(m, 1); g.beginPath(); g.moveTo(...P(0.215, 0.05)); g.quadraticCurveTo(...P(0.205, 0.2), ...P(0.25, 0.33)); g.lineTo(...P(0.55, 0.5)); g.lineTo(...P(0.55, 0.1)); g.closePath(); g.clip(); g.translate(...P(0.235, 0.075)); g.rotate(0.68); for (let y = -1; y < 6; y++) for (let x = -2; x < 7; x++) { g.fillStyle = (x + y) & 1 ? '#b3101d' : '#dedcd6'; g.fillRect(x * 78, y * 84 - 24, 78.5, 84.5); } g.restore(); }
+        // tisak: folija je malo čvršća i svjetlija od pletiva
+        g.textAlign = 'center'; g.lineJoin = 'round'; const print = (t: string, size: number, x: number, y: number, stretch: number, gap: number) => { g.save(); g.translate(x, y); g.scale(stretch, 1); g.font = `900 ${size}px "Arial Narrow", Arial, sans-serif`; g.letterSpacing = `${gap}px`; g.strokeStyle = '#e9e7e2'; g.lineWidth = size * 0.17; g.strokeText(t, gap / 2, 0); g.fillStyle = '#14296a'; g.fillText(t, gap / 2, 0); g.restore(); };
+        if (side) print('10', 120, 512, 420, 0.95, 0); else { print('MODRIĆ', 84, 516, 260, 0.84, 5); print('10', 400, 512, 640, 0.98, 4); }
+        // mrežasto pletivo, znojne zone i bore od pranja
+        g.fillStyle = 'rgba(20,16,30,.10)'; for (let y = 6; y < 1024; y += 9) for (let x = (y / 9 & 1) * 4; x < 1024; x += 9) g.fillRect(x, y, 2.4, 2.4);
+        for (let i = 0; i < 70; i++) { const x = rnd() * 1024, y = rnd() * 1024, a = rnd() * 6.3, l = 30 + rnd() * 110; for (const [o3, c] of [[0, 'rgba(24,18,34,.10)'], [4, 'rgba(255,255,255,.11)']] as [number, string][]) { g.strokeStyle = c; g.lineWidth = 3 + rnd() * 3; g.beginPath(); g.moveTo(x, y + o3); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 12, y + Math.sin(a) * l * 0.5 + o3, x + Math.cos(a) * l, y + Math.sin(a) * l + o3); g.stroke(); } }
+        // šavovi, porub, manžete i ovratnik
+        const seamAt = (d: () => void) => { for (const [w, c] of [[7, 'rgba(20,14,28,.28)'], [2, 'rgba(255,255,255,.3)']] as [number, string][]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); d(); g.stroke(); } };
+        for (const m of [1, -1]) seamAt(() => { g.moveTo(512 + m * 224, 66); g.quadraticCurveTo(512 + m * 212, 200, 512 + m * 252, 322); }); seamAt(() => { g.moveTo(0, 978); g.lineTo(1024, 978); }); g.strokeStyle = '#17307a'; g.lineWidth = 34; g.beginPath(); g.moveTo(...P(0.975, 0.27)); g.lineTo(...P(0.865, 0.385)); g.moveTo(...P(0.025, 0.27)); g.lineTo(...P(0.135, 0.385)); g.stroke();
+        g.lineWidth = 40; g.beginPath(); g.moveTo(...P(0.4, 0.03)); g.quadraticCurveTo(...P(0.5, 0.03 + dip * 1.5), ...P(0.6, 0.03)); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; for (let i = 0; i < 40; i++) { const x = 400 + i * 5.6; g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 140 * dip / 0.13 + 30); if (i % 2) g.stroke(); }
+        g.restore(); g.restore();
+      } weave(g, S * 2, S);
+    });
+    hang({ w: 1.08, h: 0.8, nx: 36, ny: 28, steps, inside, seam, gather: 0.16, blow: u => Math.abs(u - 0.5) > 0.25 ? [Math.sign(u - 0.5) * 0.5, -0.25] : [0, 0], pins: [[0.285, 0.05, -0.218], [0.69, 0.05, 0.198]] }, -1.11, map, 0.24);
   }
 
   /** Paleta cigle koja čeka „od prošle godine”. */
@@ -234,8 +273,17 @@ export class Dvor {
     for (let i = 0; i < 6; i++) { const a0 = i / 6 * TAU, pts: THREE.Vector3[] = []; for (let k = 0; k <= 7; k++) { const h = -0.08 + k * 0.215, a = a0 + h * 1.5, q = 0.13 + 0.26 * Math.exp(-(h + 0.08) * 5.5) + 0.05 * Math.max(0, h - 0.9); pts.push(lean(h).add(V(Math.cos(a) * q, 0, Math.sin(a) * q))); } tube(pts, 0.125, 0.085, 26, 0.2); heads.push(pts[7]); }
     tube([lean(-0.05), lean(0.4), lean(0.9), lean(1.4)], 0.2, 0.15, 18, 0.14);
     const limb = (a: THREE.Vector3, d: THREE.Vector3, len: number, w: number, level: number) => { const pts = [a.clone()], p = a.clone(), q = d.clone(); for (let i = 0; i < 4; i++) { q.x += (rnd() - 0.5) * 0.75; q.y += (rnd() - 0.42) * 0.55; q.z += (rnd() - 0.5) * 0.75; q.normalize(); p.addScaledVector(q, len / 4); pts.push(p.clone()); if (level > 0) tips.push(p.clone()); } tube(pts, w, w * 0.5, level ? 6 : 12, level ? 0.06 : 0.15); if (level < 3) for (let i = 0; i < (level ? 3 : 4); i++) { const o = pts[2 + i % 3], b = rnd() * TAU + i * 2.1; limb(o, V(Math.cos(b), 0.25 + rnd() * 0.55, Math.sin(b)).normalize(), len * (0.6 + 0.2 * rnd()), w * 0.5, level + 1); } };
-    heads.forEach((h, i) => { const a = i / 6 * TAU + 2.1; limb(h, V(Math.cos(a) * 0.8, 0.75 + 0.3 * (i % 2), Math.sin(a) * 0.95).normalize(), 0.8 + 0.25 * rnd(), 0.075, 0); }); this.bark(wood, 0x7d766c); const mid = tips.reduce((a, b) => a.add(b), V(0, 0, 0)).multiplyScalar(1 / tips.length), crown = tips.filter(t => t.distanceTo(mid) < 1.7);
-    for (let i = 0; i < leaves; i++) { const t = crown[Math.floor(rnd() * crown.length)], q = 0.34, w = rnd() < 0.34; out.push({ x: t.x + (rnd() + rnd() - 1) * q, y: t.y + (rnd() + rnd() - 0.9) * q, z: t.z + (rnd() + rnd() - 1) * q, s: 0.2 + 0.13 * rnd(), c: (w ? [0.25, 0.28, 0.215] : [0.105, 0.128, 0.066]).map(v => v * (0.8 + 0.4 * rnd())), k: 1.2 }); }
+    heads.forEach((h, i) => { const a = i / 6 * TAU + 2.1; limb(h, V(Math.cos(a) * 0.8, 0.75 + 0.3 * (i % 2), Math.sin(a) * 0.95).normalize(), 0.8 + 0.25 * rnd(), 0.075, 0); }); // stara maslina stoji na humku od kamena, pa joj se deblo vidi i kad se kleči
+    const S = 1.32, up = 0.3, grow = (p: THREE.Vector3) => p.set(x + (p.x - x) * S, GROUND + up + (p.y - GROUND) * S, z + (p.z - z) * S); for (const g of wood) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const q = grow(V(p.getX(i), p.getY(i), p.getZ(i))); p.setXYZ(i, q.x, q.y, q.z); } } tips.forEach(grow); this.mound(x, z);
+    this.bark(wood, 0x7d766c); const mid = tips.reduce((a, b) => a.add(b), V(0, 0, 0)).multiplyScalar(1 / tips.length), crown = tips.filter(t => t.distanceTo(mid) < 2.1);
+    for (let i = 0; i < leaves; i++) { const t = crown[Math.floor(rnd() * crown.length)], q = 0.42, w = rnd() < 0.34; out.push({ x: t.x + (rnd() + rnd() - 1) * q, y: t.y + (rnd() + rnd() - 0.9) * q, z: t.z + (rnd() + rnd() - 1) * q, s: 0.23 + 0.15 * rnd(), c: (w ? [0.25, 0.28, 0.215] : [0.105, 0.128, 0.066]).map(v => v * (0.8 + 0.4 * rnd())), k: 1.2 }); }
+  }
+  /** Humak: zemlja i prsten od lomljenog kamena oko korijena. */
+  private mound(x: number, z: number) {
+    const soil = new THREE.SphereGeometry(1, 24, 8, 0, TAU, 0, Math.PI / 2); soil.scale(0.86, 0.34, 0.86); soil.translate(x, GROUND, z); this.put(this.lit(soil, 0.8), this.flat(null, { color: 0x4d5228, vertex: true })); const st: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 17 - k * 3; i++) { const a = (i + k * 0.5 + (rnd() - 0.5) * 0.3) / (17 - k * 3) * TAU, g = new THREE.DodecahedronGeometry(0.17 + rnd() * 0.05), r = 0.88 - k * 0.09; g.scale(1.05, 0.58, 0.8); g.rotateX((rnd() - 0.5) * 0.5); g.rotateY(-a + Math.PI / 2 + (rnd() - 0.5) * 0.4); g.translate(x + Math.cos(a) * r, GROUND + 0.07 + k * 0.15, z + Math.sin(a) * r); st.push(g); }
+    const rock = canvasTex(128, 128, g => { seed = 27; g.fillStyle = '#8b8577'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 1500; i++) { const v = 60 + rnd() * 120; g.fillStyle = `rgba(${v},${v * 0.98},${v * 0.86},.35)`; g.beginPath(); g.ellipse(rnd() * 128, rnd() * 128, 1 + rnd() * 5, 1 + rnd() * 2, rnd() * 3, 0, TAU); g.fill(); } for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '88,98,52' : '168,166,140'},.45)`; g.beginPath(); g.arc(rnd() * 128, rnd() * 128, 3 + rnd() * 9, 0, TAU); g.fill(); } });
+    this.put(this.lit(mergeGeometries(st), 0.75), this.flat(rock, { color: 0xc9c4b8, vertex: true, shade: false }));
   }
   /** Grm ili daleka krošnja: elipsoid lišća, gušći prema rubu. */
   private bush(out: Card[], x: number, y: number, z: number, r: number, h: number, n: number, c: number[], size: number) {

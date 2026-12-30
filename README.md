@@ -76,7 +76,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
   </tr>
   <tr>
     <td width="50%"><img src="docs/vatra.jpg" alt="Krpa gori pokraj sendviča, a vrč s vodom stiže"><br><sub>Čik na suhu krpu. Što bi moglo poći po zlu?</sub></td>
-    <td width="50%"><img src="docs/prozor.jpg" alt="Pogled kroz prozor na dvorište s maslinom, kuću i rublje na užetu"><br><sub>Susjed suši rublje i broji ti pauze.</sub></td>
+    <td width="50%"><img src="docs/prozor.jpg" alt="Pogled kroz prozor na dvorište s maslinom, kuću i kockasti dres s brojem 10 na štriku"><br><sub>Susjed suši rublje i broji ti pauze.</sub></td>
   </tr>
 </table>
 
@@ -108,7 +108,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 - 🧺 **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
 - 🧹 **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
 - 🗑️ **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
-- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i rublje na užetu.
+- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i Modrićev dres na štriku.
 - 📻 **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
 - 💻 **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
 - 🪣 Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
@@ -195,7 +195,7 @@ TypeScript, [Three.js](https://threejs.org/) i Vite. Nema gotovih 3D modela, tek
 | `src/shards.ts`, `src/debris.ts`, `src/radio.ts` | sve što se može razbiti |
 | `src/clips.ts`, `src/suta.ts` | nivelatori i kanta za šutu |
 | `src/bar.ts`, `src/gablec.ts`, `src/krpa.ts` | gemišt, KAJ, sendvič i krpa |
-| `src/dvor.ts` | dvorište iza prozora |
+| `src/dvor.ts`, `src/rublje.ts` | dvorište iza prozora i rublje na štriku |
 | `src/audio.ts`, `src/stations.ts` | zvukovi i radio stanice |
 | `src/lighting.ts`, `src/post.ts`, `tools/bake.ts` | svjetlo i filmska slika |
 | `src/i18n/` | tekstovi na hrvatskom i engleskom, posebno za IT-jevca |
