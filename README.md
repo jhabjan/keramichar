@@ -25,13 +25,13 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 
 ### 1.0.4
 
-- 🚪 **„Odustani od radova”**: u Postavkama je sad izlaz na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
-- 🐛 Postavke se više ne zatvaraju same dok Štef radi umjesto tebe.
+- **„Odustani od radova”**: u Postavkama je sad izlaz na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
+- Postavke se više ne zatvaraju same dok Štef radi umjesto tebe.
 
 ### 1.0.3
 
-- 📱 **Crni ekran na Pixelu 10**: grafički driver tog mobitela zna se srušiti kad igra crta sjene. Igra sad prepozna takav čip i sunce i sjene računa formulom.
-- 🛟 **Pad grafike više nije kraj smjene**: na bilo kojem uređaju posao se spremi, a igra se sama vrati s jednostavnijom slikom.
+- **Crni ekran na Pixelu 10**: grafički driver tog mobitela zna se srušiti kad igra crta sjene. Igra sad prepozna takav čip i sunce i sjene računa formulom.
+- **Pad grafike više nije kraj smjene**: na bilo kojem uređaju posao se spremi, a igra se sama vrati s jednostavnijom slikom.
 
 ### 1.0.2
 
@@ -40,35 +40,35 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 <sub>Lijevo: tko sad igra. Desno: gledaš tuđe koljeno i slušaš njegov radio.</sub>
 </div>
 
-- 🏆 **Ljestvica i „Majstor tjedna”**: svi dobiju isti zadatak, a pobjednik idući tjedan nosi zlatni gleter.
-- 📺 **Gledanje uživo**: pusti da te drugi gledaju dok klečiš, uključi i prekini usred igre. Gledatelji ti šalju poruke na mobitel u igri.
-- 📻 **Isti radio za sve**: gledatelj čuje stanicu koju čuješ i ti, i prati kad je promijeniš.
-- 👀 **Tko sad igra**: na početnoj stranici piše koliko ljudi igra i koga možeš gledati.
-- 🪪 **Ja majstor**: igraj kao gost ili napravi keramičarski identitet s javnim i privatnim ID-em. Bez e-maila i lozinke.
-- 🤝 **Izazov prijatelju**: pošalji link sa svojim rezultatom, pa neka proba bolje.
-- 📡 **Radio Stubica**, nova stanica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
-- 🔒 **Pravila i privatnost**: brojač posjeta i radio uživo kreću tek uz pristanak, a „Samo nužno” je jednako blizu.
-- 🔄 **Nova verzija stiže sama**: igra provjeri ima li novije i osvježi se, a spremljeni posao ostaje.
-- 🐛 Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
+- **Ljestvica i „Majstor tjedna”**: svi dobiju isti zadatak, a pobjednik idući tjedan nosi zlatni gleter.
+- **Gledanje uživo**: pusti da te drugi gledaju dok klečiš, uključi i prekini usred igre. Gledatelji ti šalju poruke na mobitel u igri.
+- **Isti radio za sve**: gledatelj čuje stanicu koju čuješ i ti, i prati kad je promijeniš.
+- **Tko sad igra**: na početnoj stranici piše koliko ljudi igra i koga možeš gledati.
+- **Ja majstor**: igraj kao gost ili napravi keramičarski identitet s javnim i privatnim ID-em. Bez e-maila i lozinke.
+- **Izazov prijatelju**: pošalji link sa svojim rezultatom, pa neka proba bolje.
+- **Radio Stubica**, nova stanica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
+- **Pravila i privatnost**: brojač posjeta i radio uživo kreću tek uz pristanak, a „Samo nužno” je jednako blizu.
+- **Nova verzija stiže sama**: igra provjeri ima li novije i osvježi se, a spremljeni posao ostaje.
+- Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
 
 <details>
 <summary><b>Što je donijela 1.0.1</b></summary>
 
-- 🔪 **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
-- 🤲 **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
-- 🎬 **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
-- 🆘 **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
-- 📐 **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
-- 🥪 **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
-- 🍺 **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
-- 🧺 **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
-- 🧹 **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
-- 🗑️ **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
-- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i Modrićev dres na štriku.
-- 📻 **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
-- 💻 **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
-- 🪣 Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
-- 🐛 Grudice uz rub kante više ne koče miješanje, a zlatni gleter opet radi.
+- **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
+- **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
+- **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
+- **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
+- **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
+- **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
+- **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
+- **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
+- **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
+- **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
+- **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i Modrićev dres na štriku.
+- **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
+- **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
+- Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
+- Grudice uz rub kante više ne koče miješanje, a zlatni gleter opet radi.
 
 </details>
 
