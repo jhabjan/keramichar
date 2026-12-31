@@ -9,7 +9,7 @@ export class Sound {
   /** Zove se kad prijenos nije dostupan pa radio prelazi na glazbu iz igre. */
   onLost: () => void = () => {};
   start() {
-    if (this.ctx) { void this.ctx.resume(); return; }
+    if (this.ctx) { void this.ctx.resume(); if (this.idle) { this.idle = false; this.applyRadio(); } return; }
     const c = this.ctx = new AudioContext(); this.out = c.createGain(); this.out.gain.value = this._on ? 0.8 : 0;
     const comp = c.createDynamicsCompressor();
     // kratka jeka prazne kupaonice
@@ -37,16 +37,26 @@ export class Sound {
   set on(v: boolean) { this._on = v; if (this.ctx) this.out.gain.setTargetAtTime(v ? 0.8 : 0, this.ctx.currentTime, 0.05); }
   set radio(v: boolean) { if (v !== this._radio) { this._radio = v; this.lost = false; this.applyRadio(); } }
   set station(v: Station) { if (v !== this._station) { this._station = v; this.lost = false; this.applyRadio(); } }
+  private mine: { on: boolean; radio: boolean; station: Station; volume: number; dead: boolean; allow: boolean; idle: boolean } | null = null; /** Zvuk je upaljen samo zbog gledanja, a igra još nije počela. */ private idle = false;
+  /** Gledatelj čuje radio majstora kojeg gleda: stanicu (prazno je ugašen radio) i glasnoću. `null` vraća njegov vlastiti radio. */
+  hear(o: { radio: Station | ''; volume: number } | null) {
+    const m = this.mine;
+    if (!o) { if (!m) return; this.mine = null; this.on = m.on; this._radio = m.radio; this._station = m.station; this.volume = m.volume; this.dead = m.dead; this._allow = m.allow; this.idle = m.idle; this.lost = false; this.applyRadio(); return; }
+    if (!m) { this.mine = { on: this._on, radio: this._radio, station: this._station, volume: this.volume, dead: this.dead, allow: this._allow, idle: !this.ctx || this.idle }; this._radio = false; this.dead = this.idle = false; this._allow = true; this.on = true; this.start(); }
+    const radio = !!o.radio, station = o.radio || this._station, turn = radio !== this._radio || station !== this._station; this._radio = radio; this._station = station; this.volume = o.volume; this.placeRadio(1, 0, 1); if (turn) { this.lost = false; this.applyRadio(); }
+  }
+  /** Dok igrač ne odabere što smije, radio šuti i nikoga ne zove. */
+  private _allow = false; set allow(v: boolean) { if (v !== this._allow) { this._allow = v; this.applyRadio(); } }
   /** Glasnoća radija od 0 do 1; 0,6 je kako je ugođen. */
   volume = 0.6;
   /** Udaljenost, strana i smjer radija: `front` je 1 kad gledaš ravno u njega, 0 kad je sa strane, a -1 kad ti je iza leđa. Straga je tiši i mukliji. */
   placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)) * (this.volume / 0.6) ** 1.6, t, 0.06); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
   /** Uključi ono što radio treba svirati: prijenos uživo ili glazbu iz igre. */
   private applyRadio() {
-    const c = this.ctx; if (!c) return; const t = c.currentTime, on = this._radio && !this.dead, live = on && !this.lost && this._station !== 'game', key = live ? STATIONS[this._station].url : '';
+    const c = this.ctx; if (!c) return; const t = c.currentTime, on = this._allow && !this.idle && this._radio && !this.dead, live = on && !this.lost && this._station !== 'game', key = live ? STATIONS[this._station].url : '';
     this.radioG.gain.setTargetAtTime(on && !live ? 0.075 : 0, t, 0.08); clearTimeout(this.wait);
     if (!live) { this.liveG.gain.setTargetAtTime(0, t, 0.04); this.hiss.gain.setTargetAtTime(0, t, 0.05); if (this.live) { this.live.pause(); this.live.removeAttribute('src'); this.live.load(); this.live.dataset.key = ''; } return; }
-    if (!this.live) { const a = this.live = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'none'; c.createMediaElementSource(a).connect(this.liveG); const lose = () => { if (this._radio && !this.dead && a.dataset.key) { this.lost = true; this.applyRadio(); this.onLost(); } }; a.addEventListener('error', lose); a.addEventListener('playing', () => { clearTimeout(this.wait); const n = c.currentTime; this.hiss.gain.setTargetAtTime(0.004, n, 0.25); this.liveG.gain.setTargetAtTime(0.6, n, 0.3); }); a.addEventListener('lose', lose); }
+    if (!this.live) { const a = this.live = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'none'; c.createMediaElementSource(a).connect(this.liveG); const lose = () => { if (this._radio && !this.dead && a.dataset.key) { this.lost = true; this.applyRadio(); if (!this.mine) this.onLost(); } }; a.addEventListener('error', lose); a.addEventListener('playing', () => { clearTimeout(this.wait); const n = c.currentTime; this.hiss.gain.setTargetAtTime(0.004, n, 0.25); this.liveG.gain.setTargetAtTime(0.6, n, 0.3); }); a.addEventListener('lose', lose); }
     if (this.live.dataset.key !== key) { this.live.dataset.key = key; this.live.src = key; this.liveG.gain.setTargetAtTime(0, t, 0.03); this.hiss.gain.setTargetAtTime(0.09, t, 0.04); }
     const a = this.live; this.wait = window.setTimeout(() => a.dispatchEvent(new Event('lose')), 12000); a.play().catch((e: Error) => { if (e.name === 'NotSupportedError') a.dispatchEvent(new Event('lose')); });
   }

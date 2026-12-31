@@ -1,25 +1,37 @@
 // Ekrani za ljude: moj majstor, ljestvica s tjednim natjecanjem, popis igara uživo, profil, gledanje i izazov prijatelju.
 import { Cast, Watch, canCast, canWatch } from './cast.ts';
-import { current, num, t } from './i18n/index.ts';
+import { current, num, onLang, t } from './i18n/index.ts';
 import { NetError, Online } from './online.ts';
 import type { Placed } from './online.ts';
+import { STATIONS } from './stations.ts';
+import type { Station } from './stations.ts';
 import { NAME, SAY, cleanName, points } from '../server/shared.ts';
 import type { Job, Live, Profile, Row, Task } from '../server/shared.ts';
 import { el } from './ui.ts';
 import type { UI } from './ui.ts';
 
 type Tab = 'week' | 'all' | 'live';
-export interface Hooks { /** započni posao s toliko pločica */ play: (tiles: number, extra: { week?: string; rival?: { code: string; name: string; points: number } }) => void; ding: () => void; calm: () => void }
+export interface Hooks { /** započni posao s toliko pločica */ play: (tiles: number, extra: { week?: string; rival?: { code: string; name: string; points: number } }) => void; ding: () => void; calm: () => void; /** pusti radio majstora kojeg gledaš; null vraća tvoj */ hear: (o: { radio: Station | ''; volume: number } | null) => void; /** smije li zvuk krenuti sam */ mayHear: () => boolean; /** igra li netko upravo ovdje */ playing: () => boolean }
 const time = (s: number) => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 const left = (ms: number) => { const h = Math.floor(ms / 36e5), d = Math.floor(h / 24); return d > 1 ? t('net.days', { n: d }) : d === 1 ? t('net.day') : h ? t('net.hours', { n: h }) : t('net.lessHour'); };
 const known = new Set(['spread', 'place', 'bed', 'knock', 'grout', 'wash', 'done']), doing = (s: string) => t(`ph.${(known.has(s) ? s : 'other') as 'spread'}`);
 
 export class People {
-  readonly cast: Cast; private ui: UI; private net: Online; private go: Hooks; private tab: Tab = 'week'; private badge = el('button', { class: 'onair', type: 'button', hidden: true, onclick: () => this.master() }); private sent = new Map<string, Placed>();
+  readonly cast: Cast; private ui: UI; private net: Online; private go: Hooks; private tab: Tab = 'week'; private badge = el('button', { class: 'onair', type: 'button', hidden: true, onclick: () => this.air() }); private sent = new Map<string, Placed>();
   constructor(ui: UI, net: Online, src: HTMLCanvasElement, go: Hooks) {
     this.ui = ui; this.net = net; this.go = go; this.cast = new Cast(net, src); ui.corner(this.badge);
-    this.cast.onChange = () => { this.badge.hidden = !this.cast.on; this.badge.replaceChildren(el('i'), t('cast.badge', { n: this.cast.viewers || '' }).trim()); this.redrawCast?.(); };
+    const mark = () => { const C = this.cast; this.badge.hidden = !C.on && !(net.up && canCast()); this.badge.classList.toggle('live', C.ready); this.badge.replaceChildren(el('i'), C.on && !C.ready ? t('cast.join') : C.on ? t('cast.badge', { n: C.viewers || '' }).trim() : t('cast.go')); };
+    this.cast.onChange = () => { mark(); this.redrawCast?.(); }; net.on(mark); onLang(() => { mark(); this.drawNow(); });
+    // početna stranica pita tko igra, a igra se javi da netko igra
+    let asked = -1e9, beat = -1e9; const tick = () => { const ms = performance.now(); if (!net.up) return; if (go.playing()) { asked = -1e9; if (ms - beat > 45_000) { beat = ms; void net.pulse().catch(() => {}); } } else if (ui.titled && !document.hidden && !ui.covered && ms - asked > 7_500) { asked = ms; void this.look(); } }; setInterval(tick, 2000); net.on(tick);
     this.cast.onSay = (name, text) => { ui.sms(text, t('cast.watches', { n: name })); go.ding(); }; this.cast.onStop = why => { ui.sms(t(`cast.end.${(['full', 'other', 'video', 'who'].includes(why) ? why : 'net') as 'net'}`), t('cast.title')); };
+  }
+  private rows: Live[] = []; private busy = 0; private drawn = '';
+  /** Tko igra uživo i koliko ih ukupno igra, za početnu stranicu. */
+  private async look() { try { const r = await this.net.lives(); this.rows = r.rows.filter(q => q.id !== this.net.id); this.busy = Math.max(r.playing ?? 0, r.rows.length); if (this.net.hello) this.net.hello.live = r.rows.length; this.ui.boardLabel(); this.drawNow(); } catch { /* server je na gablecu: ostaje što je bilo */ } }
+  private drawNow() {
+    const key = JSON.stringify([current(), this.busy, this.rows.map(r => [r.id, r.name, r.tiles, r.of, r.viewers])]); if (!this.net.up || key === this.drawn) return; this.drawn = key; const R = this.rows, n = this.ui.now; n.hidden = false; n.classList.toggle('none', !R.length);
+    n.replaceChildren(el('b', { class: 'busy' }, t(this.busy ? 'net.busy' : 'net.idle', { n: num(this.busy, 0) })), ...R.slice(0, 3).map(r => this.liveRow(r)), R.length > 3 ? el('button', { class: 'link', onclick: () => this.board('live') }, t('net.more', { n: R.length })) : R.length ? '' : el('small', {}, t('net.nowNo')));
   }
   private redrawCast: (() => void) | null = null;
   /** Igra s tipkovnice ne smije čuti slova koja se upisuju u polje. */
@@ -37,7 +49,7 @@ export class People {
       const pick = async (w: Tab) => {
         this.tab = w; list.replaceChildren(el('p', { class: 'note' }, t('net.wait'))); foot.textContent = '';
         try {
-          if (w === 'live') { const rows = await this.net.lives(); if (this.tab !== w) return; list.replaceChildren(...(rows.length ? rows.map(r => this.liveRow(r)) : [el('p', { class: 'note' }, t('net.noLive'))])); return; }
+          if (w === 'live') { const { rows } = await this.net.lives(); if (this.tab !== w) return; list.replaceChildren(...(rows.length ? rows.map(r => this.liveRow(r)) : [el('p', { class: 'note' }, t('net.noLive'))])); return; }
           const b = await this.net.top(w); if (this.tab !== w) return; list.replaceChildren(...(b.rows.length ? b.rows.map((r, i) => this.row(r, i + 1)) : [el('p', { class: 'note' }, t('net.none'))])); foot.textContent = b.me ? t('net.you', { r: b.me.rank, n: b.total, p: num(b.me.points, 0) }) : b.rows.length ? t('net.youNo') : '';
         } catch (e) { if (this.tab === w) list.replaceChildren(this.err(e)); }
       };
@@ -73,15 +85,22 @@ export class People {
       return this.panel('me', t('net.master'), el('div', { class: 'field' }, inp, el('button', { class: N.name ? '' : 'main', onclick: () => void save() }, t('me.save'))), say, !N.name && el('p', { class: 'note' }, t('me.hint')),
         !!N.name && el('div', { class: 'card' }, el('small', {}, t('me.public')), el('code', {}, N.id), el('div', { class: 'row' }, cp, sh, el('button', { onclick: () => this.profile(N.id) }, t('me.profile'))), el('p', { class: 'note' }, t('me.publicT'))),
         !!N.name && (N.guest ? el('div', { class: 'card' }, el('p', { class: 'note' }, t('me.guestT')), el('button', { class: 'main', onclick: () => this.secret(true) }, t('me.make'))) : el('button', { class: 'wide', onclick: () => this.secret(false) }, t('me.show'))),
-        el('button', { class: 'wide', onclick: () => this.enter() }, t('me.have')), el('h3', {}, t('cast.title')), cast, el('p', { class: 'note' }, t('me.priv')), el('div', { class: 'row' }, this.closer(), !!N.name && del));
+        el('button', { class: 'wide', onclick: () => this.enter() }, t('me.have')), el('h3', {}, t('cast.title')), cast, el('p', { class: 'note' }, t('me.priv')), el('button', { class: 'wide', onclick: () => this.ui.rules(() => this.master()) }, t('law.btn')), el('div', { class: 'row' }, this.closer(), !!N.name && del));
     });
   }
-  private castBox(): HTMLElement[] {
-    const C = this.cast, N = this.net; if (!canCast()) return [el('p', { class: 'note' }, t('cast.no'))]; if (!N.name) return [el('p', { class: 'note' }, t('cast.named'))];
-    const now = !C.on ? 'off' : C.all ? 'all' : 'link', url = Online.url(`majstor=${N.id}${C.all ? '' : `&kljuc=${N.link}`}`), cp = el('button', { onclick: () => void this.share(cp, '', url) }, t('cast.copy')) as HTMLButtonElement;
-    return [el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('cast.title') }, ...(['off', 'link', 'all'] as const).map(k => el('label', {}, el('input', { type: 'radio', name: 'cast', checked: k === now, onchange: () => { if (k === 'off') C.stop(); else C.start(k === 'all'); } }), el('span', {}, t(`cast.${k}`))))), el('p', { class: 'note' }, t(`cast.${now}T`)),
-      ...(C.on ? [cp, el('label', { class: 'opt' }, t('cast.say'), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: C.say, onchange: (e: Event) => { C.say = (e.target as HTMLInputElement).checked; C.set(); } })), ...C.recent.map(q => el('button', { class: 'quiet', onclick: () => C.block(q.id) }, t('cast.block', { n: q.name }))), el('p', { class: 'note' }, t('cast.play'))] : [])];
+  /** Tko smije gledati i jedan veliki gumb za uključivanje i isključivanje. */
+  private castBox(air = false): HTMLElement[] {
+    const C = this.cast, N = this.net; if (!canCast()) return [el('p', { class: 'note' }, t('cast.no'))];
+    if (!N.name) { if (!air) return [el('p', { class: 'note' }, t('cast.named'))]; // gost usred igre: ime i odmah uživo
+      const inp = el('input', { type: 'text', maxLength: NAME, placeholder: t('me.name'), 'aria-label': t('me.name'), autocomplete: 'nickname', spellcheck: false }), say = el('p', { class: 'note', role: 'status' }, t('cast.guest'));
+      const go = async () => { const n = cleanName(inp.value); if (!n) { say.textContent = t('me.badName'); return; } say.textContent = t('net.wait'); try { await N.setName(n, true); C.start(); this.redrawCast?.(); } catch (e) { say.textContent = t(e instanceof NetError && e.why === 'name' ? 'me.badName' : 'net.err'); } };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') void go(); }); return [el('div', { class: 'field' }, inp, el('button', { class: 'main', onclick: () => void go() }, t('cast.go'))), say, el('p', { class: 'note' }, t('cast.allT')), el('p', { class: 'note' }, t('me.priv'))]; }
+    const url = Online.url(`majstor=${N.id}${C.all ? '' : `&kljuc=${N.link}`}`), cp = el('button', { onclick: () => void this.share(cp, '', url) }, t('cast.copy')) as HTMLButtonElement;
+    return [el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('cast.who') }, ...(['all', 'link'] as const).map(k => el('label', {}, el('input', { type: 'radio', name: 'cast', checked: C.all === (k === 'all'), onchange: () => { C.all = k === 'all'; C.set(); } }), el('span', {}, t(`cast.${k}`))))), el('p', { class: 'note' }, t(C.all ? 'cast.allT' : 'cast.linkT')),
+      el('button', { class: C.on ? 'wide' : 'main wide', onclick: () => { if (C.on) C.stop(); else C.start(); } }, t(C.on ? 'cast.stop' : 'cast.go')), ...(C.on ? [cp, el('label', { class: 'opt' }, t('cast.say'), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: C.say, onchange: (e: Event) => { C.say = (e.target as HTMLInputElement).checked; C.set(); } })), ...C.recent.map(q => el('button', { class: 'quiet', onclick: () => C.block(q.id) }, t('cast.block', { n: q.name })))] : []), el('p', { class: 'note' }, t(C.on ? 'cast.play' : 'cast.offT'))];
   }
+  /** Mali ekran usred igre: pusti uživo ili prekini. */
+  air() { this.ui.show(() => { const box = el('div'); this.redrawCast = () => { if (box.isConnected || !box.childNodes.length) box.replaceChildren(...this.castBox(true)); }; this.redrawCast(); return this.panel('me', t('cast.title'), box, el('div', { class: 'row' }, this.closer())); }); }
   /** Privatni ID: prvi put uz potvrdu da je spremljen, poslije samo za pogledati. */
   private secret(first: boolean) {
     this.ui.show(() => {
@@ -102,12 +121,14 @@ export class People {
   // ---- gledanje ----
   watch(id: string, link: string | null = null) {
     if (!canWatch()) { this.ui.show(() => this.panel('me', t('net.live'), el('p', {}, t('w.novideo')), el('div', { class: 'row' }, this.closer()))); return; }
-    this.ui.close(); this.go.calm(); const W = new Watch(this.net, id, link), name = el('b'), state = el('span'), wait = el('p', { class: 'wait' }, t('w.load')), inp = el('input', { type: 'text', maxLength: SAY, placeholder: t('w.say'), 'aria-label': t('w.say'), autocomplete: 'off' }), said = el('small', { role: 'status' });
+    this.ui.close(); this.go.calm(); let snd = this.go.mayHear() && navigator.userActivation?.hasBeenActive !== false; const W = new Watch(this.net, id, link), name = el('b'), state = el('span'), wait = el('p', { class: 'wait' }, t('w.load')), inp = el('input', { type: 'text', maxLength: SAY, placeholder: t('w.say'), 'aria-label': t('w.say'), autocomplete: 'off' }), said = el('small', { role: 'status' });
     const form = el('form', { onsubmit: (e: Event) => { e.preventDefault(); if (inp.value.trim()) W.say(inp.value); } }, inp, el('button', { type: 'submit' }, t('w.send')), said), tick = window.setInterval(() => { if (!W.seenAt) return; const off = performance.now() - W.seenAt > 4000; wait.hidden = !off; if (off) wait.textContent = t('w.pause'); }, 500);
-    const quit = (why?: string) => { clearInterval(tick); W.stop(); this.ui.cover(null); if (why) this.ui.show(() => this.panel('me', t('net.live'), el('p', {}, t(`w.${why === 'video' ? 'novideo' : why}` as 'w.net')), el('div', { class: 'row' }, this.closer(t('net.board'), () => this.board('live')), this.closer()))); };
-    const draw = () => { name.textContent = W.name; state.textContent = W.scene ? `${t('w.on', { n: W.scene.n, m: W.scene.of })}, ${doing(W.scene.say)}.  ${t('w.count', { n: W.viewers })}` : ''; inp.disabled = !W.can || !W.named; inp.placeholder = t(!W.can ? 'w.mute' : !W.named ? 'w.name' : 'w.say'); };
+    /** Radio svira isto što i majstoru, a gledatelj ga može utišati. Preglednik traži barem jedan klik prije zvuka. */
+    const ear = el('button', { type: 'button', class: 'ear', onclick: () => { snd = !snd; tune(); } }), tune = () => { const r = W.scene?.radio ?? '', st = r && Object.hasOwn(STATIONS, r) ? r as Station : ''; this.go.hear(snd && W.scene ? { radio: st, volume: W.scene.vol ?? 0.6 } : null); ear.textContent = !snd ? t('w.soundOn') : st ? t('w.sound', { s: STATIONS[st].name || t('w.radio') }) : t('w.radioOff'); ear.setAttribute('aria-pressed', String(snd)); };
+    const quit = (why?: string) => { clearInterval(tick); this.go.hear(null); W.stop(); this.ui.cover(null); if (why) this.ui.show(() => this.panel('me', t('net.live'), el('p', {}, t(`w.${why === 'video' ? 'novideo' : why}` as 'w.net')), el('div', { class: 'row' }, this.closer(t('net.board'), () => this.board('live')), this.closer()))); };
+    const draw = () => { name.textContent = W.name; state.textContent = W.scene ? `${t('w.on', { n: W.scene.n, m: W.scene.of })}, ${doing(W.scene.say)}.  ${t('w.count', { n: W.viewers })}` : ''; inp.disabled = !W.can || !W.named; inp.placeholder = t(!W.can ? 'w.mute' : !W.named ? 'w.name' : 'w.say'); tune(); };
     W.onChange = draw; W.onEnd = why => quit(why); W.onSaid = why => { if (!why) inp.value = ''; said.textContent = t(`w.${!why ? 'sent' : why === 'fast' || why === 'text' || why === 'name' || why === 'block' ? why : 'mute'}` as 'w.sent'); setTimeout(() => { said.textContent = ''; }, 3500); };
-    const root = el('section', { class: 'watch', role: 'dialog', 'aria-label': t('net.live') }, W.canvas, wait, el('header', {}, el('i', { class: 'dot' }), name, state, el('button', { onclick: () => quit() }, t('net.close'))), form); for (const k of ['keydown', 'keyup']) root.addEventListener(k, e => { e.stopPropagation(); if (k === 'keydown' && (e as KeyboardEvent).key === 'Escape') quit(); }); this.ui.cover(root);
+    const root = el('section', { class: 'watch', role: 'dialog', 'aria-label': t('net.live') }, W.canvas, wait, el('header', {}, el('i', { class: 'dot' }), name, state, ear, el('button', { onclick: () => quit() }, t('net.close'))), form); for (const k of ['keydown', 'keyup']) root.addEventListener(k, e => { e.stopPropagation(); if (k === 'keydown' && (e as KeyboardEvent).key === 'Escape') quit(); }); root.addEventListener('click', e => { if (!snd && this.go.mayHear() && !ear.dataset.hand && e.target !== ear) { snd = true; tune(); } }); ear.addEventListener('click', () => { ear.dataset.hand = '1'; }); tune(); this.ui.cover(root);
   }
 
   // ---- kraj posla i izazov ----

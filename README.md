@@ -124,7 +124,8 @@ Rubne pločice sad režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, od
 
 - **Majstor tjedna:** svaki tjedan svi dobiju isti zadatak. Pobjednik cijeli idući tjedan nosi zlatni gleter.
 - **Igraš kao gost ili s keramičarskim identitetom:** javni ID dijeliš s prijateljima, a privatni čuvaš za sebe. Nema e-maila ni lozinke.
-- **Gledanje uživo:** pustiš da te gledaju svi, samo ljudi s linkom ili nitko. Gledatelji ti mogu poslati poruku na mobitel u igri.
+- **Gledanje uživo:** pustiš da te gledaju svi, samo ljudi s linkom ili nitko. Uključiš i isključiš ga usred igre, i kao gost. Gledatelji čuju istu radio stanicu i mogu ti poslati poruku na mobitel u igri.
+- **Tko sad igra:** na početnoj stranici piše koliko ljudi igra i koga možeš gledati.
 - **Izazov prijatelju:** pošalješ link sa svojim rezultatom, a on neka proba bolje.
 
 Za to služi mali server u mapi [`server/`](server/README.md). Igra radi i bez njega.
@@ -135,7 +136,8 @@ Za to služi mali server u mapi [`server/`](server/README.md). Igra radi i bez n
 
 - Ljestvica, natjecanje „Majstor tjedna”, izazov prijatelju i profil svakog majstora.
 - Gost ili keramičarski identitet s javnim i privatnim ID-em, bez e-maila i lozinke.
-- Popis igara uživo, gledanje i poruke gledatelja.
+- Popis igara uživo i broj igrača na početnoj stranici, gledanje s istom radio stanicom i poruke gledatelja.
+- Pravila igre, privatnost i izbor pri prvom otvaranju: brojač posjeta i radio uživo kreću tek uz pristanak.
 - Nova stanica: Radio Stubica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
 - Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
 

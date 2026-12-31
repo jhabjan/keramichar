@@ -64,5 +64,5 @@ export class Room {
 }
 type Msg = Record<string, unknown> & { t: string };
 const parse = (raw: string): Msg | null => { if (raw.length > 8000) return null; try { const m = JSON.parse(raw) as Msg; return m && typeof m === 'object' && typeof m.t === 'string' ? m : null; } catch { return null; } };
-const asScene = (q: unknown): Scene | null => { const s = q as Scene; return s && Number.isInteger(s.n) && Number.isInteger(s.of) && s.n >= 0 && s.n < 100 && s.of > 0 && s.of < 100 && typeof s.say === 'string' && s.say.length < 30 ? { n: s.n, of: s.of, mode: (s.mode === 'it' ? 'it' : 'pro') as Mode, say: s.say } : null; };
+const asScene = (q: unknown): Scene | null => { const s = q as Scene; return s && Number.isInteger(s.n) && Number.isInteger(s.of) && s.n >= 0 && s.n < 100 && s.of > 0 && s.of < 100 && typeof s.say === 'string' && s.say.length < 30 ? { n: s.n, of: s.of, mode: (s.mode === 'it' ? 'it' : 'pro') as Mode, say: s.say, radio: typeof s.radio === 'string' && /^[a-z0-9]{1,12}$/.test(s.radio) ? s.radio : '', vol: s.vol >= 0 && s.vol <= 1 ? Number(s.vol) : 0.6 } : null; };
 const asVideo = (q: unknown) => { const v = q as { codec: string; w: number; h: number }; return v && typeof v.codec === 'string' && /^[\w.-]{3,30}$/.test(v.codec) && v.w > 0 && v.w <= 1920 && v.h > 0 && v.h <= 1920 ? { codec: v.codec, w: Math.round(v.w), h: Math.round(v.h) } : null; };

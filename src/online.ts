@@ -69,7 +69,9 @@ export class Online {
   private busy = false; private async flush() { if (this.busy || !this.me?.told) return; this.busy = true; try { for (const q of [...this.me.queue]) await this.sendOne(q.uid, q.job); } catch { /* drugi put */ } finally { this.busy = false; } }
 
   top(by: 'week' | 'all') { return this.get<Board>(`top?by=${by}${this.me?.told ? `&me=${this.id}` : ''}`); }
-  lives() { return this.get<{ rows: Live[] }>('live').then(r => r.rows); }
+  lives() { return this.get<{ rows: Live[]; playing: number }>('live'); }
+  /** Javi serveru da netko igra. Znak je slučajan i vrijedi samo dok je stranica otvorena. */
+  private beat = b64(bytes(12)); pulse() { return this.get<{ playing: number }>(`pulse?id=${this.beat}`); }
   player(id: string) { return this.get<Profile>(`player/${encodeURIComponent(id)}`); }
   job(code: string) { return this.get<Row>(`job/${encodeURIComponent(code)}`); }
   async report(id: string) { await fetch(new URL('report', BASE), { method: 'POST', body: JSON.stringify({ id }), credentials: 'omit', signal: AbortSignal.timeout(8000) }); }

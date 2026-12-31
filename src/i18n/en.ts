@@ -1,9 +1,10 @@
 import { modesEn } from './modes.en.ts';
 import type { Dict } from './hr.ts';
 import { netEn } from './net.en.ts';
+import { rulesEn } from './rules.en.ts';
 import { smsEn } from './sms.en.ts';
 export const en: Dict = {
-  ...smsEn, ...modesEn, ...netEn,
+  ...smsEn, ...modesEn, ...netEn, ...rulesEn,
   'app.sub': 'Simulator 2027', 'app.tag': 'Flat is an opinion. The spirit level doesn’t have opinions.',
   'btn.start': 'Get on your knees', 'btn.continue': 'Back on your knees', 'btn.new': 'New game', 'btn.newGame': 'New game', 'btn.newSure': 'Start over? Click again.', 'btn.calc': 'Quantities', 'btn.settings': 'Settings', 'btn.close': 'Close',
   'btn.helpTile': 'Finish laying this tile', 'btn.helpStop': 'Stop, I’ll take over', 'help.spread': 'Štef is spreading the adhesive that is still missing.', 'help.take': 'Enough adhesive. Štef grabs the tile.', 'help.place': 'Štef lines the tile up above its spot.', 'help.press': 'Štef presses the tile and wiggles it into the adhesive.', 'help.tap': 'Štef taps the tile until it sits flush.', 'help.lift': 'This won’t do. Štef lifts the tile and lays it again.', 'help.wipe': 'Štef wipes the adhesive off the tiles next door.', 'help.level': 'Štef checks it with the level. Both ways, so nobody complains.', 'help.done': 'This tile is done. Click “{b}”, then go on to the next one.', 'help.doneLast': 'The last tile is done. Click “{b}”, then on to grouting.', 'help.stop': 'Štef stepped back. Carry on from where he stopped.', 'r.help': 'Help (4 ★ at most)', 'r.helpBy': 'Štef', 'v.help': '“It’s flat, but the tile is signed by Štef.”',

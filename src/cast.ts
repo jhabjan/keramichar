@@ -1,4 +1,4 @@
-// Prijenos uživo. Majstor šalje sličice iz igre samo dok ga netko gleda, a gledatelj ih crta. Zvuk i privatni ID se ne šalju.
+// Prijenos uživo. Majstor šalje sličice iz igre samo dok ga netko gleda, a gledatelj ih crta. Zvuk i privatni ID se ne šalju; gledatelj samo dozna koja stanica svira.
 import type { Online } from './online.ts';
 import type { Scene } from '../server/shared.ts';
 
@@ -8,17 +8,18 @@ interface Video { codec: string; w: number; h: number }
 export const canCast = () => 'VideoEncoder' in window && 'VideoFrame' in window, canWatch = () => 'VideoDecoder' in window && 'WebSocket' in window;
 
 export class Cast {
-  on = false; viewers = 0; all = false; say = true; recent: { id: string; name: string }[] = [];
+  on = false; viewers = 0; all = true; say = true; recent: { id: string; name: string }[] = [];
   onChange: () => void = () => {}; onSay: (name: string, text: string) => void = () => {}; onStop: (why: string) => void = () => {};
   private net: Online; private src: HTMLCanvasElement; private ws: WebSocket | null = null; private live = false; private enc: VideoEncoder | null = null; private video: Video | null = null; private cv = document.createElement('canvas'); private g = this.cv.getContext('2d', { alpha: false })!;
-  private scene: Scene = { n: 0, of: 1, mode: 'pro', say: '' }; private due = 0; private key = true; private making = false; private tries = 0; private size = '';
+  private scene: Scene = { n: 0, of: 1, mode: 'pro', say: '', radio: '', vol: 0.6 }; private due = 0; private key = true; private making = false; private tries = 0; private size = '';
   constructor(net: Online, src: HTMLCanvasElement) { this.net = net; this.src = src; }
 
-  start(all: boolean) { this.all = all; if (this.on) { this.set(); return; } this.on = true; this.tries = 0; this.recent = []; this.open(); this.onChange(); }
+  start() { if (this.on) return; this.on = true; this.tries = 0; this.recent = []; this.open(); this.onChange(); }
   stop(why = '') { if (!this.on) return; this.on = this.live = false; this.viewers = 0; this.ws?.close(); this.ws = null; this.drop(); this.onChange(); if (why) this.onStop(why); }
   set() { this.send({ t: 'set', open: this.all ? 'all' : 'link', say: this.say }); this.onChange(); }
   block(id: string) { this.send({ t: 'block', id }); this.recent = this.recent.filter(q => q.id !== id); this.onChange(); }
-  setScene(s: Scene) { const k = this.scene; if (k.n === s.n && k.of === s.of && k.mode === s.mode && k.say === s.say) return; this.scene = s; this.send({ t: 'scene', scene: s }); }
+  /** Veza sa serverom stoji, dakle stvarno je uživo. */ get ready() { return this.on && this.live; }
+  setScene(s: Scene) { const k = this.scene; if (k.n === s.n && k.of === s.of && k.mode === s.mode && k.say === s.say && k.radio === s.radio && k.vol === s.vol) return; this.scene = s; this.send({ t: 'scene', scene: s }); }
   private send(o: unknown) { if (this.live && this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
 
   private open() {

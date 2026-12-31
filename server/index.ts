@@ -1,7 +1,7 @@
 // Server za Keramichar: ljestvica, profili, tjedno natjecanje i gledanje uživo. Treba samo Node 24, bez ijednog paketa.
 //   node server/index.ts            (PORT, DATA, ORIGINS i ostalo vidi u server/README.md)
-import { createPublicKey, randomInt, verify } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { createHmac, createPublicKey, randomBytes, randomInt, verify } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -16,8 +16,11 @@ const env = (k: string, d: number) => { const v = Number(process.env[k]); return
 const PORT = env('PORT', 5310), DATA = process.env.DATA ?? join(import.meta.dirname, 'data'), ORIGINS = (process.env.ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean);
 mkdirSync(DATA, { recursive: true }); const db = new Db(join(DATA, 'keramichar.db'));
 /** Jednom dnevno kopija baze; čuva se zadnjih sedam. */
-const backup = () => { try { const dir = join(DATA, 'kopije'); mkdirSync(dir, { recursive: true }); const f = join(dir, `${new Date().toISOString().slice(0, 10)}.db`); if (!existsSync(f)) db.copy(f); for (const q of readdirSync(dir).filter(s => /^\d{4}-\d\d-\d\d\.db$/.test(s)).sort().slice(0, -7)) unlinkSync(join(dir, q)); } catch (e) { console.error('kopija baze', e); } };
+const backup = () => { try { db.tidy(Date.now() - 90 * 864e5); const dir = join(DATA, 'kopije'); mkdirSync(dir, { recursive: true }); const f = join(dir, `${new Date().toISOString().slice(0, 10)}.db`); if (!existsSync(f)) db.copy(f); for (const q of readdirSync(dir).filter(s => /^\d{4}-\d\d-\d\d\.db$/.test(s)).sort().slice(0, -7)) unlinkSync(join(dir, q)); } catch (e) { console.error('kopija baze', e); } };
 backup(); setInterval(backup, 36e5).unref();
+/** Otisak adrese uz prijavu. Tajna je u svojoj datoteci, izvan baze i njezinih kopija, pa se iz baze adresa ne može doznati. */
+const SALT = join(DATA, 'otisak.key'); if (!existsSync(SALT)) writeFileSync(SALT, randomBytes(32), { mode: 0o600 }); const salt = readFileSync(SALT);
+const mark = (id: string, ip: string) => createHmac('sha256', salt).update(`${id}|${ip}`).digest('base64url').slice(0, 22);
 /** Riječi koje ne smiju u ime ni u poruku; popis je u zabranjeno.txt, jedna po retku. */
 const bad = (() => { const f = join(import.meta.dirname, 'zabranjeno.txt'); return existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).map(s => flat(s)).filter(s => s && !s.startsWith('#')) : []; })();
 function flat(s: string) { return s.startsWith('#') ? s : s.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}/gu, '').replace(/[013457@$]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' })[c]!).replace(/[^\p{L}]/gu, ''); }
@@ -43,6 +46,10 @@ const gold = () => { const t = Date.now(), w = weekOf(t); if (w !== goldAt || t 
 const dress = <T extends { id: string }>(r: T) => ({ ...r, ...(r.id === gold() ? { gold: true } : {}), ...(room.isLive(r.id) ? { live: true } : {}) });
 const cache = new Map<string, { at: number; v: unknown }>(); const soon = <T>(k: string, f: () => T): T => { const c = cache.get(k), t = Date.now(); if (c && t - c.at < 4000) return c.v as T; const v = f(); if (cache.size > 500) cache.clear(); cache.set(k, { at: t, v }); return v; };
 
+/** Koliko ljudi upravo igra: svaka otvorena igra se povremeno javi slučajnim znakom koji vrijedi do osvježavanja. Ništa se ne sprema na disk. */
+const beats = new Map<string, { at: number; ip: string }>(); const playing = () => { const t = Date.now() - 100_000; for (const [k, v] of beats) if (v.at < t) beats.delete(k); return beats.size; }; setInterval(playing, 60_000).unref();
+const beat = (id: string, ip: string, now: number) => { const b = beats.get(id); if (b) { b.at = now; return; } let n = 0; for (const v of beats.values()) if (v.ip === ip) n++; if (n < 30 && beats.size < 20_000) beats.set(id, { at: now, ip }); };
+
 class Fail extends Error { code: number; why: string; constructor(code: number, why: string) { super(why); this.code = code; this.why = why; } }
 const bodyOf = (q: IncomingMessage) => new Promise<string>((ok, no) => { let n = 0; const a: Buffer[] = []; q.on('data', (d: Buffer) => { n += d.length; if (n > 40_000) { no(new Fail(413, 'big')); q.destroy(); } else a.push(d); }); q.on('end', () => ok(Buffer.concat(a).toString('utf8'))); q.on('error', no); });
 /** Potpisan zahtjev: ključ, vrijeme do pet minuta staro i potpis cijelog sadržaja. */
@@ -57,9 +64,10 @@ const handle = async (q: IncomingMessage): Promise<unknown> => {
   const u = new URL(q.url ?? '/', 'http://x'), path = u.pathname.replace(/^\//, ''), now = Date.now(), me = readPublic(u.searchParams.get('me') ?? ''), ip = ipOf(q), use = from(ip);
   if (q.method === 'GET') {
     if (++use.n > READS) throw new Fail(429, 'slow');
-    if (path === 'hello') return { game: 'keramichar', v: 1, now, week: weekOf(now), task: taskOf(now), ends: weekEnds(now), live: room.list(null).length, gold: gold() };
+    if (path === 'hello') return { game: 'keramichar', v: 1, now, week: weekOf(now), task: taskOf(now), ends: weekEnds(now), live: room.list(null).length, playing: playing(), gold: gold() };
     if (path === 'top') { const w = u.searchParams.get('by') === 'week' ? weekOf(now) : null, b = soon(`top ${w} ${me}`, () => db.board(w, me)); return { ...b, rows: b.rows.map(dress) }; }
-    if (path === 'live') return { rows: room.list(gold()) };
+    if (path === 'live') return { rows: room.list(gold()), playing: playing() };
+    if (path === 'pulse') { const id = u.searchParams.get('id') ?? ''; if (!/^[\w-]{12,24}$/.test(id)) throw new Fail(400, 'bad'); beat(id, ip, now); return { playing: playing() }; }
     if (path.startsWith('player/')) { const id = readPublic(decodeURIComponent(path.slice(7))), p = id && soon(`p ${id}`, () => db.profile(id)); if (!p) throw new Fail(404, 'none'); return { gold: false, live: false, ...dress(p) }; }
     if (path.startsWith('job/')) { const c = path.slice(4).toUpperCase(), j = /^[0-9A-Z]{8}$/.test(c) ? db.job(c) : null; if (!j) throw new Fail(404, 'none'); return dress(j); }
     throw new Fail(404, 'none');
@@ -76,7 +84,7 @@ const handle = async (q: IncomingMessage): Promise<unknown> => {
     return { code: r.code, points: r.points, week: !!r.week, all: db.board(null, c.id, 0).me, ...(r.week ? { now: db.board(r.week, c.id, 0).me } : {}) };
   }
   if (path === 'forget') { const c = await caller(q, path); room.stop(c.id); db.forget(c.id); cache.clear(); return { ok: true }; }
-  if (path === 'report') { const b = JSON.parse(await bodyOf(q)) as { id?: string }, id = readPublic(String(b?.id ?? '')); if (id && db.player(id)) db.report(id, ip, now); return { ok: true }; }
+  if (path === 'report') { const b = JSON.parse(await bodyOf(q)) as { id?: string }, id = readPublic(String(b?.id ?? '')); if (id && db.player(id)) db.report(id, mark(id, ip), now); return { ok: true }; }
   throw new Fail(404, 'none');
 };
 const answer = (r: ServerResponse, status: number, o: unknown) => { if (r.headersSent || r.destroyed) return; const b = Buffer.from(JSON.stringify(o)); r.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': b.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); r.end(b); };

@@ -620,6 +620,10 @@ async function main() {
     v1.set(p.x, p.y + 0.12, p.z).project(cam); const s = sound.radioState, st = STATIONS[settings.station], name = st.name || t('w.radio');
     ui.radioMenu({ volume: settings.volume, x: (v1.x + 1) / 2 * innerWidth, y: (1 - v1.y) / 2 * innerHeight, on: settings.radio, name, sub: !settings.radio ? t('s.off') : settings.station !== 'game' && s.lost ? t('s.lost') : settings.station !== 'game' && !s.playing ? t('s.tuning') : st.place || t('s.offline') });
   };
+  ui.consent = { get: () => settings.consent, set: v => {
+    // bez pristanka radio svira glazbu iz igre; stanicu tada pali samo igrač
+    const first = !settings.consent; settings.consent = v; if (v === 'min') settings.station = 'game'; else { if (!first && settings.station === 'game') settings.station = 'max'; void countVisit(() => ui.setCount(visits())); } settingsChanged(); sound.allow = true;
+  } };
   sound.onLost = () => { ui.sms(t('sms.noRadio')); smsAt = now + 20; };
   ui.onTop.calc = () => ui.calculator(); ui.onTop.settings = () => ui.settings(settings, canSave, settingsChanged, () => { void remove('game'); saved = undefined; best = jobs = 0; fresh(); phase = 'title'; ui.setCount(visits()); ui.showTitle(false, title); }, phase === 'title' ? null : () => ui.modes(m => { fresh(); setJob(career(m)); stand('work'); ui.showHud(); go('spread'); intro(); save(); }));
   onLang(() => { redrawLabels(); ui.refreshTitle(); if (phase === 'spread' || phase === 'place' || phase === 'bed') { const s = ui.root.querySelector('.slider.tool span'); if (s) s.textContent = t(phase === 'spread' ? 'g.angle' : 'g.rot'); } });
@@ -638,7 +642,10 @@ async function main() {
     },
   };
   // ---- drugi ljudi: ljestvica, tjedni zadatak, izazovi i gledanje uživo ----
-  const net = new Online(), people = new People(ui, net, canvas, { play: (n, extra) => ui.modes(m => { title.begin(m, true, n); Object.assign(job, extra); save(); }), ding: () => { sound.ding(); smsAt = Math.max(smsAt, now + 12); }, calm: () => { save(); } });
+  /** Što majstor stvarno čuje s radija; gledatelji slušaju isto. */
+  const heard = () => { const r = sound.radioState; return !settings.sound || !r.on ? '' : r.lost ? 'game' : r.station; };
+  const net = new Online(), people = new People(ui, net, canvas, { play: (n, extra) => ui.modes(m => { title.begin(m, true, n); Object.assign(job, extra); save(); }), ding: () => { sound.ding(); smsAt = Math.max(smsAt, now + 12); }, calm: () => { save(); },
+    hear: o => sound.hear(o), mayHear: () => settings.consent === 'all' && settings.sound, playing: () => phase !== 'title' && !document.hidden && !ui.covered });
   net.on(() => { ui.people = net.up ? { board: () => people.board(), master: () => people.master(), label: () => net.hello?.live ? t('net.boardLive', { n: net.hello.live }) : t('net.board') } : null; ui.refreshTitle(); if (net.up && net.hello?.gold && net.hello.gold === net.id && !golden) { golden = true; gild(); } });
   let messV = 0, messAt = 0; const messNow = () => { if (now > messAt) { messV = adhesive.mess(); messAt = now + 0.35; } return messV; };
   /** Pogled prati ono što ruke rade, a tijelo se okrene samo djelomično. */
@@ -1965,10 +1972,12 @@ async function main() {
     // autofokus prati ruku
     const fp = phase === 'title' ? film.act === 'spread' ? hit.set(1.0, 0, Math.max(0.6, hp.z - 0.06)) : film.act === 'saw' ? hit.set(1.16, 0.05, clamp(hp.z - 0.02, 2.4, 2.7)) : hit.set(0.36, 0.13, 1.2) : isShot(phase) ? hit.copy(shots[phase].l) : tool ? hit.copy(hp) : null;
     if (fp) { cam.getWorldDirection(v2); let fd = v1.copy(fp).sub(cam.position).dot(v2); const seen = fd > 0.12 && v1.lengthSq() < fd * fd * 2.2; if (!seen) fd = v2.y < -0.05 ? Math.min(2.4, cam.position.y / -v2.y) : 1.6; /* ruka izvan kadra: izoštri ono što se gleda */ /* kad se gleda kroz prozor, oštro je dvorište, a okvir je mekan */ const wq = (WINDOW.frameX - cam.position.x) / Math.min(-1e-3, v2.x), wy4 = cam.position.y + v2.y * wq, wz4 = cam.position.z + v2.z * wq; outside += ((!seen && !rest && v2.x < -0.3 && wy4 > WINDOW.y0 - 0.12 && wy4 < WINDOW.y1 + 0.2 && wz4 > WINDOW.z0 - 0.15 && wz4 < WINDOW.z1 + 0.15 ? 1 : 0) - outside) * damp(3); fd += (5.2 - fd) * outside; fd = Math.max(0.15, fd); post.focus += (fd - post.focus) * damp(5); } post.aperture = ca + (0.011 - ca) * outside; dm.uniforms.uT.value = now;
-    post.render(scene, cam, now); if (people.cast.on) { people.cast.setScene({ n: Math.min(wanted, nth()), of: wanted, mode: job.mode, say: phase }); if (phase !== 'title') people.cast.frame(performance.now()); }
+    post.render(scene, cam, now); if (people.cast.on) { people.cast.setScene({ n: Math.min(wanted, nth()), of: wanted, mode: job.mode, say: phase, radio: heard(), vol: settings.volume }); if (phase !== 'title') people.cast.frame(performance.now()); }
   };
+  resting = () => !!document.querySelector('#boot') || phase === 'title' && !ui.open && !people.cast.on;
   adhesive.clear(); prev.copy(from); hp.copy(from); canSave = await write('settings', settings);
-  ui.showTitle(!!saved, title); void countVisit(() => ui.setCount(visits()));
+  ui.showTitle(!!saved, title); sound.allow = !!settings.consent; if (settings.consent === 'all') void countVisit(() => ui.setCount(visits()));
+  const chosen = settings.consent ? Promise.resolve() : ui.ask(l => { settings.lang = l; setLang(l); settingsChanged(); });
   // teksture su se dotad prevele u pozadini
   ui.progress(0.24, 'load.tex'); await compiled(renderer, k => ui.progress(0.24 + 0.24 * k)); await forge.finish(k => { ui.progress(0.48 + 0.07 * k); return paint(); });
   // odrazi: prostorija snimljena sa svojim vlastitim svjetlom, bez alata i igrača. Prazna snimka na početku daje materijalima konačan oblik, pa se prevode samo jednom.
@@ -1980,16 +1989,17 @@ async function main() {
   const unlit = scene.children.filter(o => o.visible && !shell.has(o)); for (const o of unlit) o.visible = false; const tileWas = tileMesh.visible; tileMesh.visible = false;
   for (let i = 0; i < 2; i++) { cube.update(renderer, scene); scene.environment = pm.fromCubemap(cubeRT.texture).texture; ui.progress(0.92 + 0.03 * i); await paint(); }
   for (const o of unlit) o.visible = true; tileMesh.visible = tileWas; pm.dispose(); cubeRT.dispose();
-  frame(performance.now(), true); ui.progress(1); await paint(); ui.loaded(); void net.start().then(() => people.arrive());
+  frame(performance.now(), true); ui.progress(1); await paint(); ui.loaded(); void Promise.all([net.start(), chosen]).then(() => people.arrive());
   let auto = true; const loop = (ms: number) => { if (auto && !ui.covered) frame(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 
   if (import.meta.env.DEV) Object.assign(window, { K: { net, people, film, FILM, filmCut, tryWipe: () => { startHelp(); if (help) help.run = wipeUp(); }, rez, startSaw, get saw() { return saw; }, get sawn() { return sawn; }, get hits() { return hits; }, set laid(v: boolean) { laid = v; }, get kneadOn() { return kneadOn; }, needCut, startHelp, stopHelp, get help() { return help; }, get info() { return info; }, skip, breakTile, tileNow: tile, startDump, pickAll: () => { for (const q of pick?.parts ?? []) if (pick!.cur?.m !== q.m && !pick!.queue.includes(q.m)) pick!.queue.push(q.m); }, get pickOn() { return !!pick; }, get dump() { return dump; }, heapAt, tipped, hv, get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, readLevel, setLevel, homed, get park() { return park; }, get dropT() { return dropT; }, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, bar, things, startCarry, hitThing, landing, placeThings, gemGo, get gem() { return gem; }, food, rag, ragT, takeRag, layRag, startDouse, other, get fish() { return fish; }, startFish, fishWash, fishPut, inBed, overLoose, loose, bathe, get grime() { return grime; }, set grime(v: number) { grime = v; }, solids, flat, get lay() { return lay; }, get douse() { return douse; }, get wiper() { return sponge === ragT ? 'krpa' : 'spužva'; }, skinNow: () => skin, eatGo, endEat, get eat() { return eat; }, get burps() { return burps; }, get carry() { return carry; }, clips, old, takeTile, startNip, kickNext, kicks, get nip() { return nip; }, get promil() { return promil; }, set promil(v: number) { promil = v; }, hook, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
     /** Za testiranje: ručno odvrti n kadrova. */ run(n: number, dt = 16.7) { auto = false; for (let i = 0; i < n; i++) frame(last + dt, true); }, set auto(v: boolean) { auto = v; last = performance.now(); } } });
 }
-/** Preglednik zna danima držati staru stranicu. Dok se igra učitava, pita server za najnoviju i, ako je izašla nova verzija, jednom se osvježi. */
+/** Preglednik zna danima držati staru stranicu. Dok se igra učitava, i kad se igrač vrati na otvorenu početnu, pita server za najnoviju i, ako je izašla nova verzija, jednom se osvježi. Usred posla nikad. */
+let resting = () => !!document.querySelector('#boot'), checked = Date.now();
 const newest = async () => {
   const mine = import.meta.url.split('/').pop()!.split('?')[0], now = (await (await fetch(location.href.split('#')[0], { cache: 'reload' })).text()).match(/assets\/(index-[\w-]+\.js)/)?.[1];
-  if (now && now !== mine && document.querySelector('#boot') && sessionStorage.getItem('nova') !== now) { sessionStorage.setItem('nova', now); location.reload(); }
+  if (now && now !== mine && resting() && sessionStorage.getItem('nova') !== now) { sessionStorage.setItem('nova', now); location.reload(); }
 };
-if (import.meta.env.PROD) void newest().catch(() => {});
+if (import.meta.env.PROD) { void newest().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - checked < 6e5) return; checked = Date.now(); void newest().catch(() => {}); }); }
 main().catch(e => { console.error(e); bootFail(t('load.err')); });

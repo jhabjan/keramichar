@@ -67,4 +67,5 @@ export interface Row { id: string; name: string; guest: boolean; code: string; p
 export interface Board { rows: Row[]; total: number; me?: { rank: number; points: number } }
 export interface Profile { id: string; name: string; guest: boolean; since: number; jobs: number; tiles: number; sum: number; best: Row | null; rank: number; gold: boolean; live: boolean; last: Row[] }
 export interface Live { id: string; name: string; tiles: number; of: number; mode: Mode; viewers: number; since: number; gold?: boolean }
-export interface Scene { n: number; of: number; mode: Mode; say: string }
+/** `radio` je stanica koju majstor čuje (prazno ako radio šuti), da je gledatelj pusti kod sebe. */
+export interface Scene { n: number; of: number; mode: Mode; say: string; radio: string; vol: number }

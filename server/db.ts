@@ -14,7 +14,9 @@ export class Db {
       CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, guest INTEGER NOT NULL, born INTEGER NOT NULL, seen INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0) STRICT;
       CREATE TABLE IF NOT EXISTS jobs(code TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, player TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, at INTEGER NOT NULL, mode TEXT NOT NULL, tiles INTEGER NOT NULL, points INTEGER NOT NULL, stars INTEGER NOT NULL, secs INTEGER NOT NULL, week TEXT, data TEXT NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS jobs_player ON jobs(player, points); CREATE INDEX IF NOT EXISTS jobs_week ON jobs(week, points);
-      CREATE TABLE IF NOT EXISTS reports(id TEXT NOT NULL, ip TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, ip)) STRICT;`);
+      CREATE TABLE IF NOT EXISTS reports(id TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, mark)) STRICT;`);
+    // prva verzija je uz prijavu pamtila IP adresu: zamijeni je slučajnim znakom
+    if ((this.d.prepare('PRAGMA table_info(reports)').all() as { name: string }[]).some(c => c.name === 'ip')) this.d.exec('ALTER TABLE reports RENAME COLUMN ip TO mark; UPDATE reports SET mark=lower(hex(randomblob(16)))');
   }
   close() { this.d.close(); }
   /** Cijela kopija baze u jednoj datoteci, i dok igrači igraju. */
@@ -44,7 +46,10 @@ export class Db {
     const q = (o: string, n: number) => (this.d.prepare(`SELECT ${COLS}, j.points FROM jobs j JOIN players p ON p.id=j.player WHERE p.id=? ORDER BY ${o} LIMIT ${n}`).all(id) as unknown as Raw[]).map(row);
     return { id, name: p.name, guest: !!p.guest, since: p.born, jobs: s.n, tiles: s.t, sum: s.s, best: q('j.points DESC, j.secs', 1)[0] ?? null, rank: this.board(null, id, 0).me?.rank ?? 0, last: q('j.at DESC', 5) };
   }
-  report(id: string, ip: string, now: number) { this.d.prepare('INSERT OR IGNORE INTO reports VALUES(?,?,?)').run(id, ip, now); }
+  /** `mark` je otisak adrese, da ista osoba istog majstora ne prijavi dvaput. */
+  report(id: string, mark: string, now: number) { this.d.prepare('INSERT OR IGNORE INTO reports VALUES(?,?,?)').run(id, mark, now); }
+  /** Stare prijave se brišu. */
+  tidy(before: number) { this.d.prepare('DELETE FROM reports WHERE at<?').run(before); }
   // ---- za održavanje (server/admin.ts) ----
   reports() { return this.d.prepare('SELECT r.id, p.name, COUNT(*) n, p.banned FROM reports r JOIN players p ON p.id=r.id GROUP BY r.id ORDER BY n DESC LIMIT 50').all(); }
   find(q: string) { return this.d.prepare("SELECT id, name, guest, banned, datetime(born/1000,'unixepoch') born FROM players WHERE id=? OR name LIKE ? LIMIT 50").all(q.toUpperCase(), `%${q}%`); }

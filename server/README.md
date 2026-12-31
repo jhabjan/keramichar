@@ -38,4 +38,8 @@ Riječi koje ne smiju u imena i poruke su u `zabranjeno.txt`; nakon promjene pon
 
 Privatni ID je ključ Ed25519 koji nastaje u pregledniku i nikad ga ne napušta. Javni ID je skraćeni sažetak javnog ključa. Svaki upis nosi potpis, vrijeme i sažetak sadržaja, a server provjeri potpis. Nema e-maila, lozinki ni kolačića.
 
+## Što se sprema
+
+Ime, javni ID, javni ključ i predani poslovi. Uz prijavu imena sprema se samo otisak IP adrese (HMAC s tajnom iz `otisak.key`), najdulje 90 dana. IP adrese inače piše nginx u svoj dnevnik. Slika uživo i poruke se ne spremaju. Ako ovo promijeniš, promijeni i `src/i18n/rules.hr.ts` i `rules.en.ts`.
+
 Bodove računa server iz izmjerenih vrijednosti i odbija nemoguće poslove. Igra se ipak vrti u pregledniku, pa uporan varalica može poslati izmišljene mjere: ljestvica je za hvalisanje, ne za novčane nagrade.
