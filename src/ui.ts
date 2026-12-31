@@ -6,6 +6,7 @@ import { calculate, isSliver } from './quantities.ts';
 import type { JobInput } from './quantities.ts';
 import type { Settings } from './save.ts';
 import { ROOM, checkOrder, storeOrder } from './modes.ts';
+import { WRIST } from './layout.ts';
 import type { Mode, Order } from './modes.ts';
 
 type Child = Node | string | null | false;
@@ -150,7 +151,7 @@ export class UI {
     if (!this.rm) { this.rm = el('div', { class: 'rmenu off', role: 'group', onpointerenter: () => { this.onMenu = true; }, onpointerleave: () => { this.onMenu = false; } }); this.rm.addEventListener('wheel', e => { e.preventDefault(); this.onRadio((e.deltaY || e.deltaX) < 0 ? 'up' : 'down'); }, { passive: false }); this.hud.append(this.rm); }
     const key = JSON.stringify([o.on, o.name, o.sub, Math.round(o.volume * 10), current()]); if (key !== this.rmKey) {
       this.rmKey = key; const v = Math.round(o.volume * 10), b = (w: 'power' | 'next' | 'prev' | 'up' | 'down', label: string, icon: string) => { const q = el('button', { class: w === 'power' && o.on ? 'main' : '', 'aria-label': label, title: label, onclick: () => this.onRadio(w), disabled: w !== 'power' && !o.on || w === 'up' && v >= 10 || w === 'down' && v <= 0 }); q.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`; return q; };
-      const had = (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'); this.rm.replaceChildren(b('power', t(o.on ? 's.turnOff' : 's.turnOn'), '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'), b('prev', t('s.prev'), '<path d="M15 5l-7 7 7 7"/>'), el('div', { class: 'now' }, el('b', {}, o.name), el('small', {}, o.sub)), b('next', t('s.next'), '<path d="M9 5l7 7-7 7"/>'), el('div', { class: 'vol' }, b('down', t('s.quieter'), '<path d="M5 12h14"/>'), el('div', { class: 'bars', role: 'img', 'aria-label': `${t('s.volume')} ${v * 10} %` }, ...Array.from({ length: 10 }, (_, i) => el('i', { class: i < v ? 'on' : '', style: `--n:${i}` }))), b('up', t('s.louder'), '<path d="M5 12h14M12 5v14"/>'))); if (had) for (const q of this.rm.querySelectorAll('button')) if (q.getAttribute('aria-label') === had) q.focus({ preventScroll: true });
+      const had = (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'); this.rm.replaceChildren(b('power', t(o.on ? 's.turnOff' : 's.turnOn'), '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>'), el('div', { class: 'now' }, el('b', {}, o.name), el('small', {}, o.sub)), b('prev', t('s.prev'), '<path d="M15 5l-7 7 7 7"/>'), b('next', t('s.next'), '<path d="M9 5l7 7-7 7"/>'), el('div', { class: 'vol' }, b('down', t('s.quieter'), '<path d="M5 12h14"/>'), el('div', { class: 'bars', role: 'img', 'aria-label': `${t('s.volume')} ${v * 10} %` }, ...Array.from({ length: 10 }, (_, i) => el('i', { class: i < v ? 'on' : '', style: `--n:${i}` }))), b('up', t('s.louder'), '<path d="M5 12h14M12 5v14"/>'))); if (had) for (const q of this.rm.querySelectorAll('button')) if (q.getAttribute('aria-label') === had) q.focus({ preventScroll: true });
     }
     this.rm.classList.remove('off'); const w = this.rm.offsetWidth / 2 + 10, h = this.rm.offsetHeight; this.rm.style.transform = `translate(${Math.round(Math.max(w, Math.min(innerWidth - w, o.x)))}px,${Math.round(Math.max(72 + h, Math.min(innerHeight - 20, o.y)))}px) translate(-50%,-100%)`;
   }
@@ -167,7 +168,7 @@ export class UI {
     b.addEventListener('click', e => { if (e.detail === 0) this.onWrist.auto(); }); /* tipkovnica i čitači ekrana */
     return b;
   }
-  private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: -100, max: 100, step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
+  private wEl = el('div', { class: 'slider wrist', hidden: true }); private wIn = el('input', { type: 'range', min: WRIST[0], max: WRIST[1], step: 1 }); private wOut = el('output'); private wAuto = el('button', { class: 'auto', onclick: () => this.onWrist.auto() }); private wKey = ''; private wLang = '';
   wrist(o: { v: number; hand: boolean; knob: boolean; tile?: boolean } | null) {
     this.wEl.hidden = !o || o.knob; this.knob.hidden = !o?.knob; if (!o) return;
     if (o.knob) {
@@ -179,7 +180,7 @@ export class UI {
       this.wIn.oninput = () => { this.wKey = ''; this.onWrist.set(+this.wIn.value); }; if (!this.wEl.parentElement) this.slider.before(this.wEl);
     }
     /* u načinu Auto broja nema i klizač miruje na sredini, da se ništa ne mijenja samo od sebe */
-    const v = o.hand ? o.v : 0, key = `${v} ${o.hand}`; if (key === this.wKey) return; this.wKey = key; this.wIn.value = String(v); this.wOut.value = o.hand ? `${v}°` : '–'; this.wIn.style.setProperty('--p', String((v + 100) / 200)); this.wEl.classList.toggle('free', !o.hand); this.wAuto.textContent = (o.hand ? '' : '✓ ') + t('btn.auto'); this.wAuto.classList.toggle('main', !o.hand); this.wAuto.setAttribute('aria-pressed', String(!o.hand));
+    const v = o.hand ? o.v : 0, key = `${v} ${o.hand}`; if (key === this.wKey) return; this.wKey = key; this.wIn.value = String(v); this.wOut.value = o.hand ? `${v}°` : '–'; this.wIn.style.setProperty('--p', String((v - WRIST[0]) / (WRIST[1] - WRIST[0]))); this.wEl.classList.toggle('free', !o.hand); this.wAuto.textContent = (o.hand ? '' : '✓ ') + t('btn.auto'); this.wAuto.classList.toggle('main', !o.hand); this.wAuto.setAttribute('aria-pressed', String(!o.hand));
   }
   showSlider(v: boolean) { this.slider.classList.toggle('gone', !v); }
   power(x: number, y: number, p: number) { this.powerEl.hidden = p <= 0.02; this.powerEl.style.cssText = `left:${x}px;top:${y}px;--p:${p};--c:${p > 0.82 ? '#d2371b' : '#e0a70e'}`; }

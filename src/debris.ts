@@ -5,7 +5,7 @@ import { Mud } from './fish.ts';
 export type P2 = [number, number];
 /** Izgled ploče: lice, jezgra (rubovi loma) i, po želji, slika na licu u mjeri cijele stijenke. */
 export interface Look { skin: THREE.Material; core: THREE.Material; face?: { mat: THREE.Material; w: number; h: number } }
-export interface Bit { /** u ruci je */ held?: boolean; mud?: Mud; o: THREE.Object3D; hx: number; hy: number; hz: number; v: THREE.Vector3; w: THREE.Vector3; lift: number; still: number; poly?: P2[]; at?: P2; depth: number; look?: Look; squash: number }
+export interface Bit { /** u ruci je */ held?: boolean; mud?: Mud; o: THREE.Object3D; hx: number; hy: number; hz: number; v: THREE.Vector3; w: THREE.Vector3; lift: number; still: number; poly?: P2[]; at?: P2; depth: number; look?: Look; squash: number; /** koliko dugo već dira podlogu otkad ga je nešto gurnulo */ calm?: number; /** gdje je bio kad se zadnji put stvarno pomaknuo */ mark?: { p: THREE.Vector3; q: THREE.Quaternion } }
 const MOST = 170, MAXC = 1400, TINY = 2.4e-5, size = (p: P2[]) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 
 /** Konveksni lom: mnogokut se redom lomi po slučajnim crtama, gušće oko mjesta udarca. */
@@ -44,7 +44,7 @@ export class Debris {
   /** Položaj komada za spremanje, ili prazno ako ga više nema. */
   pose(o: THREE.Object3D) { return this.bits.some(b => b.o === o) ? [...o.position.toArray(), ...o.quaternion.toArray()].map(v => +v.toFixed(4)) : []; }
   /** Podloga ili kanta se pomaknula: komadi do `d` od točke ponovno padaju. */
-  wake(x: number, z: number, d: number) { for (const b of this.bits) if (Math.hypot(b.o.position.x - x, b.o.position.z - z) < d) b.still = 0; }
+  wake(x: number, z: number, d: number) { for (const b of this.bits) if (Math.hypot(b.o.position.x - x, b.o.position.z - z) < d) b.still = b.calm = 0; }
   /** Makni komade za koje vrijedi `f`. */
   drop(f: (x: number, z: number) => boolean) { this.bits = this.bits.filter(b => { if (!f(b.o.position.x, b.o.position.z)) return true; b.o.traverse(o => (o as THREE.Mesh).geometry?.dispose()); b.o.removeFromParent(); return false; }); }
   /** Dodaj gotov predmet s poluosima `half`. */
@@ -84,7 +84,7 @@ export class Debris {
         const X = cx + ux * u1 + nx * v1, Z = cz + uz * u1 + nz * v1; if (stop(X, Z, Math.max(b.hx, b.hz) * 0.6) && !(stop(p.x, p.z, Math.max(b.hx, b.hz) * 0.6) && (X - p.x) * (1.2 - p.x) + (Z - p.z) * (1 - p.z) > 0)) { out.jam = Math.max(out.jam, p.y + 0.012); break; }
         p.x = X; p.z = Z; got.add(b);
       }
-      if (!got.has(b)) continue; out.n++; b.still = 0; const q = Math.min(1, 1.1 / Math.max(0.01, dist / dt)); b.v.x = dx / dt * q * 0.9; b.v.z = dz / dt * q * 0.9; this.u.set(b.hx >= b.hz && b.hx >= b.hy ? 1 : 0, b.hy > b.hx && b.hy > b.hz ? 1 : 0, b.hz > b.hx && b.hz >= b.hy ? 1 : 0).applyQuaternion(b.o.quaternion); const { x: lx, z: lz } = this.u; b.w.y = 26 * Math.min(1, dist / dt) * (Math.sign(lx * ux + lz * uz) || 1) * (lz * ux - lx * uz); /* komad se poravna s oštricom */ const g = this.soft(p.x, p.z); if (g > 0.0012) this.soil(b, Math.min(1, (b.mud?.amount ?? 0.2) + dist * 6));
+      if (!got.has(b)) continue; out.n++; b.still = b.calm = 0; const q = Math.min(1, 1.1 / Math.max(0.01, dist / dt)); b.v.x = dx / dt * q * 0.9; b.v.z = dz / dt * q * 0.9; this.u.set(b.hx >= b.hz && b.hx >= b.hy ? 1 : 0, b.hy > b.hx && b.hy > b.hz ? 1 : 0, b.hz > b.hx && b.hz >= b.hy ? 1 : 0).applyQuaternion(b.o.quaternion); const { x: lx, z: lz } = this.u; b.w.y = 26 * Math.min(1, dist / dt) * (Math.sign(lx * ux + lz * uz) || 1) * (lz * ux - lx * uz); /* komad se poravna s oštricom */ const g = this.soft(p.x, p.z); if (g > 0.0012) this.soil(b, Math.min(1, (b.mud?.amount ?? 0.2) + dist * 6));
     }
     // dva komada pred oštricom ne mogu biti na istom mjestu
     const A = [...got]; for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i].o.position, c = A[j].o.position, du = (c.x - a.x) * ux + (c.z - a.z) * uz, need = (this.wide(A[i], ux, uz) + this.wide(A[j], ux, uz)) * 0.8, k = need - Math.abs(du); if (k <= 0) continue; const e = (Math.sign(du) || 1) * Math.min(k / 2, 0.004); a.x -= ux * e; a.z -= uz * e; c.x += ux * e; c.z += uz * e; }
@@ -111,7 +111,7 @@ export class Debris {
     for (const { b } of under) { const area = b.poly ? size(b.poly) : 4 * b.hx * b.hz; if (power < 0.16 + 0.22 * Math.min(1, Math.sqrt(area / 0.004)) * (b.squash ? 0.7 : 1)) { this.toss(b, x, z, power * 0.4); continue; } this.crush(b, power, x, z); broke++; }
     for (const { b, d } of near) if (this.bits.includes(b) && !under.some(q => q.b === b)) this.toss(b, x, z, power * 0.55 * (1 - d / 0.1)); return { on: true, broke };
   }
-  private toss(b: Bit, x: number, z: number, p: number) { const v = this.n.set(b.o.position.x - x, 0, b.o.position.z - z); if (v.lengthSq() < 1e-6) v.set(Math.random() - 0.5, 0, Math.random() - 0.5); v.normalize().multiplyScalar(0.35 * p).setY(0.9 * p); b.v.add(v); b.w.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16 * p)); b.still = 0; }
+  private toss(b: Bit, x: number, z: number, p: number) { const v = this.n.set(b.o.position.x - x, 0, b.o.position.z - z); if (v.lengthSq() < 1e-6) v.set(Math.random() - 0.5, 0, Math.random() - 0.5); v.normalize().multiplyScalar(0.35 * p).setY(0.9 * p); b.v.add(v); b.w.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(16 * p)); b.still = b.calm = 0; }
 
   private crush(b: Bit, power: number, x: number, z: number) {
     const { o } = b, q = o.quaternion, rnd = Math.random;
@@ -145,7 +145,7 @@ export class Debris {
     if (this.moving) { let any = false; const { dp, dv } = this; for (let i = 0; i < this.dn; i++) { if (!this.live[i]) continue; const j = i * 3; dv[j + 1] -= 9.81 * dt; for (let k = 0; k < 3; k++) dp[j + k] += dv[j + k] * dt; dp[j] = Math.min(ROOM.w - 0.003, Math.max(0.003, dp[j])); dp[j + 2] = Math.max(0.003, dp[j + 2]); const y = this.ground(dp[j], dp[j + 2]) + this.dr[i] * 0.4; if (dp[j + 1] < y) { dp[j + 1] = y; if (dv[j + 1] > -0.25) this.live[i] = 0; dv[j + 1] *= -0.25; dv[j] *= 0.45; dv[j + 2] *= 0.45; } if (this.live[i]) any = true; this.put(i); } this.dust.instanceMatrix.needsUpdate = true; this.moving = any; }
     if (!this.bits.some(p => p.still < 0.4 && !p.held)) return; const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps, { r, u, n, dq } = this;
     for (const p of this.bits) {
-      if (p.still >= 0.4 || p.held) continue; const { o, v, w } = p, glue = this.soft(o.position.x, o.position.z); const inGlue = glue > 0.0012 && o.position.y - Math.min(p.hx, p.hy, p.hz) < glue + 0.004; if (inGlue) { const k = Math.exp(-dt * 16); v.x *= k; v.z *= k; w.multiplyScalar(k); if (!p.mud || p.mud.amount < 0.42) this.soil(p, Math.min(0.42, (p.mud?.amount ?? 0.12) + dt * 1.6)); } const sink = inGlue ? Math.min(0.004, glue * 0.4) : 0,  I = Math.max(2e-5, (p.hx ** 2 + p.hy ** 2 + p.hz ** 2) * 0.222);
+      if (p.still >= 0.4 || p.held) continue; let touch = false; const { o, v, w } = p, glue = this.soft(o.position.x, o.position.z); const inGlue = glue > 0.0012 && o.position.y - Math.min(p.hx, p.hy, p.hz) < glue + 0.004; if (inGlue) { const k = Math.exp(-dt * 16); v.x *= k; v.z *= k; w.multiplyScalar(k); if (!p.mud || p.mud.amount < 0.42) this.soil(p, Math.min(0.42, (p.mud?.amount ?? 0.12) + dt * 1.6)); } const sink = inGlue ? Math.min(0.004, glue * 0.4) : 0,  I = Math.max(2e-5, (p.hx ** 2 + p.hy ** 2 + p.hz ** 2) * 0.222);
       for (let s = 0; s < steps; s++) {
         v.y -= 9.81 * h; o.position.addScaledVector(v, h); const a = w.length(); if (a > 1e-4) o.quaternion.premultiply(dq.setFromAxisAngle(n.copy(w).divideScalar(a), a * h)); let deep = 0;
         for (let c = 0; c < 8; c++) {
@@ -154,12 +154,14 @@ export class Debris {
           v.y += j; w.x += -r.z * j / I; w.z += r.x * j / I;
           if (slip > 1e-4) { const f = Math.min(0.5 * j, slip / (1 + r.lengthSq() / I)); u.multiplyScalar(-f / slip); v.add(u); w.addScaledVector(n.crossVectors(r, u), 1 / I); }
         }
-        if (deep > 0) { o.position.y += deep * 0.4; w.multiplyScalar(1 - 5 * h); v.x *= 1 - 2 * h; v.z *= 1 - 2 * h; }
+        if (deep > 0) { touch = true; o.position.y += deep * 0.4; w.multiplyScalar(1 - 5 * h); v.x *= 1 - 2 * h; v.z *= 1 - 2 * h; }
         const m = Math.max(p.hx, p.hy, p.hz) * 0.7; if (o.position.x < m) { o.position.x = m; v.x = Math.abs(v.x) * 0.3; } if (o.position.z < m) { o.position.z = m; v.z = Math.abs(v.z) * 0.3; } if (o.position.x > ROOM.w - m) { o.position.x = ROOM.w - m; v.x = -Math.abs(v.x) * 0.3; }
         for (const B of [PROPS.bucket, PROPS.water]) { const bx = o.position.x - B.x, bz = o.position.z - B.z, bd = Math.hypot(bx, bz) || 1e-6, br = B.r + m; if (bd < br && o.position.y < B.h) { o.position.x = B.x + bx / bd * br; o.position.z = B.z + bz / bd * br; const k = (v.x * bx + v.z * bz) / bd; if (k < 0) { v.x -= 1.3 * k * bx / bd; v.z -= 1.3 * k * bz / bd; } } }
         if (w.length() > 60) w.setLength(60);
       }
-      p.still = v.length() < 0.05 && w.length() < 0.9 ? p.still + dt : 0;
+      // kad odskoci prođu, ostatak titranja se priguši; miruje onaj tko se nije maknuo s mjesta, a ne onaj tko slučajno uspori
+      if (touch) { p.calm = (p.calm ?? 0) + dt; const k = Math.exp(-dt * 9 * Math.max(0, p.calm - 0.12)); w.multiplyScalar(k); v.x *= k; v.z *= k; }
+      const M = p.mark ??= { p: o.position.clone(), q: o.quaternion.clone() }; if (M.p.distanceTo(o.position) > 0.0025 || M.q.angleTo(o.quaternion) > 0.07) { M.p.copy(o.position); M.q.copy(o.quaternion); p.still = 0; } else if (touch || p.still > 0) p.still += dt; if (p.still >= 0.4 || (p.calm ?? 0) > 1.4 && touch) { p.still = 1; v.set(0, 0, 0); w.set(0, 0, 0); p.calm = 0; }
     }
   }
 }

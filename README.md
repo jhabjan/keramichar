@@ -27,6 +27,11 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 
 - **„Odustani od radova”**: u Postavkama je sad izlaz na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
 - Postavke se više ne zatvaraju same dok Štef radi umjesto tebe.
+- **Završi ovu fazu**: zapneš li, Štef odradi samo ljepilo, polaganje, poravnavanje ili čišćenje, a ostalo je opet tvoje. „Završi cijelu pločicu” i dalje odradi sve.
+- **Gleter sluša miša**: potez kreće točno gdje klikneš, ide ravno, a rub gotove pločice vodi lim da je ne zamažeš. Crta na podu pokazuje gdje će sjesti.
+- **„Meni izgleda ok, pusti kako je”**: i profesionalac sad može preko crvenog zapisnika. Zvjezdice pamte.
+- **Pokupi sve**: krhotine kupiš komad po komad ili pustiš ruku da ih pokupi redom.
+- Šaka se okreće bez izvrtanja, klinovi se smire kad prestaneš lupati, a gumbi za radio stanice stoje jedan pored drugog.
 
 ### 1.0.3
 
@@ -85,7 +90,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 7. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
 8. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
 
-🆘 **Zapelo je?** Klikni „Završi postavljanje pločice”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
+🆘 **Zapelo je?** Klikni „Završi ovu fazu” ili „Završi cijelu pločicu”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
 
 ### Dvaput mjeri, jednom reži
 
@@ -292,9 +297,9 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 ## In English
 
-A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? “Finish this step” does just the current step, and “Finish the whole tile” picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
-**New in 1.0.4:** “Walk off the job” in Settings takes you back to the start screen with an excuse for the client; your work stays saved.
+**New in 1.0.4:** “Walk off the job” in Settings takes you back to the start screen with an excuse for the client; your work stays saved. Also new: finishing a tile step by step, a much more precise trowel with the mouse, “Looks fine to me, leave it”, and picking up all the shards with one click.
 
 **New in 1.0.3:** a fix for the black screen on Pixel 10 phones, and the game now saves your work and recovers by itself if the graphics driver crashes.
 

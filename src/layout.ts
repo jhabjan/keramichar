@@ -42,6 +42,8 @@ export const laidAt = (x: number, z: number): number => {
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return -1; const i = r * COLS + c;
   return !LAID[i] || x - EDGE_GAP - c * pitch > cellW(c) || z - EDGE_GAP - r * pitch > cellD(r) ? -1 : i;
 };
+/** Koliko se šaka s gleterom okreće ulijevo i udesno, u stupnjevima. */
+export const WRIST: [number, number] = [-120, 60];
 /** Iza praga je hodnik: ondje majstor kleči dok slaže zadnje redove. */
 export const HALL = { z: ROOM.d, end: 3.7, knees: 2.95 };
 
