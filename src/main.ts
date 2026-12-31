@@ -170,7 +170,7 @@ async function main() {
   /** Oko se privikne na dio sobe u koji sunce ne dopire. */
   const dusk = () => { const all = after(), k = clamp((Math.hypot((all ? hp.x : TARGET[0]) - 0.95, ((all ? hp.z : TARGET[1]) - 0.6) * 0.8) - 0.25) / 0.75, 0, 1); return 0.78 + 0.7 * k * k * (3 - 2 * k); };
   /** Gdje majstor kleči: uvijek na još praznom betonu, pa se s redovima povlači unatrag prema hodniku. */
-  const free = (k: 'work' | 'grout') => { const [x, z] = TARGET; return k === 'work' ? { x: clamp(x + 0.075, 0.3, 2.02), z: z + 0.535, h: 0.69, at: [x + 0.016, z - 0.031] } : { x: 0.98, z: z + 0.509, h: 0.86, at: [0.95, z - 0.191] }; };
+  const free = (k: 'work' | 'grout') => { const [x, z] = TARGET; return k === 'work' ? { x: clamp(x + 0.075, 0.3, 2.02), z: z + 0.535, h: 0.69, at: [x + 0.016, z - 0.031] } : { x: 0.9, z: z + 0.4, h: 0.76, at: [0.86, z - 0.16] }; };
   const stayOut = () => {
     if (saw) return;
     for (const [o, r] of [[PROPS.bucket, 0.36], [PROPS.water, 0.32], [PROPS.pot, pot.group.visible ? 0.33 : 0], [PROPS.stack, 0.4], [PROPS.bag, 0.4]] as const) { const dx = body.x - o.x, dz = body.z - o.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { body.x = o.x + dx / d * r; body.z = o.z + dz / d * r; } }
@@ -525,7 +525,7 @@ async function main() {
     if (phase === 'place' && dropT < 0) {
       if (ptr.touch) { aimP.x = tile.x; aimP.z = tile.z; } held.copy(aimP); if (ptr.touch) { onTile = grabTile(); keepTile(); /* prst vuče od bilo kuda, pa ne mora zaklanjati pločicu */ } else if (park && !grabTile()) { park = false; off.set(0, 0, 0); ptr.down = false; setPos(); return; } else onTile = true;
     }
-    setPos(); if (ptr.touch) { hp.x = aimP.x; hp.z = aimP.z; if (phase === 'bed' && !wiping && radio.under(hp.x, hp.z, 0.03)) hp.y = Math.max(hp.y, radio.top + 0.03); /* čekić dođe odozgo, a ne kroz kućište */ prev.copy(hp); }
+    setPos(); miss = phase !== 'place' && !within(aimP.x, aimP.z); if (miss) tooFar(); else nearNow(); if (!miss && ptr.touch) { hp.x = aimP.x; hp.z = aimP.z; if (phase === 'bed' && !wiping && radio.under(hp.x, hp.z, 0.03)) hp.y = Math.max(hp.y, radio.top + 0.03); /* čekić dođe odozgo, a ne kroz kućište */ prev.copy(hp); }
   });
   canvas.addEventListener('pointermove', e => {
     const a = active.get(e.pointerId), dx = a ? e.clientX - a.x : 0, dy = a ? e.clientY - a.y : 0; if (a) { a.x = e.clientX; a.y = e.clientY; }
@@ -556,7 +556,7 @@ async function main() {
       off.multiplyScalar(Math.exp(-far / 1500));
     }
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.over = true; ptr.touch = e.pointerType === 'touch'; ptr.moved += Math.hypot(dx, dy); setPos();
-    if (phase === 'bed' && ptr.down && !wiping && ptr.moved > 10 && laid && !tileBroken && !clips.tight.length) {
+    if (phase === 'bed' && ptr.down && !miss && !wiping && ptr.moved > 10 && laid && !tileBroken && !clips.tight.length) {
       // sitno guranje: pločica prati ruku u omjeru 1:6
       const k = 0.16 * cam.position.y * 2.2 * Math.tan(cam.fov * REST / 2) / innerHeight, c = Math.cos(body.yaw), s = Math.sin(body.yaw), ex = dx * k, ez = dy * k * 1.3; if (!riding) { tile.x += c * ex + s * ez; tile.z += -s * ex + c * ez; clampTile(); } nudged = true;
     }
@@ -568,12 +568,12 @@ async function main() {
     if (pendT && e.pointerId === pendT.id) {
       const { T, t: t0 } = pendT; pendT = null; if (carry) { carry.done = true; return; } if (calm() && e.type === 'pointerup') { if (eat && !T.gone) { if (T.key === 'beer' && !noBeer()) eatGo('beer'); else if (T.key === 'slices' && bar.slices.left) eatGo('slice'); else if (T.key === 'gablec' && !food.eaten) eatGo('bite'); } return; } if (seen || !working() || busy() || e.type === 'pointercancel') return;
       // čekić u ruci: kratak klik je pauza, a duži je udarac
-      if (tool === hammer && e.timeStamp - t0 > 280) { blow = { T, power: clamp((e.timeStamp - t0) / 900, 0.1, 1), at: now + 0.3 }; return; } if (T.key === 'krpa') { if (rag.burning) startDouse(); else takeRag(); return; } startRest(T.key === 'cigs' ? 'smoke' : T.key === 'btl' ? 'drink' : T.key === 'gablec' || T.key === 'beer' || T.key === 'slices' ? 'food' : 'gem'); if (T.key === 'beer' && !noBeer()) eatGo('beer'); if (T.key === 'slices') eatGo('slice'); return;
+      if (tool === hammer && e.timeStamp - t0 > 280) { if (!within(T.p.x, T.p.z)) { tooFar(); return; } blow = { T, power: clamp((e.timeStamp - t0) / 900, 0.1, 1), at: now + 0.3 }; return; } if (T.key === 'krpa') { if (rag.burning) startDouse(); else takeRag(); return; } startRest(T.key === 'cigs' ? 'smoke' : T.key === 'btl' ? 'drink' : T.key === 'gablec' || T.key === 'beer' || T.key === 'slices' ? 'food' : 'gem'); if (T.key === 'beer' && !noBeer()) eatGo('beer'); if (T.key === 'slices') eatGo('slice'); return;
     }
     if (pendH && e.pointerId === pendH.id) { pendH = null; if (!seen && working() && e.type === 'pointerup') startDump(); return; }
     if (pendF && e.pointerId === pendF.id) { const { b } = pendF; pendF = null; if (!seen && working() && e.type === 'pointerup') startFish(b); return; }
     if (pend && e.pointerId === pend.id) { const { B } = pend; pend = null; if (haul) { haul.done = true; return; } if (seen || !working() || e.type === 'pointercancel') return; if (B === PROPS.water) { if (wiping || phase === 'wash') rinse(); else bathe(); } else if (B === PROPS.pot) dip(); else if (B === PROPS.skip) startDump(); else if (phase === 'spread' && !wiping) scoop(); return; }
-    if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0);
+    if (seen || !ptr.down || e.pointerId !== ptr.id) return; ptr.down = false; ui.power(0, 0, 0); if (miss) { miss = nudged = false; save(); return; }
     if (!working() || e.type === 'pointercancel') { nudged = false; return; }
     if (mix || pick || rest || nip) return; if (phase === 'knock') { const c = clips.near(aimP.x, aimP.z, ptr.touch ? 0.09 : 0.06); if (c) { if (ptr.moved < 24 && !kicks.includes(c)) kicks.push(c); } else if (ptr.moved < 14) strike(clamp((now - ptr.t0) / 0.9, 0.1, 1), hp.x, hp.z); } else if (phase === 'place') {
       // puštanje nikad ne spušta pločicu; za to su gumb, Enter i dvoklik na nju
@@ -1011,7 +1011,7 @@ async function main() {
   /** Klinovi koji su na redu za odbijanje; čekić ih može i samo pomesti u prolazu. */
   const kickStep = (dt: number) => {
     const K = kicks[0]; if (K) { kickT += dt; aimP.x = K.x; aimP.z = K.z; const ok = Math.hypot(hp.x - K.x, hp.z - K.z) < 0.045; if (K.gone || ok || kickT > 6) { kicks.shift(); kickT = 0; if (!K.gone) kick(K, 0.4 + 0.3 * Math.random()); if (!kicks.length) save(); } }
-    else if (phase === 'knock' && ptr.down && !looking && Math.hypot(hv.x, hv.z) > 0.25) { const c = clips.near(hp.x, hp.z, 0.034); if (c) kick(c, clamp(Math.hypot(hv.x, hv.z) * 0.6, 0.3, 1)); }
+    else if (phase === 'knock' && ptr.down && !miss && !looking && Math.hypot(hv.x, hv.z) > 0.25) { const c = clips.near(hp.x, hp.z, 0.034); if (c) kick(c, clamp(Math.hypot(hv.x, hv.z) * 0.6, 0.3, 1)); }
   };
   const kickNext = () => { let best: Clip | null = null, d = 1e9; const L = kicks[kicks.length - 1] ?? hp; for (const c of clips.floor) { const q = Math.hypot(c.x - L.x, c.z - L.z); if (!kicks.includes(c) && q < d) { d = q; best = c; } } if (best) kicks.push(best); };
 
@@ -1736,7 +1736,8 @@ async function main() {
   // ---- pokret ruke ----
   let last = 0;
   /** Koliko se rame može pomaknuti naprijed kad se trup nagne i zakrene. */
-  const LEAN = 0.24, right = new THREE.Vector3(), fwd = new THREE.Vector3(), shoulder = new THREE.Vector3(), base = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  /** Dokle se trup nagne i dokle ruka s njim stigne, od ramena do alata. */
+  const LEAN = 0.28, ARM = 0.92, right = new THREE.Vector3(), fwd = new THREE.Vector3(), shoulder = new THREE.Vector3(), base = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   /** Odloži alat: ruka ode do tijela i vrati se s novim. */
   const stow = () => { hp.copy(base).addScaledVector(right, 0.12).addScaledVector(fwd, 0.1); hp.y = 0.3; hv.set(0, 0, 0); };
   /** Šaka je masa na opruzi mišića: ubrzava, koči i kasni za pogledom. */
@@ -1753,6 +1754,11 @@ async function main() {
   };
   /** Koliko teži ono što je u šaci (kg): pločica je teška, spužva gotovo ništa. */
   const heft = () => carry || gem || eat ? tool === grasp ? 0.8 : tool === hook ? 1.3 : 0.1 : mix ? mix.mode === 'stir' ? 3.4 : 1.4 : tool === sucker ? 3.3 : tool === trowel ? 0.45 + 1.3 * load : tool === hammer ? 0.6 : tool === floatT ? 0.35 + 1.3 * grout.load : tool === sponge ? 0.05 + 0.35 * soak : 0.1;
+  /** Dohvat po podu s mjesta na kojem majstor kleči. Klik ga nikad ne pomiče: hoda se tipkama ili kružićem. */
+  const span = (y = 0) => Math.sqrt(Math.max(0.04, ARM * ARM - (base.y - y) ** 2));
+  const within = (x: number, z: number, more = 0.02) => Math.hypot(x - base.x, z - base.z) <= span(tool === hammer && !radio.broken && radio.under(x, z, 0.03) ? radio.top : 0) + more;
+  /** Klik je pao izvan dohvata: ruka se ispruži, ali alat ne dira ništa dok pokazivač ne dođe u dohvat. */
+  let miss = false; const tooFar = () => { note = { text: 'hint.far', till: now + 4 }; }, nearNow = () => { if (note.text === 'hint.far') note.till = 0; };
   const reach = (to: THREE.Vector3, w0: number, dt: number) => {
     const kg = heft(), w = w0 / (1 + 0.07 * kg), most = 32 / (1 + 0.26 * kg), fast = 2 / (1 + 0.13 * kg); // teže se sporije pokrene, ali i ranije koči
     const n = Math.max(1, Math.ceil(dt / 0.006)), h = dt / n; for (let i = 0; i < n; i++) { v1.copy(to).sub(hp).multiplyScalar(w * w).addScaledVector(hv, -2 * w); if (v1.y > 0) v1.y *= 1 - 0.06 * kg; if (v1.length() > most) v1.setLength(most); hv.addScaledVector(v1, h); if (hv.length() > fast) hv.setLength(fast); hp.addScaledVector(hv, h); }
@@ -1908,23 +1914,23 @@ async function main() {
         // kružić vuče druga ruka: alat ostaje opušten ispred tijela
         else if (walking) { v2.set(body.x, 0, body.z).addScaledVector(fwd, 0.5).addScaledVector(right, 0.1); aimP.lerp(v2, damp(6)); aimP.x = clamp(aimP.x, 0.03, 2.3); aimP.z = clamp(aimP.z, 0.03, HALL.end - 0.2); }
       } if (blow) { aimP.x = blow.T.p.x; aimP.z = blow.T.p.z; if (now > blow.at) { const B = blow; blow = null; if (tool === hammer && !B.T.gone && Math.hypot(hp.x - B.T.p.x, hp.z - B.T.p.z) < 0.3) strike(B.power, B.T.p.x, B.T.p.z); } }
-      kickStep(dt); const led = (tool === trowel || tool === floatT) && !help && scoopT < 0 && !dunk && !lay && !leave && !looking && (ptr.down || path.live), had = path.live;
-      if (led && ptr.down) { if (!path.live || path.id !== ptr.t0) { path.begin(ptr.t0, aimP.x, aimP.z); stroked = false; } else path.add(aimP.x, aimP.z, tool === trowel && settings.assist); }
+      if (miss && (help || !ptr.down || within(aimP.x, aimP.z))) { miss = false; ptr.t0 = now; if (ptr.down) nearNow(); } /* pokazivač je stigao u dohvat: potez kreće odavde */ else if (!miss && !help && ptr.down && !looking && scoopT < 0 && !dunk && (tool === trowel || tool === floatT || tool === sponge) && !within(aimP.x, aimP.z, 0.06)) { miss = true; tooFar(); } /* izašao je iz dohvata: alat ondje stane i digne se */
+      kickStep(dt); const held3 = ptr.down && !miss, led = (tool === trowel || tool === floatT) && !help && scoopT < 0 && !dunk && !lay && !leave && !looking && (held3 || path.live), had = path.live;
+      if (led && held3) { v1.set(aimP.x - base.x, 0, aimP.z - base.z).clampLength(0, span()); const px = base.x + v1.x, pz = base.z + v1.z; if (!path.live || path.id !== ptr.t0) { path.begin(ptr.t0, px, pz); stroked = false; } else path.add(px, pz, tool === trowel && settings.assist); }
       if (!led || !ptr.down && (path.left < 0.004 || now - ptr.t0 > 12)) path.live = false; if (had && !path.live && phase === 'spread' && !ptr.down) { coverage(); save(); }
-      const press = (ptr.down && !looking) || kicks.length > 0 || path.live; goal.copy(aimP); if (path.live) { if (path.seated) path.step(dt); goal.x = path.x; goal.z = path.z; } if (tool === trowel && !help && scoopT < 0 && settings.assist) edgeGuide(goal); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
+      const press = (held3 && !looking) || kicks.length > 0 || path.live; goal.copy(aimP); if (path.live) { if (path.seated) path.step(dt); goal.x = path.x; goal.z = path.z; } if (tool === trowel && !help && scoopT < 0 && settings.assist) edgeGuide(goal); const cl = clumsy(job); if (cl && tool !== sucker) { goal.x += 0.0032 * cl * (Math.sin(now * 2.1) + 0.6 * Math.sin(now * 3.7 + 1)); goal.z += 0.0032 * cl * (Math.sin(now * 1.8 + 2) + 0.6 * Math.sin(now * 4.1)); }
       // dokle čovjek može dohvatiti s nagnutim trupom
-      v1.set(goal.x - base.x, 0, goal.z - base.z); const onRadio = tool === hammer && !radio.broken && radio.under(aimP.x, aimP.z, 0.03) /* čekić cilja radio: ruka ide na njega odozgo, a do vrha dosegne dalje nego do poda */, far = Math.sqrt(Math.max(0.04, 0.88 * 0.88 - (base.y - (onRadio ? radio.top : 0)) ** 2));
-      // predaleko: priđi na koljenima, pa tek onda posegni
+      v1.set(goal.x - base.x, 0, goal.z - base.z); const onRadio = tool === hammer && !radio.broken && radio.under(aimP.x, aimP.z, 0.03) /* čekić cilja radio: ruka ide na njega odozgo, a do vrha dosegne dalje nego do poda */, far = span(onRadio ? radio.top : 0);
+      // igrač se sam pomiče samo tipkama i kružićem; za rukom prilazi jedino majstor kad radi umjesto njega
       const lack = v1.length() - far * 0.9; let over = 0; push.set(0, 0, 0); pull.copy(drift);
-      if (walking || looking || keys.size) { drift.set(0, 0, 0); pull.set(0, 0, 0); follow.set(0, 0, 0); } else if (scoopT < 0 && !dunk && !back) {
-        // dok držiš klik tijelo ide za rukom u oba smjera; bez klika se samo vraća, nikad ne ide naprijed
+      if (!help || walking || looking || keys.size) { drift.set(0, 0, 0); pull.set(0, 0, 0); follow.set(0, 0, 0); } else if (scoopT < 0 && !dunk && !back) {
+        // dok radi, tijelo ide za rukom u oba smjera
         // uz zid cilj više ne bježi s kamerom, pa tijelo priđe do kraja, dok ruka stvarno ne dohvati
         const ex = clamp((0.16 - Math.min(aimP.x, 2.33 - aimP.x)) / 0.06, 0, 1), ez = clamp((0.16 - aimP.z) / 0.06, 0, 1), wx = Math.max(ex, ez * 0.75), wz = Math.max(ez, ex * 0.75);
         if (press) { pull.copy(v1).setLength(Math.max(0, lack)); if (lack > -0.02) { pull.x += drift.x * wx; pull.z += drift.z * wz; } }
-        else if (ptr.over && !ptr.touch) pull.multiplyScalar(clamp((lack + Math.hypot(drift.x * wx, drift.z * wz)) / Math.max(1e-4, drift.length()), 0, 1));
       }
       pull.sub(drift); if (pull.length() < 0.003) pull.set(0, 0, 0); else pull.multiplyScalar(3.4).clampLength(0, 0.55);
-      if (v1.length() > far) { v1.setLength(far); goal.x = base.x + v1.x; goal.z = base.z + v1.z; }
+      if (v1.length() > far) { const out = v1.length() - far; v1.setLength(press || help || onRadio ? far : far * (1 - 0.14 * Math.min(1, out / 0.15))) /* izvan dohvata ruka samo opušteno pokazuje smjer */; goal.x = base.x + v1.x; goal.z = base.z + v1.z; }
       if (scoopT < 0 && !radio.broken && tool !== sucker && !onRadio) radio.keepOut(goal, tool === trowel || tool === floatT ? 0.15 : 0.085, 0.07); if (scoopT < 0 && tool === trowel && clips.keepOut(goal, Math.cos(yaw), Math.sin(yaw), 0.14, 0.03)) over = Math.max(over, TOP + 0.024); if (scoopT < 0 && !dunk && tool === sponge) { const a = sponge.root.rotation.y; if (clips.keepOut(goal, Math.cos(a), -Math.sin(a), 0.075, 0.05, old.spots(), false)) over = Math.max(over, TOP + 0.024); }
       // koliko alat zauzima po x i z, pa toliko staje prije zida
       const [ax, az, ay] = tool === trowel ? [0.14, 0.035, yaw] : tool === floatT ? [0.122, 0.048, yaw] : tool === sponge ? [0.08, 0.055, sponge.root.rotation.y] : tool === hammer ? [0.035, 0.06, 0] : [0.05, 0.05, 0], cy = Math.abs(Math.cos(ay)), sy = Math.abs(Math.sin(ay)), wx = Math.max(0.045, cy * ax + sy * az), wz = Math.max(0.045, sy * ax + cy * az), foot = tool === sponge ? 0.095 : Math.min(0.075, ax);
@@ -1934,17 +1940,17 @@ async function main() {
         for (const S of Object.values(solids)) {
           // predmet je čvrst: na nisku hrpu ruka se popne, a visoki obiđe
           if (onRadio && S === solids.radio) { over = Math.max(over, radio.top + 0.008); continue; }
-          if (S === solids.pipe || S.y1 < 0.03 || S === solids.radio) { if (S !== solids.radio) continue; } else { const d = flat(S, goal.x, goal.z) - foot; if (d < 0) { if (S.y1 < 0.12 && S !== solids.stack && S !== solids.glass) shelf = Math.max(shelf, S.y1 + 0.006); else { goal.x -= outward.nx * d; goal.z -= outward.nz * d; } } }
+          const round = S === solids.bucket || S === solids.water || S === solids.pot || S === solids.skip; if (S === solids.pipe || S.y1 < 0.03 || S === solids.radio) { if (S !== solids.radio) continue; } else { const d = flat(S, goal.x, goal.z) - foot; if (d < 0) { if (S.y1 < 0.12 && S !== solids.stack && S !== solids.glass) shelf = Math.max(shelf, S.y1 + 0.006); else { goal.x -= outward.nx * d; goal.z -= outward.nz * d; } } }
           // podlaktica prelazi iznad, a dok radiš tijelo se pomakne u stranu
           const dx = goal.x - sx, dz = goal.z - sz; let worst = 0, u = 0; for (let k = 2; k <= 9; k++) { const q = k / 10, d = 0.055 - flat(S, sx + dx * q, sz + dz * q); if (d > worst) { worst = d; u = q; } } if (worst <= 0) continue;
-          const need = (S.y1 + 0.07 - base.y * (1 - u)) / Math.max(0.3, u); if (need <= goal.y) continue; if (press && S.y1 > 0.12) { flat(S, sx + dx * u, sz + dz * u); const k = Math.min(worst * 6, 0.6); push.x += outward.nx * k; push.z += outward.nz * k; } else if (need < 0.44) over = Math.max(over, need); else { const k = Math.max(0.2, u - 0.18); goal.x = sx + dx * k; goal.z = sz + dz * k; }
+          const need = (S.y1 + 0.07 - base.y * (1 - u)) / Math.max(0.3, u); if (need <= goal.y) continue; if (press && !help && round) continue; /* uz kantu ruku u stranu odmakne clearArm */ if (press && help && S.y1 > 0.12) { flat(S, sx + dx * u, sz + dz * u); const k = Math.min(worst * 6, 0.6); push.x += outward.nx * k; push.z += outward.nz * k; } else if (need < 0.44) over = Math.max(over, need); else { const k = Math.max(0.2, u - 0.18); goal.x = sx + dx * k; goal.z = sz + dz * k; }
         }
       }
       if (scoopT < 0 && !dunk && (tool === trowel || tool === floatT)) { if (press && jam > now) over = Math.max(over, jamY); clearBlade(goal, null); if (!press) hurdle(goal, 0.15); }
       // tijelo klizi za rukom bez trzaja: brzina se postupno mijenja
       follow.lerp(pull, damp(5)); if (follow.lengthSq() > 1e-6) { const x0 = body.x, z0 = body.z; body.x += follow.x * dt; body.z += follow.z * dt; stayOut(); drift.x += body.x - x0; drift.z += body.z - z0; bob += Math.hypot(body.x - x0, body.z - z0); }
-      if (press) push.add(aside); creep.lerp(push, damp(5)); if (creep.lengthSq() > 1e-6) { body.x = clamp(body.x + creep.x * dt, 0.25, 2.15); body.z = clamp(body.z + creep.z * dt, 0.72, HALL.knees); bob += creep.length() * dt; }
-      const coming = press && !kicks.length && !stroked && (tool === trowel || tool === floatT || tool === sponge) && now - ptr.t0 < (path.live ? 1.3 : ptr.moved < 12 ? 2.2 : 0.4) && (Math.hypot(hp.x - (path.live ? goal : aimP).x, hp.z - (path.live ? goal : aimP).z) > (path.live ? 0.025 : 0.045) || aside.length() > 0.13 && now - ptr.t0 < 0.9); /* na početak poteza alat dođe zrakom, pa tek onda sjedne */ const low3 = tool === trowel ? 0 : TOP + 0.001; goal.y = Math.max(over, shelf, low3 + (press && !coming ? 0 : tool === trowel ? 0.032 : 0.028)); let stiffW = path.live ? 24 : press ? 17 : 13; if (scoopT < 0 && !dunk && !lay && !leave) { clearArm(goal, press && !coming, press); if (press && (tool === trowel || tool === floatT)) clearBlade(goal, null); }
+      if (press && help) push.add(aside); creep.lerp(push, damp(5)); if (creep.lengthSq() > 1e-6) { body.x = clamp(body.x + creep.x * dt, 0.25, 2.15); body.z = clamp(body.z + creep.z * dt, 0.72, HALL.knees); bob += creep.length() * dt; }
+      const coming = press && !kicks.length && !stroked && (tool === trowel || tool === floatT || tool === sponge) && now - ptr.t0 < (path.live ? 1.3 : ptr.moved < 12 ? 2.2 : 0.4) && (Math.hypot(hp.x - (path.live ? goal : aimP).x, hp.z - (path.live ? goal : aimP).z) > (path.live ? 0.025 : 0.045) || help && aside.length() > 0.13 && now - ptr.t0 < 0.9); /* na početak poteza alat dođe zrakom, pa tek onda sjedne */ const low3 = tool === trowel ? 0 : TOP + 0.001; goal.y = Math.max(over, shelf, low3 + (press && !coming ? 0 : tool === trowel ? 0.032 : 0.028)); let stiffW = path.live ? 24 : press ? 17 : 13; if (scoopT < 0 && !dunk && !lay && !leave) { clearArm(goal, press && !coming, press); if (press && (tool === trowel || tool === floatT)) clearBlade(goal, null); }
       if (scoopT >= 0) {
         if (phase === 'grout') dipStep(dt); else if (bathing) bathStep(dt); else scoopStep(dt); stiffW = 16;
       }
@@ -1959,7 +1965,7 @@ async function main() {
       const armYaw = Math.atan2(base.x - hp.x, base.z - hp.z), wristYaw = (v: number, lim: number) => { const c = clamp(v, -armYaw * 0.55 - lim, -armYaw * 0.55 + lim); return arm.flat > 0.35 ? clamp(c, -arm.yaw - 0.8, -arm.yaw + 0.6) : c; }; // alat se zakrene samo koliko dopušta zapešće
       if (!press) stroked = false; else if (!stroked && touchY && scoopT < 0) { stroked = true; course.c = Math.cos(2 * yaw); course.s = Math.sin(2 * yaw); } // potez kreće iz zatečenog okreta
       if (path.live && stroked && !path.seated) { path.seat += dt; path.seated = path.seat > 0.4 || Math.hypot(hp.x - goal.x, hp.z - goal.z) < 0.012; }
-      mark.visible = tool === trowel && settings.assist && !press && !help && scoopT < 0 && !dunk && !leave && ptr.over && !ptr.touch && working() && !busy(); if (mark.visible) { mark.position.set(hp.x, climbed ? TOP + 0.002 : 0.006, hp.z); mark.rotation.y = -yaw; markMat.color.set(climbed ? 0xff7a1a : 0xffffff); }
+      mark.visible = tool === trowel && settings.assist && !press && !help && scoopT < 0 && !dunk && !leave && ptr.over && !ptr.touch && within(aimP.x, aimP.z) && working() && !busy(); if (mark.visible) { mark.position.set(hp.x, climbed ? TOP + 0.002 : 0.006, hp.z); mark.rotation.y = -yaw; markMat.color.set(climbed ? 0xff7a1a : 0xffffff); }
       const byHand = handOn && scoopT < 0 && (tool === trowel || tool === floatT);
       if (scoopT < 0 && (tool === trowel || tool === floatT)) {
         wristStep(dt); // namješten okret lakat prati sam, pa granica zapešća ovdje ne treba

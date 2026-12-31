@@ -29,6 +29,7 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 - Postavke se više ne zatvaraju same dok majstor radi umjesto tebe.
 - **Završi ovu fazu**: zapneš li, majstor odradi samo ljepilo, polaganje, poravnavanje ili čišćenje, a ostalo je opet tvoje. „Završi cijelu pločicu” i dalje odradi sve.
 - **Gleter sluša miša**: potez kreće točno gdje klikneš, ide ravno, a rub gotove pločice vodi lim da je ne zamažeš. Crta na podu pokazuje gdje će sjesti.
+- **Klik te više ne vuče po sobi**: krećeš se samo tipkama ili kružićem, a alat radi dokle ruka dohvaća. Dalje od toga treba prići, kao i svaki majstor.
 - **„Meni izgleda ok, pusti kako je”**: i profesionalac sad može preko crvenog zapisnika. Zvjezdice pamte.
 - **Pokupi sve**: krhotine kupiš komad po komad ili pustiš ruku da ih pokupi redom.
 - Šaka se okreće bez izvrtanja, klinovi se smire kad prestaneš lupati, a gumbi za radio stanice stoje jedan pored drugog.
