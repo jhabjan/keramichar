@@ -7,6 +7,7 @@ export const STATIONS = {
   kaj: { name: 'Radio Kaj', place: 'Zagorje', url: 'https://s8.iqstreaming.com:2020/stream/radio-kaj2/stream' },
   banovina: { name: 'Radio Banovina', place: 'Glina', url: 'https://audio.radio-banovina.hr:7000/stream' },
   hr2: { name: 'HR 2', place: 'Hrvatski radio', url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/PROGRAM2.mp3' },
+  stubica: { name: 'Radio Stubica', place: 'Donja Stubica', url: 'https://c8.hostingcentar.com/streams/radiostubica/' },
   game: { name: '', place: '', url: '' },
 };
 export type Station = keyof typeof STATIONS;
