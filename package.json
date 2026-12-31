@@ -1,7 +1,7 @@
 {
   "name": "keramichar-simulator-2027",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
     "bake": "node tools/bake.ts",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "node tools/test-quantities.ts && node tools/test-messages.ts && node tools/test-bridge.ts",
+    "test": "node tools/test-quantities.ts && node tools/test-messages.ts && node tools/test-bridge.ts && node tools/test-server.ts",
+    "server": "node server/index.ts",
     "release": "tsc --noEmit && vite build --outDir release --emptyOutDir"
   },
   "dependencies": {

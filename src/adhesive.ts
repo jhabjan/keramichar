@@ -108,6 +108,8 @@ export class Adhesive {
   clear() { this.h.fill(0); this.smear.h.fill(0); this.travel = 0; this.bed.upload(); this.smear.upload(); }
   /** Zaprljana površina gotovih pločica u cm². */
   mess() { let c = 0; const { h, cell } = this.smear; for (let k = 0; k < h.length; k++) if (h[k] > 0.00015) c++; return c * cell * cell * 1e4; }
+  /** Koliko je ljepila na gotovim pločicama (cm³): debeo rub se prvo stanji, a tek onda nestane. */
+  messVolume() { let v = 0; const { h, cell } = this.smear; for (let k = 0; k < h.length; k++) if (h[k] > 0.00015) v += h[k]; return v * cell * cell * 1e6; }
   /** Sredina najprljavijeg mjesta na gotovim pločicama. */
   dirtiest(): [number, number] | null {
     const { h, nx, nz, cell, area } = this.smear, B = Math.max(2, Math.round(0.05 / cell)); let best = 0, at: [number, number] | null = null;

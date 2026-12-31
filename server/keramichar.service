@@ -1,0 +1,19 @@
+[Unit]
+Description=Keramichar Simulator 2027: ljestvica i gledanje uživo
+After=network.target
+
+[Service]
+User=keramichar
+Environment=PORT=5310 DATA=/home/keramichar/data NODE_ENV=production
+ExecStart=/home/keramichar/node/bin/node --no-warnings /home/keramichar/server/index.ts
+Restart=always
+RestartSec=3
+MemoryMax=400M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/keramichar/data
+
+[Install]
+WantedBy=multi-user.target

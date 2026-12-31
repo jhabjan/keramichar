@@ -1,5 +1,6 @@
 import { calculate } from './quantities.ts';
 import type { JobInput } from './quantities.ts';
+import type { TileNote } from '../server/shared.ts';
 
 /** `pro` je majstor, a `it` programer u prekvalifikaciji. Posao je isti, ali pravila nisu. */
 export type Mode = 'pro' | 'it';
@@ -33,10 +34,12 @@ export interface Career {
   tidy: boolean | null; greened: boolean; /** Pločicu je dovršio Štef. */ helped: boolean;
   /** Zbroj za cijeli pod: položeno, ukupno vrijeme, prekoračeni rokovi i pločice koje su prošle uz zamjerku. */
   placed: number; total: number; lates: number; rough: number; wrecked: number;
+  /** Mjere svake prihvaćene pločice, za bodove; oznaka posla da se ne pošalje dvaput; tjedni zadatak ili izazov. */
+  log?: TileNote[]; uid?: string; week?: string; rival?: { code: string; name: string; points: number };
 }
 export const career = (mode: Mode): Career => ({ mode, clock: 0, order: null, late: false, ticket: 0, xp: 0, debt: 0, undos: UNDOS, ask: null, askAt: 14 + Math.random() * 22, turnTo: 0, loud: 0, lastAsk: null, paid: false, deployed: false, fast: false, tidy: null, greened: false, helped: false, placed: 0, total: 0, lates: 0, rough: 0, wrecked: 0 });
 /** Pločica je prihvaćena, na redu je sljedeća na istom podu. */
-export const nextTile = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp + (c.tidy ? 2 : 1), debt: c.debt, lastAsk: c.ask ?? c.lastAsk, placed: c.placed + 1, total: c.total + c.clock, lates: c.lates + (c.late ? 1 : 0), rough: c.rough + (c.tidy ? 0 : 1), wrecked: c.wrecked });
+export const nextTile = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp + (c.tidy ? 2 : 1), debt: c.debt, lastAsk: c.ask ?? c.lastAsk, placed: c.placed + 1, total: c.total + c.clock, lates: c.lates + (c.late ? 1 : 0), rough: c.rough + (c.tidy ? 0 : 1), wrecked: c.wrecked, log: c.log, uid: c.uid, week: c.week, rival: c.rival });
 /** Novi pod: rok i zadatak kreću ispočetka, a iskustvo i narudžba ostaju. */
 export const nextJob = (c: Career): Career => ({ ...career(c.mode), order: c.order, ticket: c.ticket + 1, xp: c.xp, lastAsk: c.ask ?? c.lastAsk });
 

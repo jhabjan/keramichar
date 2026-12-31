@@ -11,7 +11,7 @@ Ovo je simulator za one koji prvo žele testirati.
 
 Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave, bez prašine.
 
-![Verzija: 1.0.1](https://img.shields.io/badge/verzija-1.0.1-d9a106)
+![Verzija: 1.0.2](https://img.shields.io/badge/verzija-1.0.2-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
@@ -120,7 +120,24 @@ Rubne pločice sad režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, od
 
 🥚 **Ima i easter eggova.** Tko čita kod, neka ne spoila.
 
+## Ljestvica, natjecanje i gledanje uživo
+
+- **Majstor tjedna:** svaki tjedan svi dobiju isti zadatak. Pobjednik cijeli idući tjedan nosi zlatni gleter.
+- **Igraš kao gost ili s keramičarskim identitetom:** javni ID dijeliš s prijateljima, a privatni čuvaš za sebe. Nema e-maila ni lozinke.
+- **Gledanje uživo:** pustiš da te gledaju svi, samo ljudi s linkom ili nitko. Gledatelji ti mogu poslati poruku na mobitel u igri.
+- **Izazov prijatelju:** pošalješ link sa svojim rezultatom, a on neka proba bolje.
+
+Za to služi mali server u mapi [`server/`](server/README.md). Igra radi i bez njega.
+
 ## Što je novo
+
+### 1.0.2
+
+- Ljestvica, natjecanje „Majstor tjedna”, izazov prijatelju i profil svakog majstora.
+- Gost ili keramičarski identitet s javnim i privatnim ID-em, bez e-maila i lozinke.
+- Popis igara uživo, gledanje i poruke gledatelja.
+- Nova stanica: Radio Stubica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
+- Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
 
 ### 1.0.1
 
@@ -252,6 +269,8 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 ## In English
 
 A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+
+**New in 1.0.2:** leaderboard, a weekly contest, challenge links, watching other players live, a guest or key-based tiler identity with no e-mail, and Radio Stubica (thanks to [@mleskovic](https://github.com/mleskovic)).
 
 **New in 1.0.1:** a real manual tile cutter (measure, score, snap, or watch it break off the line), the finish button, levelling clips and wedges, a lunch break with a parizer sandwich, KAJ beer and a wine spritzer (go easy, the room starts to move), a kitchen towel that wipes, washes and burns, a rubble bin, a trowel that pushes things around and can be washed, a bigger window onto a sunlit yard with an olive tree, and radio volume.
 

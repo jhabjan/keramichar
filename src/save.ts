@@ -23,8 +23,8 @@ const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   const d = await (db ??= open());
   return new Promise((ok, no) => { const t = d.transaction('data', mode), r = fn(t.objectStore('data')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); });
 };
-export const read = <T>(key: 'settings' | 'game' | 'seen') => run<T | undefined>('readonly', s => s.get(key)).catch(() => undefined);
+export const read = <T>(key: 'settings' | 'game' | 'seen' | 'me') => run<T | undefined>('readonly', s => s.get(key)).catch(() => undefined);
 /** Vraća false ako preglednik ne dopušta spremanje (npr. privatni prozor). */
-export const write = (key: 'settings' | 'game' | 'seen', v: unknown) => run('readwrite', s => s.put(v, key)).then(() => true, () => false);
+export const write = (key: 'settings' | 'game' | 'seen' | 'me', v: unknown) => run('readwrite', s => s.put(v, key)).then(() => true, () => false);
 export const remove = (key: 'game') => run('readwrite', s => s.delete(key)).catch(() => undefined);
 export const persist = () => { void navigator.storage?.persist?.().catch(() => false); };
