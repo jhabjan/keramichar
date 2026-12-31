@@ -212,7 +212,9 @@ export class UI {
         el('p', { class: 'note' }, t('law.date')), el('div', { class: 'row stay' }, el('button', { class: 'main', onclick: () => { this.close(); back?.(); } }, t('btn.close'))));
     });
   }
-  close() { this.panel?.remove(); this.panel = null; this.rebuild = null; }
+  /** Prozor koji je otvorio igrač; prijelaz na idući korak posla ga ne smije zatvoriti. */
+  pinned = false;
+  close() { this.pinned = false; this.panel?.remove(); this.panel = null; this.rebuild = null; }
   /** Prijenos preko cijelog ekrana; igra za to vrijeme stoji. */
   private coverEl: HTMLElement | null = null; cover(e: HTMLElement | null) { this.coverEl?.remove(); this.coverEl = e; if (e) { this.root.append(e); e.querySelector<HTMLElement>('header button')?.focus({ preventScroll: true }); } } get covered() { return !!this.coverEl; }
   /** Oznaka na vrhu ekrana dok se igra. */
@@ -290,14 +292,19 @@ export class UI {
         el('div', { class: 'row stay' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close'))));
     });
   }
-  settings(s: Settings, canSave: boolean, changed: () => void, reset: () => void, restart: (() => void) | null) {
+  /** Izlaz na početni ekran, s izgovorom za investitora. */
+  quit(story: string, notes: string[], go: () => void) {
+    this.show(() => el('section', { class: 'panel quit', role: 'dialog', 'aria-label': t('btn.quit') }, el('h2', {}, t('quit.title')), el('p', { class: 'story' }, story), ...notes.map(n => el('p', { class: 'note' }, n)),
+      el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => { this.close(); go(); } }, t('btn.quitGo')), el('button', { onclick: () => this.close() }, t('btn.quitStay'))))); this.pinned = true;
+  }
+  settings(s: Settings, canSave: boolean, changed: () => void, reset: () => void, restart: (() => void) | null, quit: (() => void) | null) {
     this.show(() => {
       const chk = (k: 'sound' | 'radio' | 'assist' | 'pad' | 'grab') => el('label', { class: 'opt' }, t(`s.${k}`), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; changed(); } }));
       let again = false; const nb = restart && el('button', { onclick: () => { if (again) { this.close(); restart(); } else { again = true; nb!.textContent = t('btn.newSure'); } } }, t('btn.newGame'));
       let sure = false; const rb = el('button', { onclick: () => { if (sure) { this.close(); reset(); } else { sure = true; rb.textContent = t('s.sure'); } } }, t('s.reset'));
-      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))),
+      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), !!quit && el('div', { class: 'row two2' }, el('button', { onclick: quit }, t('btn.quit'))), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))),
         el('div', { class: 'opt' }, el('span', {}, t('s.lang')), this.langs(l => { s.lang = l; setLang(l); changed(); }, 'lang')),
         chk('sound'), chk('radio'), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('s.station') }, ...ORDER.map(k => el('label', {}, el('input', { type: 'radio', name: 'stn', checked: k === s.station, onchange: () => { s.station = k; s.radio = true; changed(); } }), el('span', {}, el('b', {}, STATIONS[k].name || t('w.radio')), el('small', {}, STATIONS[k].place || t('s.offline')))))), el('p', { class: 'note' }, t('s.live')), chk('assist'), chk('pad'), chk('grab'), el('p', { class: 'note' }, t(matchMedia('(pointer: coarse)').matches ? 's.moveTouch' : 's.move')), el('p', { class: 'note' }, t(canSave ? 's.saved' : 's.nosave')), el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close')), nb, rb));
-    });
+    }); this.pinned = true;
   }
 }

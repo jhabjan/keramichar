@@ -1,6 +1,7 @@
 import type { itHr } from './it.hr.ts';
 export const itEn: Record<keyof typeof itHr, string> = {
   'btn.scoop': 'Pull adhesive\nscoop it up',
+  'btn.quit': 'Close the laptop',
   'btn.unload': 'Revert the excess\nscrape it back in',
   'btn.helpTile': 'Escalate to a senior',
   'btn.helpStop': 'Give me my ticket back',
