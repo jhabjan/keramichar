@@ -11,7 +11,7 @@ Ovo je simulator za one koji prvo žele testirati.
 
 Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave, bez prašine.
 
-![Verzija: 1.0.2](https://img.shields.io/badge/verzija-1.0.2-d9a106)
+![Verzija: 1.0.3](https://img.shields.io/badge/verzija-1.0.3-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
@@ -22,6 +22,11 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 </div>
 
 ## Što je novo
+
+### 1.0.3
+
+- 📱 **Crni ekran na Pixelu 10**: grafički driver tog mobitela zna se srušiti kad igra crta sjene. Igra sad prepozna takav čip i sunce i sjene računa formulom.
+- 🛟 **Pad grafike više nije kraj smjene**: na bilo kojem uređaju posao se spremi, a igra se sama vrati s jednostavnijom slikom.
 
 ### 1.0.2
 
@@ -283,6 +288,8 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 ## In English
 
 A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+
+**New in 1.0.3:** a fix for the black screen on Pixel 10 phones, and the game now saves your work and recovers by itself if the graphics driver crashes.
 
 **New in 1.0.2:** leaderboard, a weekly contest, challenge links, watching other players live with the same radio station, a list of who is playing now, a guest or key-based tiler identity with no e-mail, rules and privacy with a real choice, automatic updates, and Radio Stubica (thanks to [@mleskovic](https://github.com/mleskovic)).
 

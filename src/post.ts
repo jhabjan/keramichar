@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { Safe } from './gpu.ts';
+import { ROOM } from './layout.ts';
 import { BEAM_GLSL } from './lighting.ts';
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
@@ -15,12 +17,14 @@ export class Post {
   /** Koliko se dižu tamni dijelovi slike i koliko tamne rubovi. */
   lift = 0; vignette = 0.5;
   private r: THREE.WebGLRenderer;
+  /** Bez teksture dubine: nema dubinske oštrine ni zatamnjenih kutova, a snop svjetla ide do zida sobe. */
+  private flat: boolean;
 
-  constructor(r: THREE.WebGLRenderer, low: boolean) {
-    this.r = r; this.scene.add(this.quad); this.quad.frustumCulled = false;
+  constructor(r: THREE.WebGLRenderer, low: boolean, safe: Safe = 0) {
+    this.r = r; this.flat = safe > 0; this.scene.add(this.quad); this.quad.frustumCulled = false;
     const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
-    this.main = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: low ? 2 : 4 });
-    this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.main = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: safe > 1 ? 0 : low ? 2 : 4 });
+    if (!this.flat) this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.lens = new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false });
     for (let i = 0; i < 6; i++) this.mips.push(new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }));
     const mk = (fs: string, u: Record<string, THREE.IUniform>, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, ...extra });
@@ -45,13 +49,20 @@ export class Post {
       float coc(float z){ return clamp(uAp*(z-uFocus)/(z*max(uFocus,.05)),-.02,.02)/uPx.y; }
       // izravno sunce ne ovisi o okolini, pa se svijetli dijelovi manje zatamne; tamniji i obojeni ostaju topli
       vec3 pick(vec2 uv){ vec3 c=texture2D(tC,uv).rgb; float a=texture2D(tA,uv).r, y=dot(c,vec3(.2126,.7152,.0722)); a=mix(a,1.,.6*smoothstep(.25,1.6,y)); return c*pow(vec3(a),vec3(1.,1.06,1.12)); }
-      void main(){
-        float z=lin(texture2D(tD,vUv).r), c=abs(coc(z)); vec3 col=pick(vUv); float n=ign(gl_FragCoord.xy); float w=1.;
+      void main(){ float n=ign(gl_FragCoord.xy);
+      #ifdef FLAT
+        vec3 col=texture2D(tC,vUv).rgb;
+      #else
+        float z=lin(texture2D(tD,vUv).r), c=abs(coc(z)); vec3 col=pick(vUv); float w=1.;
         float maxR=min(.02/uPx.y,max(c,3.)); 
         int N=c<2.5?TAPS/3:TAPS; for(int i=0;i<N;i++){ float f=(float(i)+.5)/float(N), a=(float(i)+(c<2.5?.37:n))*2.39996; /* sitno zamućenje bez zrna */ float r=sqrt(f)*maxR; vec2 uv=vUv+vec2(cos(a),sin(a))*r*uPx;
           float zz=lin(texture2D(tD,uv).r), cc=abs(coc(zz)); if(zz>z) cc=min(cc,c*1.5); float k=smoothstep(r-1.,r+1.,cc)*smoothstep(.35,1.5,cc); /* ono što je oštro ne razmazuje se u zrno */ col+=min(pick(uv),vec3(14.))*k; w+=k; }
         col/=w;
+      #endif
         vec4 v=uInvP*vec4(vUv*2.-1.,1.,1.); vec3 dir=normalize((uCamW*vec4(v.xyz/v.w,0.)).xyz); vec3 fw=normalize((uCamW*vec4(0.,0.,-1.,0.)).xyz);
+      #ifdef FLAT
+        vec3 inv=1./(dir+vec3(1e-5)), far3=max((vec3(${ROOM.w.toFixed(3)},${ROOM.h.toFixed(3)},${ROOM.d.toFixed(3)})-uCam)*inv,-uCam*inv); float z=min(min(far3.x,far3.y),far3.z)*dot(dir,fw)*.8; // predmeti su bliže od zida
+      #endif
         float L=min(z/dot(dir,fw),3.6), s=0.; 
         for(int i=0;i<STEPS;i++){ vec3 p=uCam+dir*L*(float(i)+n)/float(STEPS); float haze=.7+.3*sin(p.x*9.+uTime*.13+2.*sin(p.y*7.-uTime*.1))*sin(p.z*8.+uTime*.09); s+=inBeam(p)*haze; }
         float g=dot(dir,${'normalize(vec3(-1.,1.3,.3))'}); float ph=.55+.9*pow(max(g*.5+.5,0.),3.);
@@ -59,7 +70,7 @@ export class Post {
         gl_FragColor=vec4(col,1.); }`, {
       tC: { value: null }, tD: { value: null }, tA: { value: null }, uPx: { value: new THREE.Vector2() }, uNear: { value: 0 }, uFar: { value: 0 }, uFocus: { value: 1 }, uAp: { value: 0 }, uShaft: { value: 0 }, uTime: { value: 0 },
       uInvP: { value: new THREE.Matrix4() }, uCamW: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() },
-    }, { defines: { TAPS: low ? 14 : 40, STEPS: low ? 10 : 22 } });
+    }, { defines: { TAPS: low ? 14 : 40, STEPS: low ? 10 : 22, ...(safe ? { FLAT: 1 } : {}) } });
     this.mDown = mk(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uFirst; void main(){ vec3 c=vec3(0.); for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec3 s=texture2D(tC,vUv+(vec2(x,y)-1.5)*uPx).rgb; if(uFirst>.5) s=min(s,vec3(30.)); c+=s; } gl_FragColor=vec4(c/16.,1.); }`, { tC: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.mUp = mk(`varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; void main(){ vec3 c=vec3(0.); float w=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ float k=(x==0?2.:1.)*(y==0?2.:1.); c+=k*texture2D(tC,vUv+vec2(x,y)*uPx).rgb; w+=k; } gl_FragColor=vec4(c/w,.62); }`, { tC: { value: null }, uPx: { value: new THREE.Vector2() } }, { transparent: true, blending: THREE.NormalBlending });
     this.mFinal = mk(/* glsl */`varying vec2 vUv; uniform sampler2D tC,tB; uniform float uExp,uTime,uFade,uAspect,uLift,uVig,uDrunk; uniform vec2 uPx;
@@ -77,7 +88,7 @@ export class Post {
   }
   /** Pripremi programe prije prvog kadra. */
   compile() {
-    const off = new THREE.Scene(), on = new THREE.Scene(); for (const m of [this.mAo, this.mSoft, this.mLens, this.mDown, this.mUp]) off.add(new THREE.Mesh(this.quad.geometry, m)); on.add(new THREE.Mesh(this.quad.geometry, this.mFinal));
+    const off = new THREE.Scene(), on = new THREE.Scene(); for (const m of [...(this.flat ? [] : [this.mAo, this.mSoft]), this.mLens, this.mDown, this.mUp]) off.add(new THREE.Mesh(this.quad.geometry, m)); on.add(new THREE.Mesh(this.quad.geometry, this.mFinal));
     this.r.setRenderTarget(this.lens); this.r.compile(off, this.cam); this.r.setRenderTarget(null); this.r.compile(on, this.cam);
   }
   setSize(w: number, h: number) {
@@ -89,10 +100,12 @@ export class Post {
     const { r, main, lens, mips } = this, { width: w, height: h } = main;
     r.setRenderTarget(main); r.render(scene, cam);
     const shadows = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; const clear = r.autoClear;
+    if (!this.flat) {
     const A = this.mAo.uniforms, tan = Math.tan(cam.fov * Math.PI / 360); A.tD.value = main.depthTexture; A.uPx.value.set(1 / w, 1 / h); A.uNear.value = cam.near; A.uFar.value = cam.far; A.uTan.value.set(tan * cam.aspect, tan); this.blit(this.mAo, this.ao);
     this.mSoft.uniforms.tC.value = this.ao.texture; this.mSoft.uniforms.uPx.value.set(1 / this.ao.width, 1 / this.ao.height); this.blit(this.mSoft, this.ao2);
+    }
     const u = this.mLens.uniforms; u.tA.value = this.ao2.texture;
-    u.tC.value = main.texture; u.tD.value = main.depthTexture; u.uPx.value.set(1 / w, 1 / h); u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = this.focus; u.uAp.value = this.aperture;
+    u.tC.value = main.texture; u.tD.value = this.flat ? null : main.depthTexture; u.uPx.value.set(1 / w, 1 / h); u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = this.focus; u.uAp.value = this.aperture;
     u.uShaft.value = this.shaft; u.uTime.value = time; u.uInvP.value.copy(cam.projectionMatrixInverse); u.uCamW.value.copy(cam.matrixWorld); u.uCam.value.copy(cam.position);
     this.blit(this.mLens, lens);
     let src: THREE.WebGLRenderTarget = lens;

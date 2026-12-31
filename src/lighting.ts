@@ -4,7 +4,7 @@ import { ROOM, SURFACES, SUN_DIR, SUN_E, WINDOW } from './layout.ts';
 export const ENV_POS = new THREE.Vector3(1.1, 0.42, 1.0);
 
 /** Odrazi se projiciraju na stvarne zidove, pa prozor u pločici stoji gdje treba. */
-export function patchChunks(low = false) {
+export function patchChunks(low = false, flat = false) {
   const C = THREE.ShaderChunk;
   const f = (v: number) => v.toFixed(4);
   C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment
@@ -39,6 +39,11 @@ export function patchChunks(low = false) {
       return mix(1.,s/${taps}.,shadowIntensity);
     }
   ` + C.shadowmap_pars_fragment.slice(a1);
+  // bez teksture sjena: sunce propušta samo otvor prozora, izračunat formulom
+  if (flat) {
+    const b0 = C.lights_fragment_begin, b1 = b0.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color*=sunIn(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz);');
+    if (b1 === b0) throw new Error('lights_fragment_begin'); C.lights_fragment_begin = b1; C.lights_pars_begin += SUN_IN;
+  }
   // gdje postoji izračunato svjetlo, okolina daje samo odraz
   C.lights_fragment_maps = C.lights_fragment_maps.replace(
     'irradiance += getIBLIrradiance( geometryNormal );',
@@ -88,15 +93,32 @@ export function floorLit<T extends THREE.MeshStandardMaterial>(
         float tileAO(){ vec2 q=vWp.xz-uTileShade.xy; float c=cos(uTileShade.z),s=sin(uTileShade.z); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y);
           vec2 e=abs(q)-uTileHalf; float d=length(max(e,0.))+min(max(e.x,e.y),0.); float h=max(uTileShade.w-vWp.y,.0004);
           if(uTileShade.w<vWp.y-.004) return 1.;
-          return mix(1.,smoothstep(-1.6,1.,d/(h+.004)),1./(1.+h*7.)); }`)
+          return mix(1.,smoothstep(-1.6,1.,d/(h+.004)),1./(1.+h*7.)); }
+        ${flatSun.on ? SUN_CAST : ''}`)
       .replace('#include <aomap_fragment>', opts.shade
-        ? '#include <aomap_fragment>\n float tAO=tileAO()*bucketShade(); reflectedLight.indirectDiffuse*=tAO; reflectedLight.indirectSpecular*=tAO;'
-        : '#include <aomap_fragment>\n float tAO=bucketShade(); reflectedLight.indirectDiffuse*=tAO; reflectedLight.indirectSpecular*=tAO;');
+        ? '#include <aomap_fragment>\n float tAO=tileAO()*bucketShade(); reflectedLight.indirectDiffuse*=tAO; reflectedLight.indirectSpecular*=tAO;' + (flatSun.on ? '\n float tS=tileSun()*bucketSun(); reflectedLight.directDiffuse*=tS; reflectedLight.directSpecular*=tS;' : '')
+        : '#include <aomap_fragment>\n float tAO=bucketShade(); reflectedLight.indirectDiffuse*=tAO; reflectedLight.indirectSpecular*=tAO;' + (flatSun.on ? '\n float tS=bucketSun(); reflectedLight.directDiffuse*=tS; reflectedLight.directSpecular*=tS;' : ''));
     opts.extra?.(s);
   };
   mat.customProgramCacheKey = () => `floorLit:${!!opts.shade}:${opts.key ?? ''}`;
   return mat;
 }
+
+/** Uključeno na grafici koja ne smije čitati teksturu sjena. Postavlja se prije prvog materijala. */
+export const flatSun = { on: false };
+const D = `vec3(${SUN_DIR.map(v => v.toFixed(5)).join(',')})`, hole = (q: string) => `(smoothstep(${WINDOW.y0.toFixed(3)}-s,${WINDOW.y0.toFixed(3)}+s,${q}.y)*(1.-smoothstep(${WINDOW.y1.toFixed(3)}-s,${WINDOW.y1.toFixed(3)}+s,${q}.y))*smoothstep(${WINDOW.z0.toFixed(3)}-s,${WINDOW.z0.toFixed(3)}+s,${q}.z)*(1.-smoothstep(${WINDOW.z1.toFixed(3)}-s,${WINDOW.z1.toFixed(3)}+s,${q}.z)))`;
+/** Dolazi li sunce kroz prozor do točke p; rub je mekši što je točka dalje od zida. */
+const SUN_IN = /* glsl */`
+float sunIn(vec3 p){ const vec3 D=${D}; float s=.0015+max(p.x,0.)*.0058,k=1.; vec3 a=p-D*(p.x/D.x),b=p-D*((p.x+${WINDOW.depth.toFixed(3)})/D.x),m=p-D*((p.x-(${WINDOW.frameX.toFixed(3)}))/D.x);
+  if(p.x>0.) k*=${hole('a')}; if(p.x>-${WINDOW.depth.toFixed(3)}) k*=${hole('b')};
+  if(p.x>.075) k*=smoothstep(-s,s,p.y-D.y*((p.x-.0755)/D.x)-${(WINDOW.y0 + 0.013).toFixed(3)}); // klupčica viri u sobu
+  if(p.x>${(WINDOW.frameX + 0.03).toFixed(3)}) k*=smoothstep(-s,s,m.z-${(WINDOW.z0 + 0.045).toFixed(3)})*smoothstep(-s,s,${(WINDOW.z1 - 0.045).toFixed(3)}-m.z)*smoothstep(-s,s,${(WINDOW.y1 - 0.045).toFixed(3)}-m.y)*smoothstep(${(WINDOW.mullion / 2).toFixed(3)}-s,${(WINDOW.mullion / 2).toFixed(3)}+s,abs(m.z-${((WINDOW.z0 + WINDOW.z1) / 2).toFixed(3)})); return k; }
+`;
+/** Sjena pločice u ruci te kanti i vreće na suncu, bez teksture sjena. */
+const SUN_CAST = /* glsl */`
+        float tileSun(){ const vec3 S=-${D}; float h=uTileShade.w-vWp.y; if(h<.0006) return 1.; vec2 q=vWp.xz+S.xz*(h/S.y)-uTileShade.xy; float c=cos(uTileShade.z),s=sin(uTileShade.z); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y);
+          vec2 e=abs(q)-uTileHalf; float d=length(max(e,0.))+min(max(e.x,e.y),0.),w=.0008+h*.0075; return smoothstep(-w,w,d); }
+        float bucketSun(){ const vec3 S=-${D}; float a=1.; for(int i=0;i<6;i++){ vec4 b=uBuckets[i]; float h=b.w-vWp.y; if(b.w<.01||h<.002) continue; vec2 T=S.xz*(h/S.y),r=b.xy-vWp.xz; float t=clamp(dot(r,T)/dot(T,T),0.,1.),w=.002+t*h*.0075; a*=smoothstep(-w,w,length(r-T*t)-b.z*mix(1.,1.22,t)); } return a; }`;
 
 const SHADOW = { w: 1.5, h: 1.7, near: 0.5, far: 6 };
 export function makeSun(shadowSize: number): THREE.DirectionalLight {
@@ -104,7 +126,7 @@ export function makeSun(shadowSize: number): THREE.DirectionalLight {
   const target = new THREE.Vector3(0.95, 0, 0.72);
   sun.target.position.copy(target);
   sun.position.copy(target).addScaledVector(new THREE.Vector3(...SUN_DIR), -4);
-  sun.castShadow = true;
+  sun.castShadow = !flatSun.on;
   const c = sun.shadow.camera;
   c.left = -SHADOW.w / 2; c.right = SHADOW.w / 2; c.top = SHADOW.h / 2; c.bottom = -SHADOW.h / 2; c.near = SHADOW.near; c.far = SHADOW.far;
   sun.shadow.mapSize.setScalar(shadowSize);

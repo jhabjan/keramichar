@@ -23,7 +23,9 @@ export interface Btn { label: string; run: () => void; main?: boolean; off?: boo
 export interface Row { label: string; value: string; ok?: boolean }
 
 type LoadStep = 'load' | 'load.room' | 'load.tex' | 'load.light';
-export const bootFail = (msg: string) => { const b = document.getElementById('boot'); if (!b) { document.body.append(el('div', { id: 'boot' }, el('b', {}, msg))); return; } b.classList.remove('off'); b.replaceChildren(el('b', {}, msg)); };
+/** Je li na ekranu poruka o grešci; učitavanje je tada više ne smije skloniti. */
+export let failed = false;
+export const bootFail = (msg: string) => { failed = true; const b = document.getElementById('boot'); if (!b) { document.body.append(el('div', { id: 'boot' }, el('b', {}, msg))); return; } b.classList.remove('off'); b.replaceChildren(el('b', {}, msg)); };
 
 export class UI {
   root = document.getElementById('ui')!;
@@ -77,11 +79,12 @@ export class UI {
   }
   /** Napredak učitavanja od 0 do 1; traka nikad ne ide natrag. */
   progress(k: number, step?: LoadStep) {
+    if (failed) return;
     if (step) this.stepKey = step; this.pct = Math.max(this.pct, Math.min(1, k)); const p = Math.round(this.pct * 100), q = (s: string) => this.loading.querySelector<HTMLElement>(s)!;
     q('b').textContent = t('load'); q('output').textContent = `${p} %`; q('i').style.transform = `scaleX(${this.pct})`; q('small').textContent = this.stepKey === 'load' ? '' : t(this.stepKey); this.loading.setAttribute('aria-valuenow', String(p));
   }
   private pct = 0.01;
-  loaded() { this.loading.classList.add('off'); setTimeout(() => this.loading.remove(), 700); }
+  loaded() { if (failed) return; this.loading.classList.add('off'); setTimeout(() => this.loading.remove(), 700); }
   fail(msg: string) { bootFail(msg); }
   private count: number | null = null;
   setCount(c: number | null) { this.count = c; this.refreshTitle(); }

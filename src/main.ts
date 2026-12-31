@@ -13,7 +13,8 @@ import { FULL_FLOAT, Grout, steepness } from './grout.ts';
 import { Pot } from './pot.ts';
 import { current, list, num, onLang, setJargon, setLang, t } from './i18n/index.ts';
 import { CELLS, EDGE_GAP, HALL, LAID, PIECE, PROPS, START, TARGET, TILE, TO_LAY, WINDOW, cellD, cellW, colOf, laidAt, laidCount, rowOf, setFloor, tileCenter } from './layout.ts';
-import { BEAM_GLSL, bucketAO, ENV_POS, loadLightmaps, makeSun, patchChunks, tileHalf, tileShade } from './lighting.ts';
+import { safety } from './gpu.ts';
+import { BEAM_GLSL, bucketAO, ENV_POS, flatSun, loadLightmaps, makeSun, patchChunks, tileHalf, tileShade } from './lighting.ts';
 import { Post } from './post.ts';
 import { Eggs } from './eggs.ts';
 import { Radio } from './radio.ts';
@@ -46,7 +47,7 @@ import { Clips, PULL, SEAT, TAIL, tail } from './clips.ts';
 import type { Clip } from './clips.ts';
 import type { Tool } from './tools.ts';
 import { bridge, ledge } from './bridge.ts';
-import { UI, bootFail } from './ui.ts';
+import { UI, bootFail, failed } from './ui.ts';
 import { Inbox } from './inbox.ts';
 import { DEADLINE, DRY, LIMITS, byStore, career, clumsy, friday, groutDue, interest, nextJob, nextTile, pickAsk, rank, weekday } from './modes.ts';
 import type { Career, Mode } from './modes.ts';
@@ -70,13 +71,23 @@ async function main() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch { ui.fail(t('load.gl')); return; }
+  // Kad se grafički driver sruši, slika ostane crna. Posao se spremi, a igra se sama vrati s jednostavnijom slikom.
+  const safe = safety(renderer.getContext(), settings.look); let dead = false, rescue = () => {};
+  canvas.addEventListener('webglcontextlost', () => {
+    if (dead) return; dead = true; try { rescue(); } catch (e) { console.error(e); }
+    const hidden = document.hidden, n = safe + (hidden ? 0 : 1); // karticama u pozadini preglednik zna sam oduzeti grafiku
+    if (n > 2) { ui.fail(t('load.gpu')); return; }
+    ui.fail(t('load.again')); if (!hidden) settings.look = { n, at: Date.now() };
+    const again = () => { if (document.hidden) document.addEventListener('visibilitychange', again, { once: true }); else location.reload(); };
+    void write('settings', settings).then(ok => { const u = new URL(location.href); if (n && (!ok || u.searchParams.has('slika'))) { u.searchParams.set('slika', `${n}`); history.replaceState(null, '', u); } window.setTimeout(again, 1800); });
+  });
   ui.progress(0.02); await paint();
 
   // ---- kvaliteta prema uređaju ----
   const touch = matchMedia('(pointer: coarse)').matches, low = touch || Math.min(screen.width, screen.height) < 700;
   const texSize = low ? 1024 : 2048;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.BasicShadowMap; renderer.toneMapping = THREE.NoToneMapping;
-  patchChunks(low);
+  renderer.shadowMap.type = THREE.BasicShadowMap; renderer.toneMapping = THREE.NoToneMapping;
+  flatSun.on = safe > 0; renderer.shadowMap.enabled = !safe; patchChunks(low, safe > 0);
   const light = loadLightmaps(k => ui.progress(0.02 + 0.1 * k)), forge = new TextureForge(renderer);
   const world: Record<SurfName, [number, number]> = { concrete: [1.5, 1], plaster: [1.7, 1], tile: [0.9, 1], mortar: [0.31, 0.5], steel: [0.25, 0.5], wood: [0.2, 0.5], knit: [0.11, 0.5], jersey: [0.11, 0.5], rubber: [0.14, 0.5], card: [0.4, 0.5] };
   const tex = {} as Tex;
@@ -112,7 +123,7 @@ async function main() {
     fragmentShader: 'varying float vA; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(1.,.88,.68)*3.4*vA*smoothstep(.5,.1,d),1.); }' });
   const dust = new THREE.Points(dg, dm); dust.frustumCulled = false; scene.add(dust);
 
-  const post = new Post(renderer, low); post.lift = low ? 1.7 : 1.15; post.vignette = low ? 0.22 : 0.36; /* mali ekran, često i vani na suncu: tamno se teže vidi */
+  const post = new Post(renderer, low, safe); post.lift = low ? 1.7 : 1.15; post.vignette = low ? 0.22 : 0.36; /* mali ekran, često i vani na suncu: tamno se teže vidi */
 
   // ---- stanje ----
   let stress = 0, still = 0, heaped = false, thin = false; let phase: Phase = 'title', load = 0, angle = 60, age = 0, hits = 0, cracked = 0, jobs = 0, best = 0, canSave = true;
@@ -1664,7 +1675,7 @@ async function main() {
   };
 
   // ---- veličina i prilagodba brzini uređaja ----
-  let scale = Math.min(devicePixelRatio, low ? 1.5 : 1.75, Math.max(0.75, Math.sqrt(2.1e6 / (innerWidth * innerHeight)))); // na velikom ekranu radije glatko nego sitnije
+  let scale = Math.min(devicePixelRatio, safe > 1 ? 1 : low ? 1.5 : 1.75, Math.max(0.75, Math.sqrt(2.1e6 / (innerWidth * innerHeight)))); // na velikom ekranu radije glatko nego sitnije
   const resize = () => { renderer.setPixelRatio(1); renderer.setSize(Math.round(innerWidth * scale), Math.round(innerHeight * scale), false); post.setSize(Math.round(innerWidth * scale), Math.round(innerHeight * scale)); cam.aspect = innerWidth / innerHeight; dm.uniforms.uS.value = innerHeight * scale; };
   addEventListener('resize', resize); resize();
   let slow = 0, fast = 0;
@@ -1990,7 +2001,7 @@ async function main() {
   for (let i = 0; i < 2; i++) { cube.update(renderer, scene); scene.environment = pm.fromCubemap(cubeRT.texture).texture; ui.progress(0.92 + 0.03 * i); await paint(); }
   for (const o of unlit) o.visible = true; tileMesh.visible = tileWas; pm.dispose(); cubeRT.dispose();
   frame(performance.now(), true); ui.progress(1); await paint(); ui.loaded(); void Promise.all([net.start(), chosen]).then(() => people.arrive());
-  let auto = true; const loop = (ms: number) => { if (auto && !ui.covered) frame(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  let auto = true; rescue = () => { auto = false; if (phase !== 'title') save(); }; const loop = (ms: number) => { if (auto && !dead && !ui.covered) frame(ms); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
 
   if (import.meta.env.DEV) Object.assign(window, { K: { net, people, film, FILM, filmCut, tryWipe: () => { startHelp(); if (help) help.run = wipeUp(); }, rez, startSaw, get saw() { return saw; }, get sawn() { return sawn; }, get hits() { return hits; }, set laid(v: boolean) { laid = v; }, get kneadOn() { return kneadOn; }, needCut, startHelp, stopHelp, get help() { return help; }, get info() { return info; }, skip, breakTile, tileNow: tile, startDump, pickAll: () => { for (const q of pick?.parts ?? []) if (pick!.cur?.m !== q.m && !pick!.queue.includes(q.m)) pick!.queue.push(q.m); }, get pickOn() { return !!pick; }, get dump() { return dump; }, heapAt, tipped, hv, get wanted() { return wanted; }, set wanted(v: number) { wanted = v; }, PIECE, TARGET, LAID, poses, room, shots, nextPiece, toGrout, arrange, setFloor, floorSync, freshPiece, openSpot, bits, get hurt() { return { levelHurt, levelGone, dents }; }, levelPos, readLevel, setLevel, homed, get park() { return park; }, get dropT() { return dropT; }, picker, get pickT() { return pick?.cur?.t ?? -1; }, turnHand, holdHand, get wrist() { return { on: handOn, wy, now: wrNow() / REST, yaw }; }, set wy(v: number) { handOn = true; wy = v * REST; }, set lean(v: number) { lean = v; }, undo, runTest, green, tests, setJob, get job() { return job; }, get ruined() { return ruined; }, report, finish, grasp, eggs, mortar, pot, dip, get gAngle() { return gAngle; }, set gAngle(v: number) { gAngle = v; }, get gTilt() { return gTilt; }, get yaw() { return yaw; }, get scoopT() { return scoopT; }, get roll() { return roll; }, drift, trowel, mixer, jug, ladle, fist, cig, lighter, btl, startMix, endMix, startPick, startRest, bar, things, startCarry, hitThing, landing, placeThings, gemGo, get gem() { return gem; }, food, rag, ragT, takeRag, layRag, startDouse, other, get fish() { return fish; }, startFish, fishWash, fishPut, inBed, overLoose, loose, bathe, get grime() { return grime; }, set grime(v: number) { grime = v; }, solids, flat, get lay() { return lay; }, get douse() { return douse; }, get wiper() { return sponge === ragT ? 'krpa' : 'spužva'; }, skinNow: () => skin, eatGo, endEat, get eat() { return eat; }, get burps() { return burps; }, get carry() { return carry; }, clips, old, takeTile, startNip, kickNext, kicks, get nip() { return nip; }, get promil() { return promil; }, set promil(v: number) { promil = v; }, hook, smoke, rubble, get mix() { return mix; }, get rest() { return rest; }, get pick() { return pick; }, get gone() { return gone; }, get hold() { return { park, two, off, fit, rests, dropT }; }, set tire(v: number) { tire = v; }, set loadRatio(v: number) { loadRatio = v; consistency(); }, adhesive, grout, tile, post, sun, scene, cam, go, title, strike, scoop, drop, measure, aimP, hp, ptr, body, torso, arm, person, backTile, radio, sound, settings, useRadio, inbox, water, skin, rinse, startHaul, get haul() { return haul; }, PROPS, get dunk() { return dunk; }, get soak() { return soak; }, startLift, get lift() { return lift; }, get stress() { return stress; }, ui, tools: { trowel, hammer, sucker, floatT, sponge, level }, get s() { return { phase, load, angle, age, covered, thin, info, hits, scale, scoopT, loadRatio, bedRatio, now, low, ruined, tire, levelBroken, broken: !!tileBroken, mess: adhesive.mess(), dirt: grout.dirt }; }, set levelAxis(v: number) { levelAxis = v; Object.assign(levelPos, { x: tile.x, z: tile.z, rot: tile.rot }); }, set age(v: number) { age = v; }, set load(v: number) { load = v; }, set angle(v: number) { angle = v; }, set wiping(v: boolean) { wiping = v; },
     /** Za testiranje: ručno odvrti n kadrova. */ run(n: number, dt = 16.7) { auto = false; for (let i = 0; i < n; i++) frame(last + dt, true); }, set auto(v: boolean) { auto = v; last = performance.now(); } } });
@@ -2002,4 +2013,4 @@ const newest = async () => {
   if (now && now !== mine && resting() && sessionStorage.getItem('nova') !== now) { sessionStorage.setItem('nova', now); location.reload(); }
 };
 if (import.meta.env.PROD) { void newest().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - checked < 6e5) return; checked = Date.now(); void newest().catch(() => {}); }); }
-main().catch(e => { console.error(e); bootFail(t('load.err')); });
+main().catch(e => { console.error(e); if (!failed) bootFail(t('load.err')); });

@@ -1,3 +1,4 @@
+import type { Look } from './gpu.ts';
 import type { Broken } from './shards.ts';
 import type { TilePose } from './adhesive.ts';
 import type { GroutState } from './grout.ts';
@@ -5,7 +6,7 @@ import type { Career } from './modes.ts';
 import type { Lang } from './i18n/index.ts';
 import type { Station } from './stations.ts';
 
-export interface Settings { lang: Lang | null; sound: boolean; radio: boolean; assist: boolean; pad: boolean; grab: boolean; station: Station; /** Glasnoća radija, 0 do 1. */ volume: number; /** Izbor iz obavijesti o podacima: smije li igra sama zvati brojač posjeta i radio postaje. Nema ga dok igrač ne odabere. */ consent?: 'all' | 'min' }
+export interface Settings { lang: Lang | null; sound: boolean; radio: boolean; assist: boolean; pad: boolean; grab: boolean; station: Station; /** Glasnoća radija, 0 do 1. */ volume: number; /** Izbor iz obavijesti o podacima: smije li igra sama zvati brojač posjeta i radio postaje. Nema ga dok igrač ne odabere. */ consent?: 'all' | 'min'; /** Grafika se na ovom uređaju srušila, pa se neko vrijeme crta jednostavnije. */ look?: Look }
 export interface SaveGame {
   v: 2; at: number; phase: string; adhesive: { bed: Float32Array; smear: Float32Array }; load: number; angle: number; age: number;
   tile: TilePose; laid: boolean; hits: number; cracked: number; grout: GroutState; best: number; jobs: number;
@@ -14,7 +15,7 @@ export interface SaveGame {
   floor?: { n: number; want: number; poses: number[][]; props: number[] };
 }
 const open = () => new Promise<IDBDatabase>((ok, no) => {
-  const r = indexedDB.open(import.meta.env.DEV && location.search === '?test' ? 'keramichar-test' : 'keramichar-simulator-2027', 1);
+  const r = indexedDB.open(import.meta.env.DEV && location.search.startsWith('?test') ? 'keramichar-test' : 'keramichar-simulator-2027', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('data');
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
