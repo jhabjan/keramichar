@@ -26,8 +26,8 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 ### 1.0.4
 
 - **„Odustani od radova”**: u Postavkama je sad izlaz na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
-- Postavke se više ne zatvaraju same dok Štef radi umjesto tebe.
-- **Završi ovu fazu**: zapneš li, Štef odradi samo ljepilo, polaganje, poravnavanje ili čišćenje, a ostalo je opet tvoje. „Završi cijelu pločicu” i dalje odradi sve.
+- Postavke se više ne zatvaraju same dok majstor radi umjesto tebe.
+- **Završi ovu fazu**: zapneš li, majstor odradi samo ljepilo, polaganje, poravnavanje ili čišćenje, a ostalo je opet tvoje. „Završi cijelu pločicu” i dalje odradi sve.
 - **Gleter sluša miša**: potez kreće točno gdje klikneš, ide ravno, a rub gotove pločice vodi lim da je ne zamažeš. Crta na podu pokazuje gdje će sjesti.
 - **„Meni izgleda ok, pusti kako je”**: i profesionalac sad može preko crvenog zapisnika. Zvjezdice pamte.
 - **Pokupi sve**: krhotine kupiš komad po komad ili pustiš ruku da ih pokupi redom.
@@ -54,15 +54,15 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 - **Radio Stubica**, nova stanica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
 - **Pravila i privatnost**: brojač posjeta i radio uživo kreću tek uz pristanak, a „Samo nužno” je jednako blizu.
 - **Nova verzija stiže sama**: igra provjeri ima li novije i osvježi se, a spremljeni posao ostaje.
-- Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
+- Majstor sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
 
 <details>
 <summary><b>Što je donijela 1.0.1</b></summary>
 
 - **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
-- **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
+- **Majstor radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
 - **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
-- **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
+- **„Završi postavljanje pločice”**: kad zapne, majstor nastavi od mjesta gdje si stao i postavi pločicu do kraja.
 - **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
 - **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
 - **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
@@ -90,7 +90,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 7. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
 8. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
 
-🆘 **Zapelo je?** Klikni „Završi ovu fazu” ili „Završi cijelu pločicu”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
+🆘 **Zapelo je?** Klikni „Završi ovu fazu” ili „Završi cijelu pločicu”. Majstor preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i majstor ima svoju cijenu.
 
 ### Dvaput mjeri, jednom reži
 
@@ -99,7 +99,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 <sub><b>Krc.</b> Zvuk koji plaća kredit.</sub>
 </div>
 
-Rubne pločice režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzmeš fugu, zarežeš kotačićem i slomiš preko hrpta. Juriš li, kotačić preskače. Zarežeš li pola crte, pukne kako ona hoće. Izmjeriš li krivo, ne stane, a Štef to zna i prije tebe.
+Rubne pločice režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzmeš fugu, zarežeš kotačićem i slomiš preko hrpta. Juriš li, kotačić preskače. Zarežeš li pola crte, pukne kako ona hoće. Izmjeriš li krivo, ne stane, a majstor to zna i prije tebe.
 
 ### Marenda
 
@@ -159,7 +159,7 @@ Rubne pločice režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzme
 
 📻 **Nema gradilišta bez radija.** Svira pravi radio uživo, a postaju i glasnoću biraš sam. Ako ti se pjesma ne sviđa, tu je i čekić.
 
-🔪 **Rubne pločice režeš sam.** Izmjeri do zida, oduzmi fugu, zareži kotačićem u jednom potezu i slomi preko hrpta. Dvaput mjeri, jednom reži, a Štef i dalje ima mišljenje.
+🔪 **Rubne pločice režeš sam.** Izmjeri do zida, oduzmi fugu, zareži kotačićem u jednom potezu i slomi preko hrpta. Dvaput mjeri, jednom reži, a majstor i dalje ima mišljenje.
 
 📐 **Radi se kao danas: križići i nivelatori.** Križići čuvaju širinu fuge, a klipse i klinovi visinu. Zategneš ih dok je ljepilo svježe, a kad se stvrdne, odbiješ ih čekićem uzduž fuge.
 
