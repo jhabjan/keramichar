@@ -17,9 +17,50 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
 ![Pull requestovi su dobrodošli](https://img.shields.io/badge/PR-dobrodo%C5%A1li-5b8c3a)
 
-[O igri](#o-igri) · [Što je novo](#što-je-novo) · [Dva lika](#dva-lika) · [Kontrole](#kontrole) · [Pokretanje](#pokretanje) · [Pridruži se](#pridruži-se) · [English](#in-english)
+[Što je novo](#što-je-novo) · [O igri](#o-igri) · [Uživo i ljestvica](#ljestvica-natjecanje-i-gledanje-uživo) · [Dva lika](#dva-lika) · [Kontrole](#kontrole) · [Pokretanje](#pokretanje) · [Pridruži se](#pridruži-se) · [English](#in-english)
 
 </div>
+
+## Što je novo
+
+### 1.0.2
+
+<div align="center">
+<img src="docs/uzivo.jpg" alt="Lijevo početna stranica s popisom majstora koji igraju uživo, desno prijenos uživo s istom radio stanicom" width="100%"><br>
+<sub>Lijevo: tko sad igra. Desno: gledaš tuđe koljeno i slušaš njegov radio.</sub>
+</div>
+
+- 🏆 **Ljestvica i „Majstor tjedna”**: svi dobiju isti zadatak, a pobjednik idući tjedan nosi zlatni gleter.
+- 📺 **Gledanje uživo**: pusti da te drugi gledaju dok klečiš, uključi i prekini usred igre. Gledatelji ti šalju poruke na mobitel u igri.
+- 📻 **Isti radio za sve**: gledatelj čuje stanicu koju čuješ i ti, i prati kad je promijeniš.
+- 👀 **Tko sad igra**: na početnoj stranici piše koliko ljudi igra i koga možeš gledati.
+- 🪪 **Ja majstor**: igraj kao gost ili napravi keramičarski identitet s javnim i privatnim ID-em. Bez e-maila i lozinke.
+- 🤝 **Izazov prijatelju**: pošalji link sa svojim rezultatom, pa neka proba bolje.
+- 📡 **Radio Stubica**, nova stanica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
+- 🔒 **Pravila i privatnost**: brojač posjeta i radio uživo kreću tek uz pristanak, a „Samo nužno” je jednako blizu.
+- 🔄 **Nova verzija stiže sama**: igra provjeri ima li novije i osvježi se, a spremljeni posao ostaje.
+- 🐛 Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
+
+<details>
+<summary><b>Što je donijela 1.0.1</b></summary>
+
+- 🔪 **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
+- 🤲 **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
+- 🎬 **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
+- 🆘 **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
+- 📐 **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
+- 🥪 **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
+- 🍺 **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
+- 🧺 **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
+- 🧹 **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
+- 🗑️ **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
+- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i Modrićev dres na štriku.
+- 📻 **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
+- 💻 **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
+- 🪣 Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
+- 🐛 Grudice uz rub kante više ne koče miješanje, a zlatni gleter opet radi.
+
+</details>
 
 ## O igri
 
@@ -36,14 +77,14 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 
 🆘 **Zapelo je?** Klikni „Završi postavljanje pločice”. Štef preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i Štef ima svoju cijenu.
 
-### Novo: dvaput mjeri, jednom reži
+### Dvaput mjeri, jednom reži
 
 <div align="center">
 <img src="docs/rezanje.webp" alt="Animacija: ruka vuče kotačić ručnog rezača po pločici, a zatim je poluga slomi točno po crti" width="100%"><br>
 <sub><b>Krc.</b> Zvuk koji plaća kredit.</sub>
 </div>
 
-Rubne pločice sad režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzmeš fugu, zarežeš kotačićem i slomiš preko hrpta. Juriš li, kotačić preskače. Zarežeš li pola crte, pukne kako ona hoće. Izmjeriš li krivo, ne stane, a Štef to zna i prije tebe.
+Rubne pločice režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, oduzmeš fugu, zarežeš kotačićem i slomiš preko hrpta. Juriš li, kotačić preskače. Zarežeš li pola crte, pukne kako ona hoće. Izmjeriš li krivo, ne stane, a Štef to zna i prije tebe.
 
 ### Marenda
 
@@ -129,35 +170,6 @@ Rubne pločice sad režeš sam, na pravom ručnom rezaču. Izmjeriš do zida, od
 - **Izazov prijatelju:** pošalješ link sa svojim rezultatom, a on neka proba bolje.
 
 Za to služi mali server u mapi [`server/`](server/README.md). Igra radi i bez njega.
-
-## Što je novo
-
-### 1.0.2
-
-- Ljestvica, natjecanje „Majstor tjedna”, izazov prijatelju i profil svakog majstora.
-- Gost ili keramičarski identitet s javnim i privatnim ID-em, bez e-maila i lozinke.
-- Popis igara uživo i broj igrača na početnoj stranici, gledanje s istom radio stanicom i poruke gledatelja.
-- Pravila igre, privatnost i izbor pri prvom otvaranju: brojač posjeta i radio uživo kreću tek uz pristanak.
-- Nova stanica: Radio Stubica. Doprinos: [@mleskovic](https://github.com/mleskovic), prvi pull request u projektu!
-- Štef sad stvarno obriše ljepilo oko pločice, pa posao prođe i kad ga on završi.
-
-### 1.0.1
-
-- 🔪 **Pravo rezanje pločica** na ručnom rezaču: mjera, zarez i lom, uz sve načine da to pođe po zlu.
-- 🤲 **Štef radi brže i pametnije**: pločicu utisne rukom, par puta je kucne i obriše samo ono što je zamazano. Ne pere vam cijeli stan.
-- 🎬 **Novi uvod**: kratki film u tri kadra. Ljepilo, rez, gablec. Cijela struka u pola minute.
-- 🆘 **„Završi postavljanje pločice”**: kad zapne, Štef nastavi od mjesta gdje si stao i postavi pločicu do kraja.
-- 📐 **Nivelatori**: klipse, klinovi i odbijanje čekićem kad se ljepilo stvrdne.
-- 🥪 **Gablec**: sendvič s parizerom koji se jede zalogaj po zalogaj, šnite koje se odljepljuju jedna od druge i masna fleka za uspomenu.
-- 🍺 **KAJ i gemišt**: toči, pij i podrigni se. Previše promila i soba se počne micati.
-- 🧺 **Međimurska krpa**: briše, prlja se, pere se, cijedi se i, ako si nepažljiv s čikom, gori.
-- 🧹 **Gleter sad stvarno gura**: pokupi i klinove i križiće s pločica, a poslije ga opereš u kanti.
-- 🗑️ **Kanta za šutu**: krhotine više ne ostaju pokraj tebe, nego idu u smeće.
-- 🌳 **Veći prozor i filmski pogled**: dvorište s maslinom, sunce kroz krošnje, sjene po travi, susjedova kuća i Modrićev dres na štriku.
-- 📻 **Glasnoća radija** kotačićem iznad radija ili dodirom na mobitelu. Tiše je kad mu okreneš leđa.
-- 💻 **IT-jevac s prijevodom**: uz svaki IT izraz sad piše i kako to zove majstor.
-- 🪣 Realističnija vreća ljepila, a ruke i alat više ne prolaze kroz kante i boce.
-- 🐛 Grudice uz rub kante više ne koče miješanje, a zlatni gleter opet radi.
 
 ## Dva lika
 
@@ -272,7 +284,7 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? The “Finish laying this tile” button picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
-**New in 1.0.2:** leaderboard, a weekly contest, challenge links, watching other players live, a guest or key-based tiler identity with no e-mail, and Radio Stubica (thanks to [@mleskovic](https://github.com/mleskovic)).
+**New in 1.0.2:** leaderboard, a weekly contest, challenge links, watching other players live with the same radio station, a list of who is playing now, a guest or key-based tiler identity with no e-mail, rules and privacy with a real choice, automatic updates, and Radio Stubica (thanks to [@mleskovic](https://github.com/mleskovic)).
 
 **New in 1.0.1:** a real manual tile cutter (measure, score, snap, or watch it break off the line), the finish button, levelling clips and wedges, a lunch break with a parizer sandwich, KAJ beer and a wine spritzer (go easy, the room starts to move), a kitchen towel that wipes, washes and burns, a rubble bin, a trowel that pushes things around and can be washed, a bigger window onto a sunlit yard with an olive tree, and radio volume.
 
