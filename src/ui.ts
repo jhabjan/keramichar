@@ -5,9 +5,8 @@ import type { Lang } from './i18n/index.ts';
 import { calculate, isSliver } from './quantities.ts';
 import type { JobInput } from './quantities.ts';
 import type { Settings } from './save.ts';
-import { ROOM, checkOrder, storeOrder } from './modes.ts';
 import { WRIST } from './layout.ts';
-import type { Mode, Order } from './modes.ts';
+import type { Mode } from './modes.ts';
 
 type Child = Node | string | null | false;
 /** Kontakt autora, na naslovnici uz potpis. */
@@ -20,6 +19,8 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Partial<Rec
 };
 /** Natpis u dva reda: glavni naziv i ispod njega sitnije objašnjenje. */
 const two = (s: string): (Node | string)[] => { const [a, b] = s.split('\n'); return b ? [el('span', { class: 'two' }, a, el('small', {}, b))] : [a]; };
+/** `tone`: dobro, pripazi ili loše. `zone` je dio crte u kojem želiš biti, a `x` ključ objašnjenja. */
+export type Gauge = [name: string, value: string, bar?: number, o?: { tone?: 'good' | 'mind' | 'bad'; zone?: [number, number]; x?: Parameters<typeof t>[0] }];
 export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean }
 export interface Row { label: string; value: string; ok?: boolean }
 
@@ -33,14 +34,14 @@ export class UI {
   private loading = document.getElementById('boot')!; private stepKey: LoadStep = 'load';
   private title = el('div', { class: 'title', hidden: true });
   private hud = el('div', { class: 'hud', hidden: true });
-  private gauges = el('div', { class: 'gauges' }); private topRow = el('div', { class: 'row' });
+  private gauges = el('div', { class: 'gauges', role: 'button', tabIndex: 0, onclick: () => this.explain(), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); this.explain(); } } }); private topRow = el('div', { class: 'row' });
   private hintEl = el('div', { class: 'hint', role: 'status' }); private actions = el('div', { class: 'row' });
   private slider = el('label', { class: 'slider tool' }); private sName = el('span'); private sIn = el('input', { type: 'range' }); private sOut = el('output');
   private smsEl = el('div', { class: 'sms off', role: 'status' }); private powerEl = el('div', { class: 'power', hidden: true });
   private panel: HTMLElement | null = null; private rebuild: (() => void) | null = null;
   private fmt: (v: number) => string = String; private lastBtns = ''; private smsT = 0;
   onPad: (x: number, y: number) => void = () => {};
-  onSlide: (v: number) => void = () => {}; onTop: { calc: () => void; settings: () => void; version: () => void } = { calc: () => {}, settings: () => {}, version: () => {} };
+  onSlide: (v: number) => void = () => {}; onTop: { calc: () => void; quit: () => void; settings: () => void; version: () => void } = { calc: () => {}, quit: () => {}, settings: () => {}, version: () => {} };
   /** Ljestvica i majstor; null dok nema servera, pa gumba nema. */
   people: { board: () => void; master: () => void; label: () => string } | null = null;
 
@@ -55,7 +56,8 @@ export class UI {
     const low = this.hintEl.parentElement!, fit = new ResizeObserver(() => { const top = [...low.children].filter(q => q !== this.hintEl).map(q => q.getBoundingClientRect()).filter(r => r.height).map(r => r.top); this.hud.style.setProperty('--ch', `${top.length ? Math.round(low.getBoundingClientRect().bottom - Math.min(...top)) : 0}px`); });
     fit.observe(low); for (const q of low.children) fit.observe(q);
     this.root.append(this.hud, this.title); this.progress(0);
-    const top = () => this.topRow.replaceChildren(el('button', { onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
+    // izlaz je uvijek na ekranu; na mobitelu je kraći, a kvadratura se ondje preseli u postavke
+    const top = () => this.topRow.replaceChildren(el('button', { class: 'calc', onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { class: 'leave', 'aria-label': t('btn.quit').replace('\n', ', '), onclick: () => this.onTop.quit() }, el('span', { class: 'long' }, ...two(t('btn.quit'))), el('span', { class: 'brief' }, t('btn.quitShort'))), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
     top(); onLang(() => { top(); this.lastBtns = ''; this.askDraw?.(); this.rebuild?.(); });
   }
   /** Gumb za pogled: gurni ga i kamera se okreće u tu stranu dok ga držiš (x, y od -1 do 1), dodirni ga i jedan prst gleda dok ga ne dodirneš opet. */
@@ -103,9 +105,18 @@ export class UI {
   refreshTitle() { if (!this.title.hidden) this.titleDraw?.(); }
   showHud() { this.title.hidden = true; this.hud.hidden = false; }
   set hint(s: string) { if (this.hintEl.textContent !== s) this.hintEl.textContent = s; this.hintEl.hidden = !s; }
-  setGauges(rows: [string, string, number?][]) {
+  /** Zaslon s mjerama: naziv, vrijednost, crta, a uz to boja, zelena zona na crti i objašnjenje. */
+  private rows: Gauge[] = [];
+  setGauges(rows: Gauge[]) { this.rows = rows;
     const key = JSON.stringify(rows); if (this.gauges.dataset.k === key) return; this.gauges.dataset.k = key;
-    this.gauges.replaceChildren(...rows.map(([a, b, r]) => el('div', { class: 'g' }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}` })))); this.gauges.hidden = !rows.length;
+    this.gauges.replaceChildren(...rows.map(([a, b, r, o]) => el('div', { class: `g ${o?.tone ?? ''}` }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { class: o?.zone ? 'zone' : '', style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}${o?.zone ? `;--a:${o.zone[0]};--b:${o.zone[1]}` : ''}` })))); this.gauges.hidden = !rows.length;
+  }
+  /** Dodir na zaslon objasni svaku stavku koja je trenutno na njemu. */
+  private explain() {
+    const seen = this.rows.filter(r => r[3]?.x); if (!seen.length || this.open) return;
+    this.show(() => el('section', { class: 'panel about', role: 'dialog', 'aria-label': t('gx.title') }, el('h2', {}, t('gx.title')), el('p', { class: 'note' }, t('gx.legend')),
+      el('ul', {}, ...seen.map(([a, b, , o]) => el('li', { class: o!.tone ?? '' }, el('div', {}, el('b', {}, a), el('span', {}, b)), el('p', {}, t(o!.x!))))),
+      el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close')))));
   }
   onMix: (what: 'water' | 'powder', v: number) => void = () => {}; private mixEl = el('div', { class: 'mixer', hidden: true }); private mixKey = '';
   /** Količina na klizaču za korak koji je na redu. */
@@ -229,7 +240,7 @@ export class UI {
       const d = o(); let c: HTMLCanvasElement | null = null; if (d.bed) { c = el('canvas', { width: 132, height: 132 }); d.bed(c.getContext('2d')!, 132); }
       return el('section', { class: 'panel', role: 'dialog', 'aria-label': d.title }, el('h2', {}, d.title), el('dl', {}, ...d.rows.flatMap(r => [el('dt', {}, r.label), el('dd', { class: r.ok === undefined ? '' : r.ok ? 'ok' : 'bad' }, r.value)])),
         c && el('div', { class: 'bed' }, c, t('r.bed')), el('p', { class: 'quote' }, d.quote), el('div', { class: 'stars', role: 'img', 'aria-label': t('r.stars', { n: d.stars }) }, '★'.repeat(d.stars) + '☆'.repeat(5 - d.stars)), d.extra?.() ?? null,
-        el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, ...two(b.label)))));
+        el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, ...two(b.label))), /* zapisnik na mobitelu prekrije gornji gumb za izlaz */ el('button', { class: 'quiet', onclick: () => this.onTop.quit() }, ...two(t('btn.quit')))));
     });
   }
   private job: JobInput = { roomW: 2400, roomD: 2200, tileW: 400, tileD: 400, joint: 3, edge: 8, thick: 9, bed: 4, reservePct: 10 };
@@ -265,20 +276,6 @@ export class UI {
         el('div', { class: 'slider' }, el('button', { 'aria-label': t('n.less'), onclick: () => set(v - 1) }, '−'), inp, el('button', { 'aria-label': t('n.more'), onclick: () => set(v + 1) }, '+'), out), what, el('div', { class: 'row' }, go, el('button', { onclick: () => { this.close(); back(); } }, t('btn.modeBack'))));
     });
   }
-  /** Majstor prije posla sam izračuna površinu i broj pločica. */
-  order(done: (o: Order) => void) {
-    let area = '', buy = '', res: Order | null = null; const right = calculate(ROOM);
-    const send = (a: number, b: number) => { res = checkOrder(a, b); this.rebuild?.(); }, ask = () => { res = storeOrder(); area = num(res.area, 2); buy = String(res.buy); this.rebuild?.(); };
-    this.show(() => {
-      const read = (v: string) => v.trim() ? Number(v.trim().replace(',', '.')) : NaN, bad = () => !(read(area) >= 0 && read(buy) >= 0);
-      const inp = (v: string, unit: string, set: (v: string) => void) => el('span', {}, el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v, disabled: !!res, oninput: (e: Event) => { set((e.target as HTMLInputElement).value); ok.disabled = bad(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && !bad()) ok.click(); } }), unit);
-      const ok = el('button', { class: 'main', disabled: bad(), onclick: () => send(read(area), read(buy)) }, t('btn.order'));
-      return el('section', { class: 'panel order', role: 'dialog', 'aria-label': t('o.title') }, el('h2', {}, t('o.title')), el('p', {}, t('o.text', { w: num(ROOM.roomW / 1000, 2), d: num(ROOM.roomD / 1000, 2) })),
-        el('div', { class: 'fields' }, el('label', {}, t('o.area'), inp(area, 'm²', v => { area = v; })), el('label', {}, t('o.buy'), inp(buy, t('q.pcs'), v => { buy = v; }))),
-        res && el('p', { class: res.ok ? 'fine' : 'warn', role: 'status' }, res.store ? t('o.store', { a: num(res.area, 2), b: res.buy }) : res.ok ? t('o.ok') : t('o.bad', { a: num(right.areaMm2 / 1e6, 2), b: right.buy })),
-        el('div', { class: 'row' }, ...(res ? [el('button', { class: 'main', onclick: () => { const o = res!; this.close(); done(o); } }, t('o.go'))] : [ok, el('button', { onclick: ask }, t('btn.dunno'))])));
-    });
-  }
   /** Upute: koraci posla, kontrole i savjeti. Na mobitelu su prve kontrole za prste. */
   help() {
     this.show(() => {
@@ -286,7 +283,8 @@ export class UI {
       const keys = (title: 'h.mouse' | 'h.touch', k: 'h.mouseL' | 'h.touchL') => el('div', {}, el('h4', {}, t(title)), el('dl', { class: 'keys' }, ...list(k).map(two).flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])));
       const mouse = keys('h.mouse', 'h.mouseL'), touch = keys('h.touch', 'h.touchL'), coarse = matchMedia('(pointer: coarse)').matches;
       return el('section', { class: 'panel help', role: 'dialog', tabIndex: 0, 'aria-label': t('btn.help') }, el('h2', {}, t('btn.help')), el('p', { class: 'goal' }, t('h.goal')),
-        el('h3', {}, t('h.steps')), el('ol', {}, ...list('h.stepL').map(two).map(([a, b]) => el('li', {}, el('b', {}, a), el('p', {}, b)))),
+        el('h3', {}, t('h.short')), el('ol', { class: 'quick' }, ...list('h.shortL').map(q => el('li', {}, el('b', {}, q)))), el('p', { class: 'goal' }, t('h.shortP')),
+        el('h3', {}, t('h.steps')), el('p', { class: 'goal' }, t('h.more')), el('ol', { class: 'steps' }, ...list('h.stepL').map(two).map(([a, b]) => el('li', {}, el('details', {}, el('summary', {}, a), el('p', {}, b))))),
         el('h3', {}, t('h.modes')), el('p', { class: 'goal' }, t('h.modesP')), el('div', { class: 'cols' }, ...(['pro', 'it'] as const).map(m => el('div', { class: 'how' }, el('b', {}, t(`mode.${m}`)), el('p', {}, t(`mode.${m}Tag`)), el('h4', {}, t('h.rules')), el('ul', {}, ...list(`h.${m}L`).map(q => el('li', {}, q))), el('h4', {}, t('h.score')), el('p', {}, t(`h.${m}S`))))),
         el('h3', {}, t('h.controls')), el('div', { class: 'cols' }, ...(coarse ? [touch, mouse] : [mouse, touch])),
         el('h3', {}, t('h.tips')), el('ul', {}, ...list('h.tipL').map(q => el('li', {}, q))),
@@ -295,7 +293,7 @@ export class UI {
   }
   /** Izlaz na početni ekran, s izgovorom za investitora. */
   quit(story: string, notes: string[], go: () => void) {
-    this.show(() => el('section', { class: 'panel quit', role: 'dialog', 'aria-label': t('btn.quit') }, el('h2', {}, t('quit.title')), el('p', { class: 'story' }, story), ...notes.map(n => el('p', { class: 'note' }, n)),
+    this.show(() => el('section', { class: 'panel quit', role: 'dialog', 'aria-label': t('quit.title') }, el('h2', {}, t('quit.title')), el('p', { class: 'story' }, story), ...notes.map(n => el('p', { class: 'note' }, n)),
       el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => { this.close(); go(); } }, t('btn.quitGo')), el('button', { onclick: () => this.close() }, t('btn.quitStay'))))); this.pinned = true;
   }
   settings(s: Settings, canSave: boolean, changed: () => void, reset: () => void, restart: (() => void) | null, quit: (() => void) | null) {
@@ -303,7 +301,7 @@ export class UI {
       const chk = (k: 'sound' | 'radio' | 'assist' | 'pad' | 'grab') => el('label', { class: 'opt' }, t(`s.${k}`), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; changed(); } }));
       let again = false; const nb = restart && el('button', { onclick: () => { if (again) { this.close(); restart(); } else { again = true; nb!.textContent = t('btn.newSure'); } } }, t('btn.newGame'));
       let sure = false; const rb = el('button', { onclick: () => { if (sure) { this.close(); reset(); } else { sure = true; rb.textContent = t('s.sure'); } } }, t('s.reset'));
-      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), !!quit && el('div', { class: 'row two2' }, el('button', { onclick: quit }, t('btn.quit'))), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))),
+      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), !!quit && el('div', { class: 'row two2' }, el('button', { onclick: quit }, el('span', { class: 'long' }, ...two(t('btn.quit')))), el('button', { onclick: () => this.onTop.calc() }, t('btn.calc'))), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))),
         el('div', { class: 'opt' }, el('span', {}, t('s.lang')), this.langs(l => { s.lang = l; setLang(l); changed(); }, 'lang')),
         chk('sound'), chk('radio'), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('s.station') }, ...ORDER.map(k => el('label', {}, el('input', { type: 'radio', name: 'stn', checked: k === s.station, onchange: () => { s.station = k; s.radio = true; changed(); } }), el('span', {}, el('b', {}, STATIONS[k].name || t('w.radio')), el('small', {}, STATIONS[k].place || t('s.offline')))))), el('p', { class: 'note' }, t('s.live')), chk('assist'), chk('pad'), chk('grab'), el('p', { class: 'note' }, t(matchMedia('(pointer: coarse)').matches ? 's.moveTouch' : 's.move')), el('p', { class: 'note' }, t(canSave ? 's.saved' : 's.nosave')), el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close')), nb, rb));
     }); this.pinned = true;

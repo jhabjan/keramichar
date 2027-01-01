@@ -50,10 +50,10 @@ import type { Tool } from './tools.ts';
 import { bridge, ledge } from './bridge.ts';
 import { UI, bootFail, failed } from './ui.ts';
 import { Inbox } from './inbox.ts';
-import { DEADLINE, DRY, LIMITS, byStore, career, clumsy, friday, groutDue, interest, nextJob, nextTile, pickAsk, rank, weekday } from './modes.ts';
+import { DEADLINE, DRY, LIMITS, career, clumsy, friday, groutDue, interest, nextJob, nextTile, pickAsk, rank, weekday } from './modes.ts';
 import type { Career, Mode } from './modes.ts';
 import { ORDER, STATIONS } from './stations.ts';
-import type { Btn } from './ui.ts';
+import type { Gauge, Btn } from './ui.ts';
 
 type Phase = 'title' | 'spread' | 'place' | 'bed' | 'report' | 'knock' | 'grout' | 'wash' | 'done';
 const TOP = TILE.bed + TILE.thick, REST = Math.PI / 180;
@@ -113,7 +113,7 @@ async function main() {
   const clips = new Clips(); scene.add(clips.group);
   const bar = new Bar(scene, room.bottle, room.cigs, low, tex.jersey.normalMap), rag = bar.rag, ragT = makeRag(hand, rag.wad, rag.mat, rag.skin), jetW = new Jet(0xe9dc9c), jetS = new Jet(0xcfe0de); scene.add(jetW.mesh, jetS.mesh, ragT.root); tools.push(ragT); ragT.root.visible = false;
   const pot = new Pot(tex, grout.paste, low); scene.add(pot.group); const mortar = new Mortar(room.mortarMat); room.bucket.add(mortar.mesh); scene.add(mortar.grains, mortar.puffs, mortar.stream, mortar.powder); const skip = new Skip(tex, low); skip.root.rotation.y = 0.5; scene.add(skip.root); const smoke = new Smoke(); scene.add(smoke.points); const cig = makeCig(), lighter = makeLighter(); cig.root.visible = lighter.root.visible = false; scene.add(cig.root); lighter.root.position.y = 0.022; fist.root.add(lighter.root);
-  const arm = new Arm(hand.sleeve); scene.add(arm.mesh); const person = new Body(tex, hand, low); scene.add(person.root); const radio = new Radio(room.radio), water = new Water(low); water.addTo(scene); water.onDrip = (w, r) => { sound.drip(w, r); if (w === 'floor' && water.fallen > 24) { water.fallen = -200; ui.sms(inbox.next('sms.drip')); smsAt = now + 20; } };
+  const arm = new Arm(hand.sleeve); scene.add(arm.mesh); const person = new Body(tex, hand, low); scene.add(person.root); const radio = new Radio(room.radio), water = new Water(low); water.addTo(scene); water.onDrip = (w, r) => { sound.drip(w, r); if (w === 'floor' && water.fallen > 24) { water.fallen = -200; ui.sms(inbox.next('sms.drip')); smsAt = now + lull(); } };
   scene.add(level.root); level.root.visible = false;
 
   // prašina vidljiva samo u snopu
@@ -151,7 +151,9 @@ async function main() {
   // unit testovi vrijede samo dok pločica leži točno kako je izmjerena
   const seen: { sig: string; v: number }[] = [{ sig: '', v: 9 }, { sig: '', v: 9 }];
   const tests: ({ sig: string; ok: boolean } | null)[] = [null, null], sig = () => `${tile.ax.toFixed(6)} ${tile.az.toFixed(6)} ${tile.x.toFixed(5)} ${tile.z.toFixed(5)}`, green = () => tests.filter(q => q?.ok && q.sig === sig()).length;
-  const tell = (pool: Parameters<typeof inbox.next>[0]) => { ui.sms(inbox.next(pool)); sound.ding(); smsAt = now + 20; };
+  /** Koliko sekundi mobitel šuti između šala. Na malom ekranu poruka zaklanja pola sobe, pa ondje dolaze još rjeđe. */
+  const lull = () => Math.min(innerWidth, innerHeight) < 560 ? 150 + 90 * Math.random() : 80 + 50 * Math.random();
+  const tell = (pool: Parameters<typeof inbox.next>[0]) => { ui.sms(inbox.next(pool)); sound.ding(); smsAt = now + lull(); };
 
   const pose = (p: V, l: V, fov: number, ap: number) => ({ p: new THREE.Vector3(...p), l: new THREE.Vector3(...l), fov, ap }); type V = [number, number, number];
   const shots = {
@@ -286,9 +288,9 @@ async function main() {
     for (const q of pieces(g)) { const isNew = fresh2.includes(q), [cx, cz] = q.userData.c as number[], d = Math.hypot(cx - x, cz - z); if (isNew || d < 0.05 + 0.1 * power) hop(q, power * (isNew ? 0.2 + 0.34 * Math.random() : 0.12 * Math.random()) * Math.min(1.5, 0.5 + 0.006 / Math.max(0.004, q.userData.area as number)) + 0.04); }
   };
   const go = (p: Phase) => {
-    const was = phase; phase = p; eyeOn = false; if (p === 'grout') wy = 0; note.till = 0; if (!ui.pinned) ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); if (p === 'grout' || p === 'wash') old.clear(); /* prije fugiranja se pod pomete */ kicks.length = kickT = 0; if (p === 'spread') clips.mine = []; if (p === 'knock') kickAll = clips.floor.length; wiping = false; scoopT = -1; haul = pend = null; pendT = blow = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
+    const was = phase; phase = p; eyeOn = false; if (p === 'grout') { wy = 0; handOn = false; /* gleter za fuge sam stane poprijeko na potez */ } note.till = 0; if (!ui.pinned) ui.close(); if (p !== 'bed' && p !== 'report') bits.clear(); if (p === 'grout' || p === 'wash') old.clear(); /* prije fugiranja se pod pomete */ kicks.length = kickT = 0; if (p === 'spread') clips.mine = []; if (p === 'knock') kickAll = clips.floor.length; wiping = false; scoopT = -1; haul = pend = null; pendT = blow = null; breakMenu = false; if (dunk) { const { x, z, h, yaw, pitch } = dunk; Object.assign(body, { x, z, h, yaw, pitch }); endDunk(); } back = null; ui.showSlider(true);
     if (!isShot(p) && isShot(was)) { if (was === 'title') { sound.kneePop(); sound.grunt(0.55); } stand(after() ? 'grout' : 'work'); blend = 0; entering = true; } else if (isShot(p) !== isShot(was)) blend = 0;
-    if (p === 'grout' && (was === 'report' || was === 'knock') || p === 'knock') stand('grout'); ptr.down = false; smsAt = now + 9; sound.scrape(0, 0);
+    if (p === 'grout' && (was === 'report' || was === 'knock') || p === 'knock') stand('grout'); ptr.down = false; smsAt = Math.max(smsAt, now + 15); sound.scrape(0, 0);
     if (p === 'spread') { ui.setSlider({ name: t('g.angle'), min: 30, max: 85, step: 1, value: angle, fmt: v => `${v}°` }); ui.onSlide = v => { angle = v; }; } else if (p === 'place') {
       laid = riding = false; tip = null; dropT = -1; levelAxis = 0; turnLeft = spinT = 0; park = true; tapT = 0; off.set(0, 0, 0); /* čeka blizu svog mjesta dok je igrač ne primi */ if (was === 'bed') aimP.set(tile.x, TOP, tile.z); else aimP.set(Math.min(TARGET[0] + 0.05, WALL - PIECE.hx), TOP, TARGET[1] + 0.07); rests.length = 0; fit.x = extX(tile.rot); fit.z = extZ(tile.rot); rotSlider(); ui.onSlide = v => { tile.rot = (v - shownRot()) * REST + tile.rot; };
     } else if (p === 'bed') { spinT = 0; rotSlider(); ui.onSlide = v => spin(v - shownRot()); } else if (p === 'grout') { ui.setSlider({ name: t('g.angle'), min: 15, max: 85, step: 1, value: gAngle, fmt: v => `${v}°` }); ui.onSlide = v => { gAngle = v; }; } else ui.setSlider(null);
@@ -376,7 +378,7 @@ async function main() {
     const near4 = touching(x, z, 0.042); if (near4) { sound.tap(power * 0.5, 0.6); hitThing(near4, power, x, z); return; }
     // radio je platio glavom
     if (radio.under(x, z, 0.03)) {
-      const what = radio.hit(power, x, z); if (what === 'smash') { ruined++; sound.radioDie(); settings.radio = false; void write('settings', settings); ui.sms(inbox.next('sms.radio')); smsAt = now + 20; } else sound.plastic(power); save(); return;
+      const what = radio.hit(power, x, z); if (what === 'smash') { ruined++; sound.radioDie(); settings.radio = false; void write('settings', settings); ui.sms(inbox.next('sms.radio')); smsAt = now + lull(); } else sound.plastic(power); save(); return;
     }
     // libela je na putu
     if (levelAxis && !levelGone) {
@@ -384,22 +386,22 @@ async function main() {
       if (Math.abs(lx) < 0.2 && Math.abs(lz) < 0.038) {
         sound.clatter(power); levelPos.rot += (lx > 0 ? -1 : 1) * power * 0.05 * (0.2 + Math.abs(lx) * 4); levelPos.x += (Math.random() - 0.5) * 0.004 * power; levelPos.z += 0.003 * power; /* guma je pritisne o pločicu, pa se jedva pomakne */
         levelHurt += power > 0.3 ? power : power * 0.3; if (power > 0.3) { dents.push({ x: clamp(lx, -0.18, 0.18), d: 0.1 + 0.34 * power * power }); if (dents.length > 9) dents.shift(); }
-        if ((power > 0.45 || levelHurt > 0.8) && !levelBroken) { levelBroken = true; ruined++; level.setBroken(true); sound.glass(); ui.sms(inbox.next('sms.level')); smsAt = now + 20; }
+        if ((power > 0.45 || levelHurt > 0.8) && !levelBroken) { levelBroken = true; ruined++; level.setBroken(true); sound.glass(); ui.sms(inbox.next('sms.level')); smsAt = now + lull(); }
         level.bend(dents, levelHurt > 2.3 ? 0 : levelHurt > 1.6 ? 1 : 2); if (levelHurt > 1.6) sound.crack(); if (levelHurt > 3) { levelGone = true; level.shatter(bits, x, z, power); sound.clatter(1); }
         save(); return;
       }
     }
     // udarac po već gotovoj pločici: čvrsto leži, ali ne prašta sve
     const old = laidAt(x, z);
-    if (old >= 0 && !(riding && !tileBroken && tileTop(x, z) > 0)) { sound.tap(power, 0.97); const [ox, oz] = tileCenter(colOf(old), rowOf(old)), g = laidBroken.get(old); if (g) smash(g, x - ox, z - oz, power, 0.12); else if (laidHurt.set(old, (laidHurt.get(old) ?? 0) + Math.max(0, power - 0.4) * 0.8), power > 0.88 || laidHurt.get(old)! > 1) { laidHurt.delete(old); breakLaid(old, { x: x - ox, z: z - oz, seed: (old + 1) * 0.137 }); ruined++; sound.crack(); ui.sms(inbox.next('sms.crack')); smsAt = now + 20; } save(); return; }
+    if (old >= 0 && !(riding && !tileBroken && tileTop(x, z) > 0)) { sound.tap(power, 0.97); const [ox, oz] = tileCenter(colOf(old), rowOf(old)), g = laidBroken.get(old); if (g) smash(g, x - ox, z - oz, power, 0.12); else if (laidHurt.set(old, (laidHurt.get(old) ?? 0) + Math.max(0, power - 0.4) * 0.8), power > 0.88 || laidHurt.get(old)! > 1) { laidHurt.delete(old); breakLaid(old, { x: x - ox, z: z - oz, seed: (old + 1) * 0.137 }); ruined++; sound.crack(); ui.sms(inbox.next('sms.crack')); smsAt = now + lull(); } save(); return; }
     const c = Math.cos(tile.rot), s = Math.sin(tile.rot), dx = x - tile.x, dz = z - tile.z; const { hx, hz } = PIECE; if (Math.abs(c * dx - s * dz) > hx || Math.abs(s * dx + c * dz) > hz) { sound.tap(power, 1); return; }
     const lx = clamp(c * dx - s * dz, -hx, hx), lz = clamp(s * dx + c * dz, -hz, hz); hits++; info = adhesive.info(tile); sound.tap(power, info.fill); tilePulse = power;
     if (tileBroken) { if (shards) smash(shards, lx, lz, power, 0); save(); return; }
     // što je ispod šuplje i što si bliže rubu, to prije puca
     const rim = clamp((Math.max(Math.abs(lx) - hx, Math.abs(lz) - hz) + 0.08) / 0.08, 0, 1), under = 0.35 * info.fill + 0.65 * adhesive.near(tile, lx, lz), limit = 0.5 + 0.28 * under - 0.12 * rim - (riding ? 0.08 : 0);
     stress = Math.max(0, stress + Math.max(0, power - limit * 0.62) * 1.5);
-    if (power > limit || stress > 1) { ruined++; sound.crack(); for (const c of clips.tight) clips.pop(c, bits, Math.random() < 0.5 ? -1 : 1, 0.3); breakTile({ x: lx, z: lz, seed: Math.random(), turn: spun, hx, hz }); if (!riding) tile.y -= 0.0006; adhesive.squeeze(tile); ui.sms(inbox.next('sms.crack')); smsAt = now + 20; save(); return; }
-    if (stress > 0.4 && !hairline.visible) { hairline.visible = true; const m1 = 0.11 * hairline.scale.x, qx = Math.max(0, hx - m1), qz = Math.max(0, hz - m1); hairline.position.set(clamp(lx, -qx, qx), TILE.thick / 2 + 0.0004, clamp(lz, -qz, qz)); sound.tick(); ui.sms(inbox.next('sms.hairline')); smsAt = now + 20; }
+    if (power > limit || stress > 1) { ruined++; sound.crack(); for (const c of clips.tight) clips.pop(c, bits, Math.random() < 0.5 ? -1 : 1, 0.3); breakTile({ x: lx, z: lz, seed: Math.random(), turn: spun, hx, hz }); if (!riding) tile.y -= 0.0006; adhesive.squeeze(tile); ui.sms(inbox.next('sms.crack')); smsAt = now + lull(); save(); return; }
+    if (stress > 0.4 && !hairline.visible) { hairline.visible = true; const m1 = 0.11 * hairline.scale.x, qx = Math.max(0, hx - m1), qz = Math.max(0, hz - m1); hairline.position.set(clamp(lx, -qx, qx), TILE.thick / 2 + 0.0004, clamp(lz, -qz, qz)); sound.tick(); ui.sms(inbox.next('sms.hairline')); smsAt = now + lull(); }
     const stiff = (1 - 0.75 * clamp((age - 240) / 120, 0, 1)) * (1 - 0.5 * adhesive.dry), du = (0.0021 * Math.pow(Math.max(0, 1 - under), 1.15) + 0.0001 + 0.0004 * power * power) * (0.25 + 0.9 * power) * stiff;
     tile.y -= du * 0.5; tile.ax -= du * 0.62 * lx / (hx * hx); tile.az -= du * 0.62 * lz / (hz * hz);
     // rub susjedne ne popušta: preko njega se pločica čekićem ne može poravnati
@@ -456,10 +458,10 @@ async function main() {
   };
   const finish = () => {
     go('done'); pot.group.visible = false; const it = job.mode === 'it', G = LIMITS[job.mode], s = grout.stats(), okM = s.mean > G.mean, okI = s.min > G.min, okH = s.haze < G.haze, n = [okM, okI, okH].filter(Boolean).length, great = n === 3 && s.mean > G.mean5 && s.haze < G.haze5;
-    const okO = !job.order || job.order.ok || byStore(job.order), okC = !job.late && !job.lates, wrecks = ruined + job.wrecked, stars = Math.max(1, it ? (great ? 5 : n + 1) - interest(job) : 5 - (3 - n) - (n === 3 && !great ? 1 : 0) - (okO ? 0 : 1) - (okC ? 0 : 1) - (wrecks > job.placed / 10 ? 1 : 0) - (job.rough > job.placed / 4 ? 1 : 0));
+    const okC = !job.late && !job.lates, wrecks = ruined + job.wrecked, stars = clamp(it ? (great ? 5 : n + 1) - interest(job) : 5 - (3 - n) - (n === 3 && !great ? 1 : 0) - (okC ? 0 : 1) - (wrecks > job.placed / 10 ? 1 : 0) - (job.rough > job.placed / 4 ? 1 : 0), 1, job.helped ? 4 : 5);
     if (!groutDone) { groutDone = true; job.uid = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join(''); jobs++; best = Math.max(best, stars); if (it) { const r = rank(job); job.xp += stars; if (rank(job) !== r) window.setTimeout(() => tell('sms.promo'), 900); } save(); } if (n === 3) sound.good();
-    const extra = it ? [{ label: t('r.debt'), value: `${job.debt}${interest(job) ? ` (−${interest(job)} ★)` : ''}`, ok: job.debt < 2 }, { label: t('r.rank'), value: t(`rank.${rank(job)}`) }] : [...(job.order ? [{ label: t('r.order'), value: t(byStore(job.order) ? 'r.orderStore' : okO ? 'r.orderOk' : 'r.orderBad'), ok: okO }] : []), { label: t('r.time'), value: clockText(job.total + job.clock), ok: okC }, ...(job.rough ? [{ label: t('r.rough'), value: `${job.rough} / ${job.placed}`, ok: job.rough <= job.placed / 4 }] : []), ...(wrecks ? [{ label: t('r.ruined'), value: String(wrecks), ok: false }] : [])];
-    const { uid, log } = job, work: Job | null = uid && log?.length ? { mode: job.mode, tiles: log, grout: [clamp(s.mean, 0, 1.5), clamp(s.min, 0, 1.5), clamp(s.haze, 0, 1.5)], secs: Math.round(job.total + job.clock), stars, order: !it && !!job.order && job.order.ok && !byStore(job.order), lates: job.lates + (job.late ? 1 : 0), debt: it ? job.debt : 0, wrecks, ...(job.week ? { week: job.week } : {}) } : null, { rival } = job;
+    const extra = it ? [{ label: t('r.debt'), value: `${job.debt}${interest(job) ? ` (−${interest(job)} ★)` : ''}`, ok: job.debt < 2 }, { label: t('r.rank'), value: t(`rank.${rank(job)}`) }] : [{ label: t('r.time'), value: clockText(job.total + job.clock), ok: okC }, ...(job.rough ? [{ label: t('r.rough'), value: `${job.rough} / ${job.placed}`, ok: job.rough <= job.placed / 4 }] : []), ...(wrecks ? [{ label: t('r.ruined'), value: String(wrecks), ok: false }] : [])];
+    const { uid, log } = job, work: Job | null = uid && log?.length ? { mode: job.mode, tiles: log, grout: [clamp(s.mean, 0, 1.5), clamp(s.min, 0, 1.5), clamp(s.haze, 0, 1.5)], secs: Math.round(job.total + job.clock), stars, /* narudžbe više nema, ali je server još očekuje u poslu */ order: false, lates: job.lates + (job.late ? 1 : 0), debt: it ? job.debt : 0, wrecks, ...(job.week ? { week: job.week } : {}) } : null, { rival } = job;
     ui.report(() => ({ title: t('r.final'), stars, extra: work && uid ? () => people.result(uid, work, rival) : undefined, quote: t(!okM || !okI ? 'v.gshallow' : !okH ? 'v.ghaze' : great ? 'v.ggreat' : 'v.gok'), rows: [{ label: t('r.placed'), value: String(job.placed) }, { label: t('r.gmean'), value: `${num(s.mean * 100, 0)} %`, ok: okM }, { label: t('r.gmin'), value: `${num(s.min * 100, 0)} %`, ok: okI }, { label: t('r.haze'), value: `${num(s.haze * 100, 0)} %`, ok: okH }, ...extra],
       btns: [{ label: t('btn.new'), run: () => ui.howMany(TO_LAY, wanted, n => { fresh(true); wanted = n; go('spread'); }, reopen), main: true }] }));
   };
@@ -481,7 +483,7 @@ async function main() {
   let tapR: { id: number; x: number; y: number; t: number } | null = null;
   const active = new Map<number, { x: number; y: number }>(); let looking = false, pinch = 0;
   /** Pločica u ruci: `park` je čeka dok je miš na izborniku, `off` je razmak od miša ili prsta do sredine. */
-  let /** Pomoć koja dovrši pločicu umjesto igrača. */ help: { run: Generator<void>; /** samo jedna faza */ one?: Stage; say: string; wy: number; handOn: boolean; angle: number } | null = null, park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
+  let /** Pomoć koja dovrši pločicu umjesto igrača. */ help: { run: Generator<void>; /** samo jedna faza */ one?: Stage; say: string; wy: number; handOn: boolean; angle: number; g: number } | null = null, park = false, two: { a: number; a0: number; x: number; y: number; d: number; kind: '' | 'twist' | 'look' } | null = null, movedAt = 0;
   const off = new THREE.Vector3(), held = new THREE.Vector3(), rests: { x: number; y: number; pause: boolean; p: THREE.Vector3 }[] = [];
   /** Uhvati pločicu tamo gdje je pokazivač, bez skoka. Vraća false ako pokazivač nije na njoj. */
   /** Pločica ostaje gdje jest, a miš ili prst je dalje vodi od mjesta na kojem je sada. */
@@ -598,6 +600,8 @@ async function main() {
   };
   /** Crta na podu: ovdje će lim sjesti. Narančasta je kad bi zamazao gotovu pločicu. */
   const mark = new THREE.Group(), markMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }); for (const [w, d, x] of [[BLADE, 0.0022, 0], [0.0022, 0.03, BLADE / 2], [0.0022, 0.03, -BLADE / 2]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), markMat); m.rotation.x = -Math.PI / 2; m.position.x = x; mark.add(m); } mark.visible = false; scene.add(mark);
+  /** Žuti krug na podu: ondje fuga još najviše fali. */
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.036, 0.045, 40), new THREE.MeshBasicMaterial({ color: 0xffc21a, transparent: true, opacity: 0.9, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
   let handOn = true, stroked = false, wy = 0, /* nagib ramena za teške okrete */ dip3 = 0, armYaw3 = 0, wrDir = 0, wrT = 0; const TURN: [number, number] = [WRIST[0] * REST, WRIST[1] * REST], /* pola kruga pokrije svaki smjer oštrice, a desna ruka je cijelo vrijeme na svojoj strani i nikad ne mora prehvatiti */ wrNow = () => clamp(handOn ? wy : yaw + body.yaw, ...TURN);
   const canWrist = () => working() && !busy() && ((phase === 'spread' && !wiping) || phase === 'grout');
   /** Okret gletera u stupnjevima kako ga igrač vidi: 0 je ravno ispred njega, udesno je pozitivno. Broj se mijenja samo kad ga mijenja igrač. */
@@ -637,7 +641,7 @@ async function main() {
   /** Izbornik iskoči iznad radija kad mu se približi ruka ili pokazivač. */
   const radioMenu = () => {
     const p = room.radio.group.position, ok = working() && phase !== 'title' && !radio.broken && !lift && (!ptr.down || !!help);
-    if (ok && (Math.hypot(hp.x - p.x, hp.z - p.z) < 0.27 && tool || ptr.over && !ptr.touch && overRadio(ptr.x, ptr.y) || ui.onMenu)) menuTill = Math.max(menuTill, now + 0.7);
+    if (ok && (!help && Math.hypot(hp.x - p.x, hp.z - p.z) < 0.27 && tool || ptr.over && !ptr.touch && overRadio(ptr.x, ptr.y) || ui.onMenu)) menuTill = Math.max(menuTill, now + 0.7);
     if (!ok || now > menuTill) { ui.radioMenu(null); return; }
     v1.set(p.x, p.y + 0.12, p.z).project(cam); const s = sound.radioState, st = STATIONS[settings.station], name = st.name || t('w.radio');
     ui.radioMenu({ volume: settings.volume, x: (v1.x + 1) / 2 * innerWidth, y: (1 - v1.y) / 2 * innerHeight, on: settings.radio, name, sub: !settings.radio ? t('s.off') : settings.station !== 'game' && s.lost ? t('s.lost') : settings.station !== 'game' && !s.playing ? t('s.tuning') : st.place || t('s.offline') });
@@ -646,23 +650,22 @@ async function main() {
     // bez pristanka radio svira glazbu iz igre; stanicu tada pali samo igrač
     const first = !settings.consent; settings.consent = v; if (v === 'min') settings.station = 'game'; else { if (!first && settings.station === 'game') settings.station = 'max'; void countVisit(() => ui.setCount(visits())); } settingsChanged(); sound.allow = true;
   } };
-  sound.onLost = () => { ui.sms(t('sms.noRadio')); smsAt = now + 20; };
-  ui.onTop.calc = () => ui.calculator(); ui.onTop.settings = () => ui.settings(settings, canSave, settingsChanged, () => { void remove('game'); saved = undefined; best = jobs = 0; fresh(); phase = 'title'; ui.setCount(visits()); ui.showTitle(false, title); }, phase === 'title' ? null : () => ui.modes(m => { fresh(); setJob(career(m)); stand('work'); ui.showHud(); go('spread'); intro(); save(); }), phase === 'title' ? null : askLeave);
+  sound.onLost = () => { ui.sms(t('sms.noRadio')); smsAt = now + lull(); };
+  ui.onTop.calc = () => ui.calculator(); ui.onTop.settings = () => ui.settings(settings, canSave, settingsChanged, () => { void remove('game'); saved = undefined; best = jobs = 0; fresh(); phase = 'title'; sound.playing = false; ui.setCount(visits()); ui.showTitle(false, title); }, phase === 'title' ? null : () => ui.modes(m => { fresh(); setJob(career(m)); stand('work'); ui.showHud(); go('spread'); save(); }), phase === 'title' ? null : askLeave);
   onLang(() => { redrawLabels(); ui.refreshTitle(); if (phase === 'spread' || phase === 'place' || phase === 'bed') { const s = ui.root.querySelector('.slider.tool span'); if (s) s.textContent = t(phase === 'spread' ? 'g.angle' : 'g.rot'); } });
   /** Je li majstor upravo otišao s gradilišta i treba li ga netko dočekati kad se vrati. */ let left = false, welcome = false; await inbox.load(); let saved = await read<SaveGame>('game'); if (saved?.v !== 2) saved = undefined;
-  /** Majstor prvo naruči pločice, IT-jevac odmah krene i nada se najboljem. */
-  const intro = () => { if (job.mode === 'pro') ui.order(o => { job.order = o; save(); }); };
   /** Ustani i idi: posao se spremi, a na početnoj čeka „Nastavi”. */
   const walkOff = () => {
     const g = save(); if (g) saved = structuredClone(g); left = true; endDunk(); /* započeti pokret se prekida */ if (lift) { lift = null; hairline.visible = threads.visible = heldPrint.visible = backTile.visible = false; person.grip.k = 0; } haul = pend = back = null; pendT = blow = null; scoopT = -1; people.cast.stop(); keys.clear(); sound.scrape(0, 0); sound.kneePop(); sound.grunt(0.4);
-    fresh(); note.till = 0; phase = 'title'; setJargon(false); filmCut('spread'); film.fade = 0; post.fade = 1; ui.setCount(visits()); ui.showTitle(!!saved, title);
+    fresh(); note.till = 0; phase = 'title'; sound.playing = false; setJargon(false); filmCut('spread'); film.fade = 0; post.fade = 1; ui.setCount(visits()); ui.showTitle(!!saved, title);
   };
   const askLeave = () => ui.quit(phase === 'done' ? t('quit.done') : inbox.next(job.mode === 'it' ? 'quit.it' : 'quit.story'), [t(canSave ? 'quit.saved' : 'quit.nosave'), ...(people.cast.on ? [t('quit.live')] : [])], walkOff);
+  ui.onTop.quit = askLeave;
   const title = {
-    start: () => ui.modes(m => ui.howMany(TO_LAY, wanted, n => title.begin(m, true, n), title.start)),
-    begin: (m: Mode, ask = true, n = wanted) => { sound.start(); persist(); filmEnd(); fresh(); wanted = n; setJob(career(m)); ui.showHud(); go('spread'); hello = true; smsAt = now + 2.5; if (ask) intro(); },
+    start: () => ui.modes(m => ui.howMany(TO_LAY, wanted, n => title.begin(m, n), title.start)),
+    begin: (m: Mode, n = wanted) => { sound.playing = true; sound.start(); persist(); filmEnd(); fresh(); wanted = n; setJob(career(m)); ui.showHud(); go('spread'); hello = true; smsAt = now + 2.5; },
     cont: () => {
-      sound.start(); persist(); const g = saved; if (!g) { title.start(); return; } filmEnd(); fresh(); setJob(g.career ? { ...career(g.career.mode), ...g.career } : career('pro')); ({ load, angle, age, hits, cracked, best, jobs, laid, levelBroken, ruined } = g);
+      const g = saved; if (!g) { title.start(); return; } sound.playing = true; sound.start(); persist(); filmEnd(); fresh(); setJob(g.career ? { ...career(g.career.mode), ...g.career } : career('pro')); ({ load, angle, age, hits, cracked, best, jobs, laid, levelBroken, ruined } = g);
       // igra spremljena dok se slagala samo jedna pločica: ta je pločica deveta na podu
       const late = g.phase === 'grout' || g.phase === 'wash' || g.phase === 'done', F = g.floor ?? { n: START + (late ? 1 : 0), want: 1, poses: late ? [[START, g.tile.x, g.tile.z, g.tile.rot, g.tile.y, g.tile.ax, g.tile.az, g.turn ?? 0]] : [], props: [0.3, 1.12, 2.2, 0.98] }; if (!g.floor) { g.laidBroken = g.laidBroken.map(i => i < 5 ? i : i + 1); g.laidHits = g.laidHits?.map(q => ({ ...q, i: q.i < 5 ? q.i : q.i + 1 })); if (late) { g.phase = 'grout'; g.turn = 0; job.placed = 1; } }
       wanted = F.want; setFloor(F.n); for (const [i, x, z, rot, y, ax, az, turn] of F.poses) { poses.set(i, { x, z, rot, y, ax, az, turn }); putTile(i, poses.get(i)!); } moveProps(F.props); floorSync(false); adhesive.load(g.adhesive); Object.assign(tile, g.tile); setTurn(g.turn ?? 0); breakTile(g.tileBroken); [sawn, sawGap] = g.cut ?? [g.phase === 'place' || g.phase === 'bed' ? PIECE.i : -1, EDGE_GAP]; if (g.buckets && g.buckets.length >= 4) placeBuckets(g.buckets); if (g.radioBroken) { radio.smash(g.radioBroken); radio.settle(); sound.radioGone(); } level.setBroken(levelBroken); for (const i of g.laidBroken) { const { i: _, ...b } = g.laidHits?.find(q => q.i === i) ?? { i, x: 0, z: 0, seed: (i + 1) * 0.137 }; breakLaid(i, b); } grout.restore(g.grout); pot.fill(g.grout.pot ?? 1.4); if (g.mortar) mortar.load(g.mortar); bedRatio = g.bedRatio ?? 1; loadRatio = g.loadRatio ?? 1; bedL = 0.6; consistency(); drunk = g.drunk ?? 0; bottleLook(); if (g.bar) { bar.turn = g.bar.turn; g.bar.at.forEach((q, i) => { const T = things[i]; if (T && !q.length) bar.sendHome(T.key); else if (T) { T.on = !!q[0]; [T.x, T.z, T.rot] = [q[1], q[2], q[3]]; } }); bar.wine.litres = g.bar.wine; bar.w = g.bar.w; bar.m = g.bar.m; if (g.bar.beer) { bar.beer.litres = g.bar.beer[0]; bar.opened = !!g.bar.beer[1]; bar.kaj.cap.visible = !bar.opened; } bar.setSlices(g.bar.slices ?? SLICES); if (g.bar.slices === undefined) { placeThings(); const T = bar.things.slices, S = PROPS.stack, L = landing(T, S.x + T.x, S.z + T.z); if (L.ok) { T.on = L.on; T.x = L.on ? L.x - S.x : L.x; T.z = L.on ? L.z - S.z : L.z; } } bar.grease.load(g.bar.grease); loadRag(g.bar.rag); if (g.bar.food) food.load(g.bar.food); else { /* starija igra: gablec stane gdje ima mjesta */ placeThings(); for (const k of ['gablec', 'beer'] as const) { const T = bar.things[k], S = PROPS.stack, L = landing(T, S.x + T.x, S.z + T.z); T.x = L.x - S.x; T.z = L.z - S.z; putThing(T); } } } clips.load(g.clips, g.phase === 'place' || g.phase === 'bed'); placeThings(); strew(late ? [] : g.old); hello = false; for (let i = 0; i + 2 < (g.stubs?.length ?? 0); i += 3) addStub(g.stubs![i], g.stubs![i + 1], g.stubs![i + 2]); for (const b of g.skip ?? []) { tipped.push(b); for (const m of pieces(shatter(b, glaze))) { underside(m); skip.add(m, true); } } if (g.rubble) loadRubble(g.rubble, g.tileBroken, g.gone ?? []); grime = g.grime ?? 0; room.sack.left = g.sack ?? SACK; const l = laid;
@@ -672,12 +675,13 @@ async function main() {
   // ---- drugi ljudi: ljestvica, tjedni zadatak, izazovi i gledanje uživo ----
   /** Što majstor stvarno čuje s radija; gledatelji slušaju isto. */
   const heard = () => { const r = sound.radioState; return !settings.sound || !r.on ? '' : r.lost ? 'game' : r.station; };
-  const net = new Online(), people = new People(ui, net, canvas, { play: (n, extra) => ui.modes(m => { title.begin(m, true, n); Object.assign(job, extra); save(); }), ding: () => { sound.ding(); smsAt = Math.max(smsAt, now + 12); }, calm: () => { save(); },
+  const net = new Online(), people = new People(ui, net, canvas, { play: (n, extra) => ui.modes(m => { title.begin(m, n); Object.assign(job, extra); save(); }), ding: () => { sound.ding(); smsAt = Math.max(smsAt, now + 12); }, calm: () => { save(); },
     hear: o => sound.hear(o), mayHear: () => settings.consent === 'all' && settings.sound, playing: () => phase !== 'title' && !document.hidden && !ui.covered });
   net.on(() => { ui.people = net.up ? { board: () => people.board(), master: () => people.master(), label: () => net.hello?.live ? t('net.boardLive', { n: net.hello.live }) : t('net.board') } : null; ui.refreshTitle(); if (net.up && net.hello?.gold && net.hello.gold === net.id && !golden) { golden = true; gild(); } });
   let messV = 0, messAt = 0; const messNow = () => { if (now > messAt) { messV = adhesive.mess(); messAt = now + 0.35; } return messV; };
   /** Pogled prati ono što ruke rade, a tijelo se okrene samo djelomično. */
-  const watch = (p: THREE.Vector3, yaw0: number, turnK: number, dt: number) => { const dx = p.x - cam.position.x, dy = p.y - cam.position.y, dz = p.z - cam.position.z, k = 1 - Math.exp(-dt * 4.5); let dy0 = Math.atan2(-dx, -dz) - yaw0; dy0 = Math.atan2(Math.sin(dy0), Math.cos(dy0)); body.yaw += (yaw0 + dy0 * turnK - body.yaw) * k; body.pitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)) + 0.04, -1.3, -0.15) - body.pitch) * k; };
+  /** Pogled prati točku. Strana na koju se glava okrenula ostaje ista i kad je točka iza leđa; inače bi skakao lijevo-desno bez kraja. */
+  const watch = (p: THREE.Vector3, yaw0: number, turnK: number, dt: number) => { const dx = p.x - cam.position.x, dy = p.y - cam.position.y, dz = p.z - cam.position.z, k = 1 - Math.exp(-dt * 4.5); const now0 = clamp((body.yaw - yaw0) / turnK, -1, 1), off0 = Math.atan2(-dx, -dz) - yaw0 - now0, dy0 = now0 + Math.atan2(Math.sin(off0), Math.cos(off0)); body.yaw += (yaw0 + dy0 * turnK - body.yaw) * k; body.pitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)) + 0.04, -1.3, -0.15) - body.pitch) * k; };
   let back: { to: View; from: { x: number; z: number; h: number; yaw: number; pitch: number }; t: number } | null = null; const relax = (q: { yaw: number; pitch: number }, dt: number) => { const k = 1 - Math.exp(-dt * 6); body.yaw += (q.yaw - body.yaw) * k; body.pitch += (q.pitch - body.pitch) * k; };
 
   // ---- micanje kante ----
@@ -712,9 +716,9 @@ async function main() {
   };
 
   // ---- pranje spužve ----
-  let dunk: View & { t: number; beat: number; tw: number; flow: number; /** kad je kraj; krpa se posebno pere, a posebno cijedi */ end: number; wring: boolean } | null = null, soak = 0.3, dripT = 0, trail = 0, skin = sponge.skin; /** Prljavština i vlaga onoga što trenutno nije u šaci. */ const other = { dirt: 0, soak: 0.03 };
+  let dunk: View & { t: number; /** koliko stvarno traje: što god bilo na putu, pranje se ne vrti u krug */ run: number; beat: number; tw: number; flow: number; /** kad je kraj; krpa se posebno pere, a posebno cijedi */ end: number; wring: boolean } | null = null, soak = 0.3, dripT = 0, trail = 0, skin = sponge.skin; /** Prljavština i vlaga onoga što trenutno nije u šaci. */ const other = { dirt: 0, soak: 0.03 };
   const swapWiper = (toRag: boolean) => { if ((sponge === ragT) === toRag) return; const d = grout.dirt, s = soak; grout.dirt = other.dirt; soak = other.soak; other.dirt = d; other.soak = s; sponge = toRag ? ragT : spongeT; skin = sponge.skin; };
-  const rinse = (part?: 'wash' | 'wring') => { if (busy()) return; if (sponge === ragT && !part) part = soak > 0.5 && grout.dirt < 0.3 ? 'wring' : 'wash'; if (sponge === spongeT) part = undefined; dunk = { ...view(), t: part === 'wring' ? 2.5 : 0, beat: 0, tw: 0, flow: 0, end: part === 'wash' ? 3 : 5.4, wring: part === 'wring' }; back = null; ptr.down = false; };
+  const rinse = (part?: 'wash' | 'wring') => { if (busy()) return; if (sponge === ragT && !part) part = soak > 0.5 && grout.dirt < 0.3 ? 'wring' : 'wash'; if (sponge === spongeT) part = undefined; dunk = { ...view(), t: part === 'wring' ? 2.5 : 0, run: 0, beat: 0, tw: 0, flow: 0, end: part === 'wash' ? 3 : 5.4, wring: part === 'wring' }; back = null; ptr.down = false; };
   /** Preko ruba se ide odozgo: uz kantu se ruka prvo digne, pa tek onda pomakne u stranu. Vraća je li još nad kantom ili uz nju. */
   let leave = false; const overRim = () => { const f = flat(solids.water, hp.x, hp.z), top = PROPS.water.h + water.bucket.position.y + 0.035; if (f > 0.125) return false; if (hp.y < top && f > -0.05) { const k = f > 0 ? 0.125 - f : 0; goal.x = hp.x + outward.nx * k; goal.z = hp.z + outward.nz * k; } goal.y = Math.max(goal.y, top + 0.05); return true; };
   const endDunk = () => { if (!dunk) return; const home = dunk; dunk = null; leave = true; goHome({ ...(home as View) }); skin.press = 0; person.grip.roll = 0; sponge.lock = false; for (const s of water.streams) s.r = 0; skin.reseed(); if (sponge === ragT) { rag.bunch(home.wring); wrung = home.wring; } save(); if (sponge === spongeT && eggs.rinsed()) window.setTimeout(() => { sound.squeak(); eggs.say('egg.duck'); }, 900); };
@@ -722,8 +726,8 @@ async function main() {
   const ropeAt = (s: number, y: number, out: THREE.Vector3) => { const kp = Math.max(5 * skin.wring, 0.02), th = kp * s; sponge.root.updateMatrixWorld(true); return out.set(-Math.sin(th) / kp, 0.066 + (skin.wring < 0.4 && y ? -0.05 : 0), 0.004 - (1 - Math.cos(th)) / kp).applyMatrix4(sponge.root.matrixWorld).setY(hp.y + 0.066 + (skin.wring < 0.4 && y ? -0.05 : 0) + y); };
   /** Uroni, tri puta zgnječi pod vodom, digni i iscijedi objema rukama. */
   const dunkStep = (dt: number) => {
-    const D = dunk!, B = PROPS.water, near = Math.hypot(B.x - base.x, B.z - base.z); if (near > 0.5) { const k = Math.min(0.9, (near - 0.48) * 4) * dt / near; body.x += (B.x - base.x) * k; body.z += (B.z - base.z) * k; if (near > 0.85) D.t = Math.min(D.t, 0.3); }
-    D.t += dt; const off = Math.hypot(hp.x - B.x, hp.z - B.z); if (D.wring && D.beat === 0) { if (off > 0.05) D.t = 2.5; else D.beat = 4; } else if (D.beat === 0 && off > 0.035) D.t = Math.min(D.t, 0.55); /* spušta se tek kad je iznad sredine */ const t = D.t, W = water.level + water.bucket.position.y; watch(v1.set(B.x - 0.03, t < 2.5 ? 0.2 : 0.29, B.z), D.yaw, 0.97, dt); const knead = t > 1.05 && t < 2.45 ? (t - 1.05) / 1.4 : -1, pulse = knead >= 0 ? Math.sin(knead * 3 * Math.PI * 2) : 0;
+    const D = dunk!, B = PROPS.water, near = Math.hypot(B.x - base.x, B.z - base.z); if (near > 0.5) { const k = Math.min(0.9, (near - 0.48) * 4) * dt / near; body.x += (B.x - base.x) * k; body.z += (B.z - base.z) * k; if (near > 0.85 && D.run < 3) D.t = Math.min(D.t, 0.3); }
+    D.t += dt; D.run += dt; const off = Math.hypot(hp.x - B.x, hp.z - B.z); if (D.wring && D.beat === 0) { if (off > 0.05) D.t = 2.5; else D.beat = 4; } else if (D.beat === 0 && off > 0.035 && D.run < 5) D.t = Math.min(D.t, 0.55); /* spušta se tek kad je iznad sredine */ const t = D.t, W = water.level + water.bucket.position.y; watch(v1.set(B.x - 0.03, t < 2.5 ? 0.2 : 0.29, B.z), D.yaw, 0.97, dt); const knead = t > 1.05 && t < 2.45 ? (t - 1.05) / 1.4 : -1, pulse = knead >= 0 ? Math.sin(knead * 3 * Math.PI * 2) : 0;
     goal.set(B.x - 0.012, t < 0.62 ? W + 0.2 : t < 2.5 ? W - 0.05 + 0.018 * pulse : W + 0.17, B.z + 0.004); if (t < 0.62 || D.wring && D.beat === 0) overRim(); if (t > 2.7) goal.addScaledVector(right, 0.035); if (knead >= 0) goal.x += 0.024 * Math.sin(knead * 3 * Math.PI * 2 + 1.1);
     if (D.beat === 0 && hp.y < W + 0.01 && t > 0.62) { D.beat = 1; sound.plunge(); water.ripple(hp.x, hp.z, 0.006); soak = 1; for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28; water.drop(hp.x + Math.cos(a) * 0.07, W + 0.006, hp.z + Math.sin(a) * 0.05, Math.cos(a) * 0.25, 0.5 + 0.7 * Math.random(), Math.sin(a) * 0.25, 0.0013); } }
     if (knead >= 0 && D.beat <= 3 && knead > (D.beat - 1) / 3 + 0.08) { D.beat++; const out = grout.dirt * 0.62; water.release(hp.x, hp.z, 0.12 + out); water.ripple(hp.x + 0.03, hp.z, 0.004); sound.slosh(0.6 + 0.4 * Math.random()); grout.dirt = Math.max(water.murk * 0.14, grout.dirt - out); skin.rinse(0.62); skin.fat *= 0.6; if (sponge === ragT) rag.bunch(); }
@@ -816,7 +820,7 @@ async function main() {
     goal.set(B.x + rx * (u - 0.14 * Math.cos(scoopRoll)) + fx * v, ty + 0.14 * Math.sin(scoopRoll), B.z + rz * (u - 0.14 * Math.cos(scoopRoll)) + fz * v); /* donji kraj je onaj uz mali prst: šaka je kao pri rukovanju, palac gore */ yaw += (Math.atan2(-fx, fz) - yaw) * (1 - Math.exp(-dt * 10));
     // prvo gore, pa tek onda preko ruba
     if (k < 0.5) { const up = clamp((hp.y - B.h - y0 - 0.02) / 0.06, 0, 1); if (up < 1 && Math.hypot(hp.x - B.x, hp.z - B.z) > 0.12) { goal.x = hp.x + (goal.x - hp.x) * up; goal.z = hp.z + (goal.z - hp.z) * up; goal.y = Math.max(goal.y, B.h + y0 + 0.14); scoopT = Math.min(scoopT, 0.2); } }
-    if (k > (unload ? 1.65 : 2.45)) { if (!unload && age > 5) age *= 0.7; scoopT = -1; goHome(scoopLook); if (mortar.litres < 0.14) { ui.sms(inbox.next('sms.empty')); smsAt = now + 20; } save(); }
+    if (k > (unload ? 1.65 : 2.45)) { if (!unload && age > 5) age *= 0.7; scoopT = -1; goHome(scoopLook); if (mortar.litres < 0.14) { ui.sms(inbox.next('sms.empty')); smsAt = now + lull(); } save(); }
   };
 
   let bathBeat = 0, bathDrip = 0;
@@ -1593,18 +1597,38 @@ async function main() {
     }
     ptr.down = false;
   }
-  type Stage = 'cut' | 'glue' | 'clean' | 'lay' | 'press';
+  type Stage = 'cut' | 'glue' | 'clean' | 'lay' | 'press' | 'grout' | 'wash';
   /** Faza koja je već odrađena ne nudi se opet ako se od tada ništa nije promijenilo. */
   const tried = { i: -1, glue: -1, clean: -1, press: -1 };
   /** Na kojoj je fazi pločica: rezanje, ljepilo, čišćenje, polaganje pa poravnavanje. */
   const stageNow = (): Stage | null => {
     if (tried.i !== PIECE.i) Object.assign(tried, { i: PIECE.i, glue: -1, clean: -1, press: -1 }); const mess = messNow(), dirty = mess > (wiping ? 1 : 8) && (tried.clean < 0 || mess > tried.clean + 2);
+    if (phase === 'grout') { const s = grout.stats(); return s.mean > 0.94 && s.min > 0.78 && s.film < 0.04 ? null : 'grout'; } if (phase === 'wash') return grout.stats().haze < 0.02 ? null : 'wash';
     if (phase === 'place') return 'lay'; if (phase === 'spread') { if (wiping) return dirty ? 'clean' : null; if (needCut()) return 'cut'; if (inBed().length || !(covered > 0.9 && !thin && !heaped) && !(tried.glue >= 0 && covered > 0.7 && covered > tried.glue - 0.02)) return 'glue'; return dirty ? 'clean' : 'lay'; }
     if (phase !== 'bed' || !laid || tileBroken) return null; if (wiping) return dirty ? 'clean' : null; const G = LIMITS[job.mode], flat3 = !riding && holds(0) && holds(1) && !clips.left.length && info.fill >= G.fill && Math.abs(measure().lip) <= G.lip;
     if (!flat3 && !(tried.press >= 0 && !riding && Math.abs(tile.y - tried.press) < 1e-5)) return 'press'; return dirty ? 'clean' : null;
   };
+  /** Redom potezi koji najviše riješe, najdulje `max` sekundi. Vraća je li sve gotovo. */
+  function* strokes(kind: 'fill' | 'film' | 'haze', max: number, v: number, tend: () => Generator<void>): Generator<void, boolean> {
+    const w = Grout.weights(), till = now + max; while (now < till) {
+      yield* tend(); const S = grout.plan(grout.lack(kind), w, hp.x, hp.z, kind === 'haze'); if (!S) return true; const left5 = () => { const D = grout.lack(kind); return S.cells.reduce((a, c) => a + D[c], 0); }, was = left5();
+      yield* sweep([S.line], v, []); const k = left5() > was * 0.8 ? 0.25 : 0.9; for (const c of S.cells) w[c] *= k;
+    } return false;
+  }
+  /** Štef utisne masu pa skine višak. Nakon pola minute kadar preskoči na gotovo, da se ne gleda svaka fuga. */
+  function* grouting(): Generator<void> {
+    const say = (s: string) => { if (help) help.say = s; }, G = gAngle, scoop3 = function* (): Generator<void> { if (pot.l < 0.05) pot.fill(1.4); dip(); yield* wait(idle); };
+    say('help.grout'); gAngle = 35; let all = yield* strokes('fill', 17, 0.6, function* () { if (grout.load < 0.02) yield* scoop3(); });
+    say('help.skim'); gAngle = 78; all = (yield* strokes('film', 9, 0.7, function* () { if (grout.load > 0.15) yield* scoop3(); })) && all; gAngle = G; const s = grout.stats(true); if (!all || s.mean < 0.95 || s.min < 0.78 || s.film > 0.03) { cut(() => { grout.complete(); grout.load = 0; }); yield* wait(() => !veil, 3); }
+  }
+  /** Masa povuče za dvadesetak sekundi; kome se ne čeka, kadar preskoči, a sat to zbroji. */
+  const skipSet = () => { if (grout.set < 0.37) cut(() => { const d = 0.37 - grout.set; grout.set = 0.37; job.clock += d * 70; }); };
+  function* washing(): Generator<void> {
+    const say = (s: string) => { if (help) help.say = s; }; if (sponge === ragT) { layRag(() => {}); yield* wait(idle); } say('help.set'); if (grout.set < 0.37) { skipSet(); yield* wait(() => !veil, 3); }
+    say('help.wash'); let n = 0; const all = yield* strokes('haze', 15, 0.9, function* () { if (grout.dirt > 0.7 && n < 1) { n++; rinse(); yield* wait(idle); } }); if (!all || grout.stats(true).haze > 0.02) { cut(() => grout.polish()); yield* wait(() => !veil, 3); }
+  }
   function* stageRun(one: Stage): Generator<void> {
-    const say = (s: string) => { if (help) help.say = s; }; yield* wait(idle);
+    const say = (s: string) => { if (help) help.say = s; }; yield* wait(idle); if (one === 'grout') { yield* grouting(); return; } if (one === 'wash') { yield* washing(); return; }
     if (one === 'clean') { say('help.wipe'); yield* wipeUp(); tried.clean = adhesive.mess(); return; } if (wiping) { if (sponge === ragT) { layRag(() => {}); yield* wait(idle); } wiping = false; }
     if (one === 'cut') { say('help.cut'); startSaw(false); yield* wait(() => !!saw, 3); yield* wait(() => !saw && idle(), 45); return; }
     if (one === 'glue') { say('help.spread'); yield* spreading(); coverage(); tried.glue = covered; return; }
@@ -1626,16 +1650,16 @@ async function main() {
       say('help.level'); if (levelBroken || levelGone) newLevel(); for (const a of [1, 2]) { yield* post3(); setLevel(a); yield* wait(() => false, 1.9); } setLevel(0); return;
     }
   }
-  const canHelp = () => !job.week && (phase === 'spread' || phase === 'place' || (phase === 'bed' && laid)) && !tileBroken && !busy() && !rag.burning && !veil && (phase !== 'place' || dropT < 0);
-  const startHelp = (one?: Stage) => { if (help || !canHelp()) return; const first = !job.helped; sound.click(); keys.clear(); eyeOn = breakMenu = false; spinDir = wrDir = 0; pend = pendT = null; pendF = pendH = null; blow = null; note.till = 0; job.helped = true; help = { run: one ? stageRun(one) : finishing(), one, say: 'help.tap', wy, handOn, angle }; ptr.id = -9; ptr.down = nudged = false; if (first || !one) tell('sms.help'); save(); };
-  const stopHelp = (done = false) => { if (!help) return; const { one } = help; ({ wy, handOn, angle } = help); help = null; kneadOn = false; ptr.id = -1; ptr.down = nudged = false; ui.power(0, 0, 0); ui.only = null; if (!busy()) { wiping = false; ui.showSlider(!levelAxis); } if (phase === 'place') { park = true; off.set(0, 0, 0); } messAt = 0; coverage(); const more = done && one && !tileBroken ? stageNow() : null; note = { text: more ? `phase.${more}Next` : done ? tileBroken ? 'crack' : lastOne() ? 'help.doneLast' : 'help.done' : 'help.stop', till: now + (done ? 14 : 6), v: { b: t('btn.investor').split('\n').pop()!, f: t('btn.phase').split('\n')[0] } }; save(); };
+  const canHelp = () => !job.week && (phase === 'grout' || phase === 'wash' || phase === 'spread' || phase === 'place' || (phase === 'bed' && laid)) && !tileBroken && !busy() && !rag.burning && !veil && (phase !== 'place' || dropT < 0);
+  const startHelp = (one?: Stage) => { if (help || !canHelp()) return; const first = !job.helped; sound.click(); keys.clear(); eyeOn = breakMenu = false; spinDir = wrDir = 0; pend = pendT = null; pendF = pendH = null; blow = null; note.till = 0; job.helped = true; help = { run: one ? stageRun(one) : finishing(), one, say: 'help.tap', wy, handOn, angle, g: gAngle }; ptr.id = -9; ptr.down = nudged = false; if (first || !one) tell('sms.help'); save(); };
+  const stopHelp = (done = false) => { if (!help) return; const { one } = help; ({ wy, handOn, angle } = help); gAngle = help.g; help = null; kneadOn = false; ptr.id = -1; ptr.down = nudged = false; ui.power(0, 0, 0); ui.only = null; if (!busy()) { wiping = false; ui.showSlider(!levelAxis); } if (phase === 'place') { park = true; off.set(0, 0, 0); } messAt = 0; coverage(); const more = done && one && !tileBroken ? stageNow() : null; note = { text: more ? `phase.${more}Next` : done ? tileBroken ? 'crack' : one === 'grout' ? 'hint.gdone' : one === 'wash' ? 'help.washDone' : lastOne() ? 'help.doneLast' : 'help.done' : 'help.stop', till: now + (done ? 14 : 6), v: { b: t('btn.investor').split('\n').pop()!, f: t('btn.phase').split('\n')[0] } }; save(); };
   /** Jedan korak pomoći; dok igrač gleda oko sebe ili je otvoren prozor, ruka čeka. */
-  const helpStep = () => { if (!help) return; if (!working() || looking || veil) { ptr.down = false; ui.power(0, 0, 0); return; } handOn = true; wy = body.yaw; if (help.run.next().done) stopHelp(true); };
+  const helpStep = () => { if (!help) return; if (!working() || looking || veil) { ptr.down = false; ui.power(0, 0, 0); return; } handOn = phase !== 'grout'; wy = body.yaw; if (help.run.next().done) stopHelp(true); };
   const helpBtn: Btn = { label: '', run: () => stopHelp() };
 
   const hud = () => {
     ui.only = help ? [Object.assign(helpBtn, { label: t('btn.helpStop') })] : null;
-    ui.wrist(help ? null : canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : phase === 'place' && dropT < 0 && working() && (touch || ptr.touch) ? { v: Math.round(shownRot() * 10) / 10, hand: true, knob: true, tile: true } : null); ui.level(null);
+    ui.wrist(help || phase === 'grout' && !handOn && (touch || ptr.touch) ? null : canWrist() ? { v: Math.round(wrNow() / REST), hand: handOn, knob: touch || ptr.touch } : phase === 'place' && dropT < 0 && working() && (touch || ptr.touch) ? { v: Math.round(shownRot() * 10) / 10, hand: true, knob: true, tile: true } : null); ui.level(null);
     if (!mix && !gem) ui.mixer(null);
     if (saw) { sawHud(); return; }
     if (haul) { ui.hint = t('hint.haul'); ui.setButtons([]); return; }
@@ -1682,35 +1706,35 @@ async function main() {
     if (dunk) { ui.hint = t(sponge === ragT ? dunk.wring ? 'hint.ragWring' : 'hint.ragRinse' : dunk.t > 2.5 ? 'hint.rinse' : 'btn.rinse'); ui.showSlider(false); ui.setButtons([]); return; }
     if (lift) { const L = lift, b = 0.95 + L.hold; ui.hint = t(L.t < b ? 'hint.pry' : L.t < b + 0.95 ? 'hint.peel' : 'hint.look'); ui.showSlider(false); ui.setButtons([]); return; }
     if (phase === 'report' || phase === 'done') { ui.hint = ''; ui.setButtons(ui.open || veil ? [] : [{ label: t(phase === 'report' ? 'r.title' : 'r.final'), run: reopen, main: true }]); ui.setGauges([]); return; }
-    const g: [string, string, number?][] = [], b: Btn[] = [], it = job.mode === 'it';
-    if (!after()) g.push([t('g.tile'), `${nth()} / ${wanted}`, (nth() - 1) / wanted]);
-    if (it) { g.push([`KER#${101 + job.ticket}`, list('day')[weekday(job)]]); if (job.debt) g.push([t('g.debt'), String(job.debt)]); if (job.ask && !after()) g.push([t(`ask.${job.ask}`), askNow() ? '✓' : '✗']); } else { const D = due(), left = D - job.clock; g.push([t(left > 0 ? 'g.due' : 'g.late'), clockText(Math.abs(left)), Math.max(0, left / D)]); }
-    if (!after()) g.push([t('g.adh'), t(age < 240 ? 'g.fresh' : age < 360 ? 'g.skin' : 'g.dead'), 1 - age / 360]);
-    const mess = phase === 'spread' || phase === 'bed' ? messNow() : 0; if (mess > 4 && settings.assist) g.push([t('g.mess'), `${num(mess, 0)} cm²`]);
+    const g: Gauge[] = [], b: Btn[] = [], it = job.mode === 'it';
+    if (!after()) g.push([t('g.tile'), `${nth()} / ${wanted}`, undefined, { x: 'gx.tile' }]);
+    if (it) { g.push([`KER#${101 + job.ticket}`, list('day')[weekday(job)], undefined, { x: 'gx.ticket' }]); if (job.debt) g.push([t('g.debt'), String(job.debt), undefined, { tone: job.debt > 1 ? 'bad' : 'mind', x: 'gx.debt' }]); if (job.ask && !after()) g.push([t(`ask.${job.ask}`), askNow() ? '✓' : '✗', undefined, { tone: askNow() ? 'good' : 'bad', x: 'gx.ask' }]); } else { const D = due(), left = D - job.clock; g.push([t(left > 0 ? 'g.due' : 'g.late'), clockText(Math.abs(left)), Math.max(0, left / D), { tone: left > D / 3 ? 'good' : left > D / 8 ? 'mind' : 'bad', x: 'gx.due' }]); }
+    if (!after()) { const none = phase === 'spread' && covered < 0.01; g.push([t('g.adh'), none ? t('g.noAdh') : age < 240 ? t('g.fresh', { s: clockText((240 - age) / (it ? 1 : DRY)) }) : t(age < 360 ? 'g.skin' : 'g.dead'), none ? undefined : 1 - age / 360, { tone: none ? undefined : age < 180 ? 'good' : age < 360 ? 'mind' : 'bad', x: 'gx.adh' }]); }
+    const mess = phase === 'spread' || phase === 'bed' ? messNow() : 0; if (mess > 4 && settings.assist) g.push([t('g.mess'), `${num(mess, 0)} cm²`, undefined, { tone: mess > 25 ? 'bad' : 'mind', x: 'gx.mess' }]);
     const swap: Btn = { label: t(wiping ? (phase === 'bed' ? 'btn.hammer' : 'btn.trowel') : 'btn.sponge'), run: () => { const go5 = () => { wiping = !wiping; ui.showSlider(!wiping); }; if (sponge === ragT) layRag(go5); else go5(); }, main: !wiping && mess > 25 }, inRag = sponge === ragT, wipers = (): Btn[] => inRag ? [{ label: t('btn.sponge'), run: () => layRag(() => {}) }, { label: t(soak > 0.5 && grout.dirt < 0.3 ? 'btn.ragWring' : 'btn.ragRinse'), run: () => rinse(), main: soak > 0.5 || grout.dirt > 0.6 }] : bar.things.krpa.gone || rag.burning ? [] : [{ label: t('btn.rag'), run: takeRag }], ragHint = () => soak > 0.5 ? 'hint.ragWet' : grout.dirt > 0.6 ? 'hint.ragDirty' : 'hint.ragWipe';
     if (wiping && (phase === 'spread' || phase === 'bed')) { const call = phase === 'bed' && laid && !riding && !tileBroken, clean = call && mess < 1; ui.hint = t(clean ? 'hint.clean' : inRag ? ragHint() : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : age > 300 ? 'hint.dried' : 'hint.wipe'); if (call) b.push({ label: t('btn.investor'), run: report, main: clean }); b.push(swap, ...(inRag ? [] : [{ label: t('btn.rinse'), run: () => rinse(), main: !clean && grout.dirt > 0.7 }]), ...wipers()); } else if (phase === 'spread') {
-      g.push([t('g.load'), `${num(load * 1.6, 1)} kg`, load / 0.75]); ui.hint = load > 1.1 ? t('hint.full') : load < 0.01 && !(covered > 0.9 && !thin && !heaped && mess <= 25) ? t(mortar.litres < 0.14 ? 'hint.noMortar' : covered > 0.05 ? 'hint.empty' : 'hint.scoop') : mess > 25 ? t('hint.mess') : heaped ? t('hint.heap') : thin ? t('hint.thin') : covered > 0.6 ? t('hint.enough', { p: Math.round(covered * 100) }) : t(ptr.touch || touch ? 'hint.spreadTouch' : 'hint.spread');
+      g.push([t('g.load'), t(load < 0.01 ? 'g.empty' : load < 0.12 ? 'g.low' : load > 1.1 ? 'g.over' : load > 0.76 ? 'g.full' : 'g.some'), load / 1.2, { tone: load > 1.1 ? 'bad' : load < 0.12 || load > 0.76 ? 'mind' : 'good', zone: [0.1, 0.63], x: 'gx.load' }]); ui.hint = load > 1.1 ? t('hint.full') : load < 0.01 && !(covered > 0.9 && !thin && !heaped && mess <= 25) ? t(mortar.litres < 0.14 ? 'hint.noMortar' : covered > 0.05 ? 'hint.empty' : 'hint.scoop') : mess > 25 ? t('hint.mess') : heaped ? t('hint.heap') : thin ? t('hint.thin') : covered > 0.6 ? t('hint.enough', { p: Math.round(covered * 100) }) : t(ptr.touch || touch ? 'hint.spreadTouch' : 'hint.spread');
       b.push({ label: t(load > 0.76 ? 'btn.unload' : 'btn.scoop'), run: scoop, main: (load < 0.01 && mortar.litres > 0.14 && !(covered > 0.9 && !thin)) || load > 0.76, off: load <= 0.76 && mortar.litres < 0.14 }, { label: t('btn.takeTile'), run: takeTile, main: covered > 0.9 && mess < 25 && !thin, off: covered < 0.25 }, swap, ...(grime > 0.3 && load < 0.05 ? [{ label: t('btn.bathe'), run: bathe }] : []));
       const stray = inBed(); if (stray.length) { for (const q of b) q.main = false; b.unshift({ label: t(adhesive.at(stray[0].o.position.x, stray[0].o.position.z) > 0.0012 ? 'btn.fish' : 'btn.fishDry'), run: () => startFish(stray[0]), main: true }); if (!ptr.down) ui.hint = t(adhesive.at(stray[0].o.position.x, stray[0].o.position.z) > 0.0012 ? 'fish.in' : 'fish.inDry'); }
     } else if (phase === 'place') { const T = ptr.touch || touch, ok = homed(); if (dropT >= 0) ui.hint = ''; else { ui.hint = t(ok ? T ? 'hint.placeOkTouch' : 'hint.placeOk' : T ? 'hint.placeTouch' : park ? 'hint.parked' : 'hint.place'); b.push({ label: t('btn.drop'), run: drop, main: true }, { label: t('btn.quarter'), run: () => quarter(1) }); } }
     else if (phase === 'bed' && tileBroken) { ui.hint = t(tileBroken.more?.length ? 'crack.more' : 'crack'); ui.showSlider(false); b.push({ label: t('btn.clear'), run: startPick, main: true }); } else if (phase === 'bed' && riding) { ui.hint = t('hint.over'); ui.showSlider(false); b.push({ label: t('btn.lift'), run: startLift, main: true }); } else if (phase === 'bed') {
-      const m = measure(); if (it) g.push([t('g.tests'), `${green()} / 2`]); if (settings.assist && (it || levelAxis)) g.push([t('g.left'), `${mm(m.left)} mm`], [t('g.top'), `${mm(m.top)} mm`], [t('g.step'), `${m.lip > 0 ? '+' : ''}${mm(m.lip)} mm`]); const L = levelAxis && !levelBroken ? readLevel() : null; if (L) ui.level({ v: L.v, ok: L.ok, wide: L.wide, limit: LIMITS[job.mode].tilt * 0.7 });
+      const m = measure(); if (it) g.push([t('g.tests'), `${green()} / 2`, green() / 2, { tone: green() > 1 ? 'good' : 'mind', x: 'gx.tests' }]); if (settings.assist && (it || levelAxis)) { const G5 = LIMITS[job.mode], j5 = (v: number): Gauge[3] => ({ tone: Math.abs(v - TILE.joint) <= G5.joint ? 'good' : 'bad', x: 'gx.gap' }); g.push([t('g.left'), `${mm(m.left)} mm`, undefined, j5(m.left)], [t('g.top'), `${mm(m.top)} mm`, undefined, j5(m.top)], [t('g.step'), `${m.lip > 0 ? '+' : ''}${mm(m.lip)} mm`, undefined, { tone: Math.abs(m.lip) <= G5.lip ? 'good' : 'bad', x: 'gx.step' }]); } const L = levelAxis && !levelBroken ? readLevel() : null; if (L) ui.level({ v: L.v, ok: L.ok, wide: L.wide, limit: LIMITS[job.mode].tilt * 0.7 });
       const even = L ? L.both : holds(0) && holds(1), proud = m.lip > LIMITS[job.mode].lip;
       const open4 = clips.left, worst = open4.reduce<Clip | null>((a, c) => !a || Math.abs(clips.gap(c, tile)) > Math.abs(clips.gap(a, tile)) ? c : a, null), step4 = worst ? Math.abs(clips.gap(worst, tile)) : 0, can4 = !!worst && step4 <= pullMax(), tight4 = clips.tight.length > 0; if (tight4) ui.showSlider(false);
       ui.hint = !L && can4 && !(stuckTill > now) ? t('clip.go') : !L && worst && step4 < 0.01 && clips.gap(worst, tile) > 0 && info.fill <= 0.88 && !(stuckTill > now) ? t('clip.far', { s: t(worst.a ? 'side.f' : 'side.l'), v: mm(step4), m: mm(pullMax()) }) : !L && !worst && tight4 && !even ? t('clip.done') : L && !(stuckTill > now) && !L.both ? L.ok ? t('lvl.turn') : t('lvl.high', { s: L.side }) : even && !(stuckTill > now) && !(info.fill > 0.88 && m.lip > 0.0015) && m.lip <= 0.01 && m.lip >= -0.001 ? proud ? t('lvl.flush', { v: mm(m.lip) }) : t(L ? 'lvl.done' : 'lvl.call') : t(stuckTill > now ? 'hint.stuck' : (info.fill > 0.88 && m.lip > 0.0015) || m.lip > 0.01 ? 'hint.thick' : m.lip < -0.001 ? 'hint.sunk' : it ? 'hint.bed' : 'hint.proBed');
       if (L) b.push({ label: t('btn.levelTurn'), run: () => setLevel(3 - levelAxis), main: L.ok && !L.both }, { label: t('btn.levelOff'), run: () => setLevel(0), main: L.both && !proud }, { label: t('btn.investor'), run: report }); else b.push(...(worst ? [{ label: t('btn.clip'), run: () => startNip(clips.left, true), main: can4 }] : []), { label: t('btn.investor'), run: report, main: !worst && !swap.main /* dok je previsoka, na redu je čekić, a ne gumb */ }, levelBroken ? { label: t('btn.newLevel'), run: () => { newLevel(); setLevel(0); } } : { label: t('btn.level'), run: () => setLevel(1) }, { ...swap, main: swap.main && !can4 }, ...(tight4 && !worst ? [{ label: t('btn.clipOff'), run: () => { clips.loosen(); sound.plastic(0.35); ui.showSlider(true); save(); } }] : []), { label: t('btn.lift'), run: startLift });
     } else if (phase === 'knock') {
-      const n = clips.floor.length; ui.showSlider(false); g.push([t('g.clips'), `${kickAll - n} / ${kickAll}`, kickAll ? 1 - n / kickAll : 1]); ui.hint = t(n ? touch || ptr.touch ? 'clip.offTouch' : 'clip.off' : 'clip.none');
+      const n = clips.floor.length; ui.showSlider(false); g.push([t('g.clips'), `${kickAll - n} / ${kickAll}`, kickAll ? 1 - n / kickAll : 1, { tone: n ? undefined : 'good', x: 'gx.clips' }]); ui.hint = t(n ? touch || ptr.touch ? 'clip.offTouch' : 'clip.off' : 'clip.none');
       const grout4 = () => cut(() => { clips.clear(); go('grout'); }); if (n) b.push({ label: t('btn.clipNext'), run: kickNext, main: true }, { label: t('btn.clipSkip'), run: grout4 }); else b.push({ label: t('btn.grout'), run: grout4, main: true });
     } else if (phase === 'grout') {
       if (pot.l < 0.05 && grout.load < 0.006 && !busy() && grout.stats().mean < 0.95) { pot.fill(1.4); note = { text: 'hint.gmore', till: now + 5 }; sound.plastic(0.4); }
       const s = grout.stats(), full = s.mean > 0.95 && s.min > 0.78, low4 = s.mean > 0.95 && !full, st = steepness(gAngle), out = mustEmpty(); if (grout.dragged > 0.7) gMsg = now + 2.5;
-      g.push([t('g.load'), `${num(grout.load * 1.8, 2)} kg`, grout.load / FULL_FLOAT], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean], [t('g.film'), `${num(s.film * 100, 0)} %`, s.film]);
+      { const q = grout.load / FULL_FLOAT; g.push([t('g.load'), t(q < 0.03 ? 'g.empty' : q < 0.2 ? 'g.low' : q > 1.25 ? 'g.over' : q > 1.08 ? 'g.full' : 'g.some'), q / 1.6, { tone: q > 1.25 ? 'bad' : q < 0.2 || q > 1.08 ? 'mind' : 'good', zone: [0.12, 0.68], x: 'gx.gload' }], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean, { tone: full ? 'good' : 'mind', zone: [0.95, 1], x: 'gx.fill' }], [t('g.film'), `${num(s.film * 100, 0)} %`, s.film, { tone: s.film < 0.04 ? 'good' : full ? 'mind' : undefined, x: 'gx.film' }]); }
       ui.hint = t(gMsg > now ? 'hint.galong' : grout.load > FULL_FLOAT * 1.25 ? 'hint.gfull' : low4 && grout.load > 0.006 ? 'hint.gshallow' : full ? s.film > 0.03 ? st > 0.5 ? 'hint.gclean' : 'hint.gsteep' : 'hint.gdone' : grout.load < 0.006 ? 'hint.gscoop' : st > 0.5 ? 'hint.gflat' : 'hint.grout', { r: rowOf(s.worst) + 1, c: colOf(s.worst) + 1 });
       b.push({ label: t(out ? 'btn.gunload' : 'btn.gscoop'), run: dip, main: out ? grout.load > FULL_FLOAT * 1.25 : !full && grout.load < 0.006, off: !out && (pot.l < 0.03 || grout.load > FULL_FLOAT * 0.85) }, { label: t('btn.wait'), run: () => { pot.take(pot.group.position.x, pot.group.position.z, -grout.load); grout.load = 0; grout.set = 0; go('wash'); }, main: full && s.film < 0.04, off: s.mean < 0.3 });
     } else if (phase === 'wash') {
-      const s = grout.stats(); g.push([t('g.set'), `${num(grout.set * 100, 0)} %`, grout.set], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean], [t('r.haze'), `${num(s.haze * 100, 0)} %`, s.haze]); ui.hint = t(inRag ? ragHint() : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : s.film > 0.06 && grout.set >= 0.35 ? 'hint.gthick' : grout.set < 0.35 ? 'hint.wait' : grout.set < 0.8 ? 'hint.wash' : 'hint.late');
-      b.push({ label: t('btn.finish'), run: finish, main: s.haze < 0.05 }, ...(inRag ? [] : [{ label: t('btn.rinse'), run: () => rinse(), main: grout.dirt > 0.7 }]), ...wipers());
+      const s = grout.stats(); g.push([t('g.set'), grout.set < 0.35 ? t('g.setWait', { s: clockText((0.35 - grout.set) * 70 / (job.fast ? 1.6 : 1)) }) : t(grout.set < 0.8 ? 'g.setNow' : 'g.setLate'), grout.set, { tone: grout.set < 0.35 ? 'mind' : grout.set < 0.8 ? 'good' : 'bad', zone: [0.35, 0.8], x: 'gx.set' }], [t('g.fill'), `${num(s.mean * 100, 0)} %`, s.mean, { tone: s.mean > LIMITS[job.mode].mean ? 'good' : 'bad', x: 'gx.fillW' }], [t('r.haze'), `${num(s.haze * 100, 0)} %`, s.haze, { tone: s.haze < LIMITS[job.mode].haze ? 'good' : 'mind', x: 'gx.haze' }]); ui.hint = t(inRag ? ragHint() : soak > 0.5 ? 'hint.drip' : grout.dirt > 0.7 ? 'hint.dirty' : s.film > 0.06 && grout.set >= 0.35 ? 'hint.gthick' : grout.set < 0.35 ? 'hint.wait' : grout.set < 0.8 ? 'hint.wash' : 'hint.late');
+      if (grout.set < 0.35) b.push({ label: t('btn.skipSet'), run: skipSet, main: true }); b.push({ label: t('btn.finish'), run: finish, main: s.haze < 0.05 }, ...(inRag ? [] : [{ label: t('btn.rinse'), run: () => rinse(), main: grout.dirt > 0.7 }]), ...wipers());
     }
     if (phase === 'spread' && !wiping && needCut() && !inBed().length) { const first = covered < 0.25 && load < 0.01; if (first) { for (const q of b) q.main = false; ui.hint = t('hint.cutFirst'); } b.unshift({ label: t('btn.cut'), run: () => startSaw(false), main: first }); }
     if (phase === 'spread' && !wiping && mortar.litres < 0.95) b.push({ label: t('btn.mix'), run: startMix, main: (mortar.litres < 0.14 || mortar.mixed < 0.96) && !b.some(q => q.main) });
@@ -1720,7 +1744,7 @@ async function main() {
     if (rag.burning) { for (const q of b) q.main = false; b.unshift({ label: t('btn.fire'), run: startDouse, main: true }); ui.hint = t(rag.flame > 0.05 ? 'fire.on' : 'fire.smoke'); }
     if (help) { ui.showSlider(false); ui.hint = t(help.say as 'help.tap'); } else if (canHelp()) {
       const S = stageNow(); if (S) { const [a, c] = t('btn.phase').split('\n'), n = t(`phase.${S}`); b.splice(Math.min(1, b.length), 0, { label: c ? `${a}\n${c}: ${n}` : `${a}\n${n}`, run: () => startHelp(S) }); }
-      if (!wiping && !(phase === 'bed' && holds(0) && holds(1) && !clips.left.length)) b.push({ label: t('btn.helpTile'), run: () => startHelp() });
+      if (!after() && !wiping && !(phase === 'bed' && holds(0) && holds(1) && !clips.left.length)) b.push({ label: t('btn.helpTile'), run: () => startHelp() });
     }
     if (eyeOn) ui.hint = t('hint.eye');
     if (note.till > now) ui.hint = t(note.text as 'rest.empty', note.v);
@@ -1965,6 +1989,7 @@ async function main() {
       const armYaw = Math.atan2(base.x - hp.x, base.z - hp.z), wristYaw = (v: number, lim: number) => { const c = clamp(v, -armYaw * 0.55 - lim, -armYaw * 0.55 + lim); return arm.flat > 0.35 ? clamp(c, -arm.yaw - 0.8, -arm.yaw + 0.6) : c; }; // alat se zakrene samo koliko dopušta zapešće
       if (!press) stroked = false; else if (!stroked && touchY && scoopT < 0) { stroked = true; course.c = Math.cos(2 * yaw); course.s = Math.sin(2 * yaw); } // potez kreće iz zatečenog okreta
       if (path.live && stroked && !path.seated) { path.seat += dt; path.seated = path.seat > 0.4 || Math.hypot(hp.x - goal.x, hp.z - goal.z) < 0.012; }
+      { const q = phase === 'grout' && settings.assist && !help && working() && !busy() ? grout.stats() : null; ring.visible = !!q && q.mean > 0.55 && q.min < 0.78; if (q && ring.visible) { ring.position.set(q.at[0], TOP + 0.004, q.at[1]); ring.scale.setScalar(1 + 0.12 * Math.sin(now * 4)); } }
       mark.visible = tool === trowel && settings.assist && !press && !help && scoopT < 0 && !dunk && !leave && ptr.over && !ptr.touch && within(aimP.x, aimP.z) && working() && !busy(); if (mark.visible) { mark.position.set(hp.x, climbed ? TOP + 0.002 : 0.006, hp.z); mark.rotation.y = -yaw; markMat.color.set(climbed ? 0xff7a1a : 0xffffff); }
       const byHand = handOn && scoopT < 0 && (tool === trowel || tool === floatT);
       if (scoopT < 0 && (tool === trowel || tool === floatT)) {
@@ -2041,7 +2066,7 @@ async function main() {
 
     if (phase !== 'title') {
       if (goldSay && w) { goldSay = false; eggs.say('egg.gold'); } hud(); if (say.till > now && w && note.till < now) ui.hint = say.text; ui.eye((touch || ptr.touch) && working(), eyeOn, t('btn.eye')); radioMenu(); if (!busy() && w && ptr.over && !ptr.down) { const Z = phase === 'place' ? null : overThing(ptr.x, ptr.y), B = phase === 'place' || Z ? null : bucketAt(ptr.x, ptr.y), F = !Z && !B && !!overLoose(ptr.x, ptr.y); if (F) ui.hint = t('hint.fish'); else if (!Z && !B && overHeap(ptr.x, ptr.y)) ui.hint = t('hint.shards'); canvas.style.cursor = Z || F ? 'grab' : B ? 'grab' : ''; if (Z) ui.hint = t(Z === 'btl' ? 'hint.drink' : Z === 'cigs' ? 'hint.smoke' : Z === 'gablec' ? 'hint.food' : Z === 'beer' ? 'hint.beer' : Z === 'slices' ? 'hint.slices' : Z === 'krpa' ? rag.burning ? 'fire.on' : 'hint.rag' : 'hint.gem'); if (B) ui.hint = t(B === PROPS.skip ? skip.count ? 'hint.skipFull' : 'hint.skip' : B === PROPS.pot ? phase === 'grout' ? 'hint.pot' : 'hint.bucket' : B === PROPS.water ? wiping || phase === 'wash' ? 'hint.bucketRinse' : phase === 'spread' ? 'hint.bucketWash' : 'hint.bucket' : phase === 'spread' && !wiping ? 'hint.bucketScoop' : 'hint.bucket'); } else canvas.style.cursor = haul || carry ? 'grabbing' : '';
-      if (w && now > smsAt && hello) { hello = welcome = false; tell('sms.old'); } else if (w && now > smsAt && welcome) { welcome = false; tell('sms.back'); } else if (w && now > smsAt) { if (phase === 'spread' || phase === 'place' || phase === 'bed' || phase === 'grout' || phase === 'wash') { ui.sms(Math.random() < 0.55 ? inbox.next(job.mode === 'it' ? 'sms.it' : 'sms.pro', `sms.${phase}`) : inbox.next(`sms.${phase}`, 'sms.any')); sound.ding(); } smsAt = now + 22 + Math.random() * 14; }
+      if (w && now > smsAt && hello) { hello = welcome = false; tell('sms.old'); } else if (w && now > smsAt && welcome) { welcome = false; tell('sms.back'); } else if (w && now > smsAt) { if (phase === 'spread' || phase === 'place' || phase === 'bed' || phase === 'grout' || phase === 'wash') { ui.sms(Math.random() < 0.55 ? inbox.next(job.mode === 'it' ? 'sms.it' : 'sms.pro', `sms.${phase}`) : inbox.next(`sms.${phase}`, 'sms.any')); sound.ding(); } smsAt = now + lull(); }
       if (now > saveAt && !ptr.down) { save(); saveAt = now + 15; }
     }
     // autofokus prati ruku

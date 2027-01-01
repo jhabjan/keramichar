@@ -6,12 +6,14 @@ import type { TexSet } from './textures.ts';
 /** Iza radija ni ruka ni investitor ne dosežu, pa se tamo ništa ne ocjenjuje. */
 const hidden = (x: number, z: number) => { const R = PROPS.radio; return Math.abs(x - R.x) < R.w / 2 + 0.075 && z < R.z + 0.12; };
 const N = 200, TOP = TILE.bed + TILE.thick, HW = 600, HH = 550, AREA = { w: ROOM.w, d: ROOM.d };
+/** Polja za planiranje poteza. */
+const GC = 0.05, GW = Math.round(AREA.w / GC), GH = Math.round(AREA.d / GC);
 /** Najdeblji sloj viška (m), površina jedne ćelije u litrama po metru debljine i litre u 2 mm pune fuge. */
 const FMAX = 0.003, CELL = AREA.w / HW * AREA.d / HH * 1000, JOINT = TILE.joint * (TOP - 0.0036) * TILE.size / N * 1000;
 /** Koliko mase stane na gleter prije nego što curi sa strane (l). */
 export const FULL_FLOAT = 0.2;
 interface Seg { x: number; z: number; alongX: boolean; /** duljina stranice uz fugu, i zajedno s križanjem */ size: number; len: number; a: number; b: number; on: boolean; mesh: THREE.Mesh; fill: Float32Array; cut: Float32Array; geo: THREE.BufferGeometry }
-export interface GroutStats { mean: number; min: number; haze: number; film: number; /** pločica uz najpliće mjesto */ worst: number }
+export interface GroutStats { mean: number; min: number; haze: number; film: number; /** pločica uz najpliće mjesto */ worst: number; /** i samo to mjesto */ at: [number, number] }
 export interface GroutState { fills: Float32Array[]; haze: Uint8Array; set: number; film?: Uint8Array; cuts?: Float32Array[]; load?: number; pot?: number }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 0 = položen gleter utiskuje masu, 1 = strmi gleter skida višak. Kut je u stupnjevima. */
@@ -149,7 +151,7 @@ export class Grout {
   float(x: number, z: number, yaw: number, dx: number, dz: number, deg: number, side: number, tilt = deg * Math.PI / 180) {
     const d = Math.hypot(dx, dz); if (d < 1e-5) return; const st = steepness(deg), c = 0.0475 * Math.cos(tilt), ex = x + side * c * Math.sin(yaw), ez = z - side * c * Math.cos(yaw), had = this.load;
     // rub gume: iza njega ostaje točno onoliko koliko kut dopušta
-    const base = 0.00042 * (1 - st) + (this.load > FULL_FLOAT * 1.3 ? 0.0012 * Math.min(1, (this.load - FULL_FLOAT * 1.3) / 0.05) : 0), lip = 0.0011 * Math.max(0, Math.min(1, (this.load - 0.09) / 0.12)) * (1 - 0.35 * st);
+    const base = 0.0003 * (1 - st) + (this.load > FULL_FLOAT * 1.3 ? 0.0012 * Math.min(1, (this.load - FULL_FLOAT * 1.3) / 0.05) : 0), lip = 0.0011 * Math.max(0, Math.min(1, (this.load - 0.09) / 0.12)) * (1 - 0.35 * st);
     this.paint(ex, ez, yaw, 0.12, 0.0105, (k, u) => {
       const joint = this.mask[k] === 2, f = joint && this.at[k] >= 0 ? this.segs[Math.floor(this.at[k] / N)].fill[this.at[k] % N] : 1, ridge = smooth(0.93, 0.98, Math.abs(u)), old = this.filmH[k];
       const to = (base * (0.75 + 0.45 * Math.sin(u * 43) * Math.sin(u * 17 + 2)) + lip * ridge) * f; let n = old + (to - old) * 0.75;
@@ -159,8 +161,8 @@ export class Grout {
     // klin mase ispred ruba ulazi u fugu, i to najbolje ukoso
     let drag = 0; this.eachSample(x, z, yaw, 0.12, c + 0.004, (s, i) => {
       const along = Math.abs(s.alongX ? dx : dz) / d, f = s.fill[i];
-      if (along > 0.96) { const n = Math.max(0, f - d * (1.1 + 0.5 * st)); this.load += (f - n) * JOINT; if (n < f) { drag++; s.cut[i] = 0; } s.fill[i] = n; return; }
-      const got = Math.min(1 - f, d * (2.2 + 5.5 * Math.sqrt(1 - along * along) * along) * (1 - 0.7 * st) * (0.72 + 0.5 * Math.abs(Math.sin(i * 0.37 + s.x * 31 + s.z * 17))) * Math.min(1, this.load / 0.012));
+      if (along > 0.96) { /* položen pun gleter i uzduž nešto utisne, ali plitko; strmi vadi masu */ const n = st < 0.5 && f < 0.6 ? f + Math.min(0.6 - f, d * 1.5 * Math.min(1, this.load / 0.012)) : Math.max(st < 0.5 ? 0.6 : 0, f - d * (1.1 + 0.5 * st)); this.load += (f - n) * JOINT; drag++; if (n < f) s.cut[i] = 0; s.fill[i] = n; return; }
+      const got = Math.min(1 - f, d * 1.9 * (2.2 + 5.5 * Math.sqrt(1 - along * along) * along) * (1 - 0.7 * st) * (0.72 + 0.5 * Math.abs(Math.sin(i * 0.37 + s.x * 31 + s.z * 17))) * Math.min(1, this.load / 0.012));
       if (got > 0) { s.fill[i] = f + got; s.cut[i] *= 0.9; this.load = Math.max(0, this.load - got * JOINT); }
     });
     this.dragged += ((drag > 12 ? 1 : 0) - this.dragged) * Math.min(1, d * 9);
@@ -176,16 +178,35 @@ export class Grout {
     });
     // meku fugu ispere, a čvrstu samo zagladi u žlijeb
     this.eachSample(x, z, 0, 0.075, 0.05, (s, i) => { if (soft > 0) s.fill[i] = Math.max(Math.min(s.fill[i], 0.15), s.fill[i] - d * 1.5 * soft); s.cut[i] += (1 - s.cut[i]) * Math.min(1, d * 7 * (1 - hard)); });
-    this.dirt = Math.min(1, this.dirt + took * 0.00014);
+    this.dirt = Math.min(1, this.dirt + took * 0.00008);
   }
   private memo: { at: number; v: GroutStats } | null = null;
   /** Zbroj za cijeli pod; prikaz ga osvježava nekoliko puta u sekundi, a zapisnik traži točan (`now`). */
   stats(now = false): GroutStats { const t = performance.now(); if (now || !this.memo || t - this.memo.at > 180) this.memo = { at: t, v: this.count() }; return this.memo.v; }
   private count(): GroutStats {
-    let sum = 0, min = 1, n = 0, worst = 0; for (const s of this.segs) if (s.on) for (let i = 0, run = 1; i < N; i++) { const a = (i + 0.5) / N * s.size, f = s.fill[i]; if (hidden(s.x + (s.alongX ? a : 0), s.z + (s.alongX ? 0 : a))) continue; sum += f; n++; run += (f - run) * 0.12; if (run < min) { min = run; worst = s.a; } }
+    let sum = 0, min = 1, n = 0, worst = 0; const at: [number, number] = [0, 0]; for (const s of this.segs) if (s.on) for (let i = 0, run = 1; i < N; i++) { const a = (i + 0.5) / N * s.size, f = s.fill[i]; if (hidden(s.x + (s.alongX ? a : 0), s.z + (s.alongX ? 0 : a))) continue; sum += f; n++; run += (f - run) * 0.12; if (run < min) { min = run; worst = s.a; at[0] = s.x + (s.alongX ? a : 0); at[1] = s.z + (s.alongX ? 0 : a); } }
     let hz = 0, m = 0, fl = 0; for (let k = 0; k < this.mask.length; k++) if (this.mask[k] === 1) { const f = this.filmH[k]; hz += Math.max(this.haze[k], Math.min(1, f / 0.0002)); if (f > 0.00008) fl++; m++; }
-    return { mean: sum / Math.max(1, n), min, haze: hz / Math.max(1, m), film: fl / Math.max(1, m), worst };
+    return { mean: sum / Math.max(1, n), min, haze: hz / Math.max(1, m), film: fl / Math.max(1, m), worst, at };
   }
+  /** Što još fali po poljima od 5 cm: prazne fuge, višak na pločicama ili mutan trag. */
+  lack(kind: 'fill' | 'film' | 'haze') {
+    const D = new Float32Array(GW * GH), put = (x: number, z: number, v: number) => { D[Math.min(GH - 1, Math.floor(z / GC)) * GW + Math.min(GW - 1, Math.floor(x / GC))] += v; };
+    if (kind === 'fill') { for (const s of this.segs) if (s.on) for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * s.size, x = s.x + (s.alongX ? a : 0), z = s.z + (s.alongX ? 0 : a); if (s.fill[i] < 0.95 && !hidden(x, z)) put(x, z, (0.97 - s.fill[i]) * 0.04); } return D; }
+    for (let k = 0; k < this.mask.length; k++) if (this.mask[k] === 1) { const f = this.filmH[k], v = kind === 'film' ? f > 0.00008 ? 1 : 0 : Math.max(this.haze[k], Math.min(1, f / 0.0002)); if (v > 0.015) put((k % HW + 0.5) / HW * AREA.w, (Math.floor(k / HW) + 0.5) / HH * AREA.d, v / 156); } return D;
+  }
+  /** Potez koji najviše riješi, a blizu je ruke: gleter ide ukoso, spužva poprijeko. `w` smanji polja na kojima se ništa ne miče. */
+  plan(D: Float32Array, w: Float32Array, hx: number, hz: number, flat: boolean): { line: [number, number, number, number]; cells: number[]; gain: number } | null {
+    let best = 0.004, out: { line: [number, number, number, number]; cells: number[]; gain: number } | null = null; const L = flat ? 0.34 : 0.21, W = flat ? 0.045 : 0.1, R = Math.ceil((L + W) / GC);
+    for (const a of flat ? [0] : [Math.PI / 4, -Math.PI / 4]) { const c = Math.cos(a), s = Math.sin(a), off: [number, number][] = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.abs(c * i + s * j) * GC <= L && Math.abs(-s * i + c * j) * GC <= W) off.push([i, j]);
+      for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { let gain = 0; for (const [p, q] of off) { const x = i + p, z = j + q; if (x >= 0 && z >= 0 && x < GW && z < GH) gain += D[z * GW + x] * w[z * GW + x]; } if (gain < 0.06) continue;
+        const X = (i + 0.5) * GC, Z = (j + 0.5) * GC, line: [number, number, number, number] = [X - c * L, Z - s * L, X + c * L, Z + s * L], near = Math.min(Math.hypot(line[0] - hx, line[1] - hz), Math.hypot(line[2] - hx, line[3] - hz)), v = gain / (2 * L + (flat ? 2.2 : 1.1) * near + 0.2); if (v > best) { best = v; out = { line, gain, cells: off.map(([p, q]) => [i + p, j + q]).filter(([x, z]) => x >= 0 && z >= 0 && x < GW && z < GH).map(([x, z]) => z * GW + x) }; } } }
+    return out;
+  }
+  static weights() { return new Float32Array(GW * GH).fill(1); }
+  /** Ostatak fuga koji je Štef odradio izvan kadra: pune su i skoro bez viška, ali nisu savršene. */
+  complete() { this.memo = null; for (const s of this.segs) if (s.on) { for (let i = 0; i < N; i++) s.fill[i] = Math.max(s.fill[i], 0.95 + 0.02 * Math.sin(i * 0.13 + s.x * 9 + s.z * 7)); this.rebuild(s); } for (let k = 0; k < this.haze.length; k++) if (this.mask[k] === 1) { const X = k % HW, Z = Math.floor(k / HW); this.filmH[k] = 0; this.haze[k] = Math.max(this.haze[k] * 0.8, 0.3 + 0.1 * Math.sin(X * 0.071 + Z * 0.043) + 0.06 * Math.sin(Z * 0.19 - X * 0.05)); } this.sync(); }
+  /** Isto za pranje. */
+  polish() { this.memo = null; this.haze.fill(0.008); this.filmH.fill(0); for (const s of this.segs) if (s.on) { for (let i = 0; i < N; i++) s.cut[i] = Math.max(s.cut[i], 0.8); this.rebuild(s); } this.sync(); }
   /** Litre mase koje leže na pločicama. */
   get spread() { let s = 0; for (const f of this.filmH) s += f; return s * CELL; }
   private sync() { for (let k = 0; k < this.mask.length; k++) this.put(k); this.tex.needsUpdate = true; }

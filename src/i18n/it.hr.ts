@@ -1,7 +1,7 @@
 /** Nazivi koje koristi IT-jevac: isti ključ kao u hr.ts. Uz svaki IT izraz stoji i majstorski: na gumbu u drugom redu (`\n`), a u rečenici ili zagradi drugdje. */
 export const itHr = {
   'btn.scoop': 'Povuci ljepilo (pull)',
-  'btn.quit': 'Zatvori laptop',
+  'btn.quit': 'Zatvori laptop\nodustani od radova',
   'btn.unload': 'Vrati višak (revert)',
   'btn.helpTile': 'Eskaliraj senioru',
   'btn.phase': 'Zatvori task\nzavrši ovu fazu',

@@ -11,7 +11,7 @@ Ovo je simulator za one koji prvo žele testirati.
 
 Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave, bez prašine.
 
-![Verzija: 1.0.4](https://img.shields.io/badge/verzija-1.0.4-d9a106)
+![Verzija: 1.0.5](https://img.shields.io/badge/verzija-1.0.5-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
@@ -23,9 +23,20 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 
 ## Što je novo
 
+### 1.0.5
+
+- **Lakše fugiranje i pranje**: fuge se pune dvostruko brže, gleter se sam okreće za potezom, a žuti krug na podu pokazuje gdje još fali masa. I ovdje sad radi „Završi ovu fazu”, a čekanje da fuga povuče možeš preskočiti.
+- **Novi zaslon s mjerama**: zeleno je dobro, žuto traži pažnju, a crveno popravi. Dodirni ga i piše što koja mjera znači.
+- **Kraće upute**: posao u četiri rečenice, a detalje otvoriš na dodir.
+- **Odmah na posao**: nova igra više ne počinje narudžbom pločica.
+- **Radio čeka tebe**: na početnom ekranu je tišina, a svirati počne kad kreneš raditi.
+- **Izlaz u svakoj fazi**: „Odustani od radova” stoji gore desno, a na zapisniku i među gumbima.
+- **Kamera miruje kod pranja spužve**: kad je kanta iza leđa, pogled se više ne vrti između kante i pločica.
+- **Rjeđe poruke**: investitor, mama i susjeda javljaju se tu i tamo, a na mobitelu još rjeđe.
+
 ### 1.0.4
 
-- **„Odustani od radova”**: u Postavkama je sad izlaz na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
+- **„Odustani od radova”**: gumb gore desno, u svakoj fazi, vodi na početni ekran, s izgovorom za investitora. Posao ostaje spremljen, a kad se vratiš, netko te dočeka porukom.
 - Postavke se više ne zatvaraju same dok majstor radi umjesto tebe.
 - **Završi ovu fazu**: zapneš li, majstor odradi samo ljepilo, polaganje, poravnavanje ili čišćenje, a ostalo je opet tvoje. „Završi cijelu pločicu” i dalje odradi sve.
 - **Gleter sluša miša**: potez kreće točno gdje klikneš, ide ravno, a rub gotove pločice vodi lim da je ne zamažeš. Crta na podu pokazuje gdje će sjesti.
@@ -300,7 +311,9 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? “Finish this step” does just the current step, and “Finish the whole tile” picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
-**New in 1.0.4:** “Walk off the job” in Settings takes you back to the start screen with an excuse for the client; your work stays saved. Also new: finishing a tile step by step, a much more precise trowel with the mouse, “Looks fine to me, leave it”, and picking up all the shards with one click.
+**New in 1.0.5:** easier grouting and washing, with “Finish this step” there too; a clearer panel of readings that explains itself when you tap it; a shorter guide; no more tile order at the start; the radio waits until you start playing.
+
+**New in 1.0.4:** “Walk off the job” at the top right takes you back to the start screen with an excuse for the client; your work stays saved. Also new: finishing a tile step by step, a much more precise trowel with the mouse, “Looks fine to me, leave it”, and picking up all the shards with one click.
 
 **New in 1.0.3:** a fix for the black screen on Pixel 10 phones, and the game now saves your work and recovers by itself if the graphics driver crashes.
 
