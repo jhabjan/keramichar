@@ -52,7 +52,7 @@ export class Sound {
   /** Glasnoća radija od 0 do 1; 0,6 je kako je ugođen. */
   volume = 0.6;
   /** Udaljenost, strana i smjer radija: `front` je 1 kad gledaš ravno u njega, 0 kad je sa strane, a -1 kad ti je iza leđa. Straga je tiši i mukliji. */
-  placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)) * (this.volume / 0.6) ** 1.6, t, 0.06); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
+  placeRadio(dist: number, side: number, front: number) { if (!this.ctx) return; const t = this.ctx.currentTime, k = Math.max(0, (1 + front) / 2) ** 1.5; this.box.gain.setTargetAtTime(Math.min(1.5, 0.95 / Math.max(0.5, dist)) * (this.volume / 0.6) ** 1.6 * (this.hush ? 0.3 : 1), t, 0.06); this.face.gain.setTargetAtTime(0.17 + 0.58 * k, t, 0.12); this.shade.frequency.setTargetAtTime(1100 + 5400 * k, t, 0.12); this.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, side)), t, 0.1); }
   /** Uključi ono što radio treba svirati: prijenos uživo ili glazbu iz igre. */
   private applyRadio() {
     const c = this.ctx; if (!c) return; const t = c.currentTime, on = this._allow && (this._play || !!this.mine) && this._radio && !this.dead, live = on && !this.lost && this._station !== 'game', key = live ? STATIONS[this._station].url : '';
@@ -208,6 +208,12 @@ export class Sound {
   crack() { for (let i = 0; i < 5; i++) window.setTimeout(() => this.burst(2400 + i * 700, 3, 0.09, 0.9), i * 23); this.tone(300, 90, 0.2, 0.5, 'triangle'); }
   clatter(p: number) { for (let i = 0; i < 4; i++) window.setTimeout(() => { this.tone(1900 - i * 210, 1700 - i * 200, 0.07, 0.16 * p + 0.05, 'triangle'); this.burst(2600, 4, 0.05, 0.3 * p + 0.1); }, i * 48 + i * i * 9); }
   glass() { for (let i = 0; i < 9; i++) window.setTimeout(() => this.tone(3200 + Math.random() * 3600, 3000 + Math.random() * 3000, 0.09 + Math.random() * 0.12, 0.07), i * 19 + Math.random() * 30); this.burst(5200, 1.5, 0.14, 0.5); }
+  /** Mobitel na podu: dva kratka trilera i zujanje po betonu. */
+  ring() { for (const d of [0, 0.62]) { for (let i = 0; i < 8; i++) this.tone(i % 2 ? 1568 : 1245, i % 2 ? 1566 : 1243, 0.06, 0.1, 'triangle', d + i * 0.056); } for (let i = 0; i < 9; i++) window.setTimeout(() => this.burst(170, 5, 0.06, 0.28), i * 120); }
+  /** Glas iz malog zvučnika: riječi se ne razaznaju, samo ton. */
+  mumble(text: string) { const n = Math.min(18, Math.round(text.length / 4)), b = 190 + 90 * Math.random(); for (let i = 0; i < n; i++) { if (i % 6 === 5) continue; const f = b * (0.9 + 0.35 * Math.random()), d = i * 0.115; this.tone(f * 2, f * (1.8 + 0.5 * Math.random()), 0.085, 0.045, 'square', d); this.tone(f * 5, f * 4.6, 0.06, 0.02, 'sawtooth', d); } }
+  /** Dok traje poziv, radio se stiša. */
+  hush = false;
   ding() { this.tone(1320, 1318, 0.16, 0.1); this.tone(1760, 1757, 0.26, 0.1, 'sine', 0.11); }
   /** Spužva uroni u vodu. */
   plunge() { this.burst(420, 0.7, 0.32, 0.6); this.burst(1500, 0.6, 0.2, 0.32); this.tone(190, 90, 0.16, 0.14); for (let i = 0; i < 4; i++) window.setTimeout(() => this.drip('water', 0.002), 160 + i * 90 + Math.random() * 60); }

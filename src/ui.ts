@@ -19,9 +19,11 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Partial<Rec
 };
 /** Natpis u dva reda: glavni naziv i ispod njega sitnije objašnjenje. */
 const two = (s: string): (Node | string)[] => { const [a, b] = s.split('\n'); return b ? [el('span', { class: 'two' }, a, el('small', {}, b))] : [a]; };
-/** `tone`: dobro, pripazi ili loše. `zone` je dio crte u kojem želiš biti, a `x` ključ objašnjenja. */
-export type Gauge = [name: string, value: string, bar?: number, o?: { tone?: 'good' | 'mind' | 'bad'; zone?: [number, number]; x?: Parameters<typeof t>[0] }];
-export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean }
+/** Alat u redu iznad gumba. `tune`: dodir na alat koji je već u ruci otvara ili zatvara njegovo ugađanje. */
+export interface Kit { label: string; run: () => void; on?: boolean; main?: boolean; tune?: boolean }
+/** `top`: stalno u redu s mjerama (`bare` bez naziva), a ostalo se pokaže samo kad treba pripaziti ili uz `show`. `tone`: dobro, pripazi ili loše. `zone` je dio crte u kojem želiš biti, a `x` ključ objašnjenja. */
+export type Gauge = [name: string, value: string, bar?: number, o?: { tone?: 'good' | 'mind' | 'bad'; zone?: [number, number]; x?: Parameters<typeof t>[0]; top?: boolean; bare?: boolean; show?: boolean }];
+export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean; /** Rijetko treba, pa stoji pod „Više”. */ more?: boolean }
 export interface Row { label: string; value: string; ok?: boolean }
 
 type LoadStep = 'load' | 'load.room' | 'load.tex' | 'load.light';
@@ -43,12 +45,12 @@ export class UI {
   onPad: (x: number, y: number) => void = () => {};
   onSlide: (v: number) => void = () => {}; onTop: { calc: () => void; quit: () => void; settings: () => void; version: () => void } = { calc: () => {}, quit: () => {}, settings: () => {}, version: () => {} };
   /** Ljestvica i majstor; null dok nema servera, pa gumba nema. */
-  people: { board: () => void; master: () => void; label: () => string } | null = null;
+  people: { board: () => void; master: () => void; label: () => string; /** gledanje uživo usred igre */ air: () => void; airLabel: () => string } | null = null;
 
   constructor() {
     this.slider.append(this.sName, this.sIn, this.sOut);
     this.sIn.addEventListener('input', () => { this.sOut.value = this.fmt(+this.sIn.value); this.mark(); this.onSlide(+this.sIn.value); });
-    this.hud.append(el('div', { class: 'top' }, this.gauges, this.topRow), el('div', { class: 'bottom' }, this.hintEl, el('div', { class: 'sliders' }, this.slider), this.actions), this.smsEl, this.powerEl);
+    this.hud.append(el('div', { class: 'top' }, this.gauges, this.topRow), el('div', { class: 'bottom' }, this.hintEl, el('div', { class: 'sliders' }, this.slider), this.kitEl, this.actions), this.smsEl, this.powerEl);
     this.padEl = this.makePad(); this.hud.append(this.padEl, this.eyeEl, this.knob);
     // na uskom ekranu poruka stane ispod mjerača, koliko god redaka imao
     new ResizeObserver(() => this.hud.style.setProperty('--gh', `${this.gauges.offsetHeight}px`)).observe(this.gauges);
@@ -56,9 +58,9 @@ export class UI {
     const low = this.hintEl.parentElement!, fit = new ResizeObserver(() => { const top = [...low.children].filter(q => q !== this.hintEl).map(q => q.getBoundingClientRect()).filter(r => r.height).map(r => r.top); this.hud.style.setProperty('--ch', `${top.length ? Math.round(low.getBoundingClientRect().bottom - Math.min(...top)) : 0}px`); });
     fit.observe(low); for (const q of low.children) fit.observe(q);
     this.root.append(this.hud, this.title); this.progress(0);
-    // izlaz je uvijek na ekranu; na mobitelu je kraći, a kvadratura se ondje preseli u postavke
-    const top = () => this.topRow.replaceChildren(el('button', { class: 'calc', onclick: () => this.onTop.calc() }, t('btn.calc')), el('button', { class: 'leave', 'aria-label': t('btn.quit').replace('\n', ', '), onclick: () => this.onTop.quit() }, el('span', { class: 'long' }, ...two(t('btn.quit'))), el('span', { class: 'brief' }, t('btn.quitShort'))), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
-    top(); onLang(() => { top(); this.lastBtns = ''; this.askDraw?.(); this.rebuild?.(); });
+    // izlaz je uvijek na ekranu, na mobitelu kraći; kvadratura i gledanje uživo su u postavkama
+    const top = () => this.topRow.replaceChildren(el('button', { class: 'leave', 'aria-label': t('btn.quit').replace('\n', ', '), onclick: () => this.onTop.quit() }, el('span', { class: 'long' }, ...two(t('btn.quit'))), el('span', { class: 'brief' }, t('btn.quitShort'))), el('button', { onclick: () => this.onTop.settings() }, t('btn.settings')));
+    top(); onLang(() => { top(); this.lastBtns = this.kitKey = ''; this.askDraw?.(); this.rebuild?.(); });
   }
   /** Gumb za pogled: gurni ga i kamera se okreće u tu stranu dok ga držiš (x, y od -1 do 1), dodirni ga i jedan prst gleda dok ga ne dodirneš opet. */
   onEye: { down: () => boolean; move: (x: number, y: number) => void; up: (tap: boolean) => void } = { down: () => false, move: () => {}, up: () => {} };
@@ -109,7 +111,8 @@ export class UI {
   private rows: Gauge[] = [];
   setGauges(rows: Gauge[]) { this.rows = rows;
     const key = JSON.stringify(rows); if (this.gauges.dataset.k === key) return; this.gauges.dataset.k = key;
-    this.gauges.replaceChildren(...rows.map(([a, b, r, o]) => el('div', { class: `g ${o?.tone ?? ''}` }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { class: o?.zone ? 'zone' : '', style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}${o?.zone ? `;--a:${o.zone[0]};--b:${o.zone[1]}` : ''}` })))); this.gauges.hidden = !rows.length;
+    const top = rows.filter(r => r[3]?.top), rest = top.length ? rows.filter(r => !r[3]?.top && (r[3]?.show || r[3]?.tone === 'mind' || r[3]?.tone === 'bad')) : rows; this.gauges.classList.toggle('slim', !!top.length);
+    this.gauges.replaceChildren(...(top.length ? [el('div', { class: 'pill' }, ...top.map(([a, b, , o]) => el('span', { class: `q ${o?.tone ?? ''}` }, !o?.bare && a, el('b', {}, b))))] : []), ...rest.map(([a, b, r, o]) => el('div', { class: `g ${o?.tone ?? ''}` }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { class: o?.zone ? 'zone' : '', style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}${o?.zone ? `;--a:${o.zone[0]};--b:${o.zone[1]}` : ''}` })))); this.gauges.hidden = !rows.length;
   }
   /** Dodir na zaslon objasni svaku stavku koja je trenutno na njemu. */
   private explain() {
@@ -142,8 +145,26 @@ export class UI {
   only: Btn[] | null = null;
   setButtons(b: Btn[]) {
     if (this.only) b = this.only;
-    const key = current() + JSON.stringify(b.map(q => [q.label, q.main, q.off])); if (key === this.lastBtns) return; this.lastBtns = key;
-    this.actions.replaceChildren(...b.map(q => el('button', { class: q.main ? 'main' : '', disabled: !!q.off, onclick: q.run }, ...two(q.label))));
+    b = b.filter(q => !q.off); const fold = b.filter(q => q.more).length > 1 /* jedan jedini ne treba skrivati */, key = current() + this.full + JSON.stringify(b.map(q => [q.label, q.main, q.off, q.more])); if (key === this.lastBtns) return; this.lastBtns = key;
+    const had = this.moreBtn.contains(document.activeElement); if (fold) { this.moreBtn.textContent = t(this.full ? 'btn.less' : 'btn.more'); this.moreBtn.setAttribute('aria-expanded', String(this.full)); }
+    this.actions.replaceChildren(...b.filter(q => this.full || !fold || !q.more).map(q => el('button', { class: q.main ? 'main' : '', onclick: q.run }, ...two(q.label))), ...(fold ? [this.moreBtn] : [])); if (had && fold) this.moreBtn.focus({ preventScroll: true });
+  }
+  /** Dok je `full` ugašen, rijetki gumbi čekaju pod „Više”. */
+  full = false; private moreBtn = el('button', { class: 'more', type: 'button', onclick: () => { this.full = !this.full; } });
+  private kitEl = el('div', { class: 'kit', role: 'group', hidden: true }); private kitKey = '';
+  /** Red alata: što je u ruci i što se još može uzeti. */
+  setKit(k: Kit[]) {
+    const key = JSON.stringify(k); if (key === this.kitKey) return; this.kitKey = key; this.kitEl.hidden = !k.length; const at = [...this.kitEl.children].indexOf(document.activeElement as HTMLElement); this.kitEl.setAttribute('aria-label', t('kit.name'));
+    this.kitEl.replaceChildren(...k.map(q => { const b = el('button', { type: 'button', class: `${q.on ? 'on' : ''}${q.main ? ' main' : ''}${q.tune !== undefined ? ' tune' : ''}`, 'aria-pressed': String(!!q.on), onclick: q.run }, q.label); if (q.tune !== undefined) b.setAttribute('aria-expanded', String(q.tune)); return b; })); if (at >= 0) (this.kitEl.children[at] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  }
+  /** Klizači i okrugli gumb za šaku sklonjeni su dok ih igrač ne otvori. */
+  set shut(v: boolean) { if (this.hud.classList.contains('shut') !== v) this.hud.classList.toggle('shut', v); }
+  private callEl = el('div', { class: 'sms call off', role: 'group' }); private callOn = false; private held: [string, string | undefined] | null = null;
+  /** Mobitel: tko zove, što kaže i čime se može odgovoriti. Poruka koja stigne usred poziva pričeka da završi. */
+  call(o: { from: string; text: string; ring?: boolean; btns: Btn[] } | null) {
+    if (!o) { if (!this.callOn) return; this.callOn = false; this.callEl.classList.add('off'); const h = this.held; this.held = null; if (h) this.sms(...h); return; }
+    this.callOn = true; clearTimeout(this.smsT); this.smsEl.classList.add('off'); if (!this.callEl.parentElement) { this.hud.append(this.callEl); void this.callEl.offsetWidth; } this.callEl.setAttribute('aria-label', o.from);
+    this.callEl.replaceChildren(el('b', {}, o.from), el('p', { role: 'status' }, o.text), ...(o.btns.length ? [el('div', { class: o.ring ? 'two2' : 'say' }, ...o.btns.map(q => el('button', { class: q.main ? 'main' : '', type: 'button', onclick: q.run }, q.label)))] : [])); this.callEl.classList.toggle('ring', !!o.ring); this.callEl.classList.remove('off');
   }
   setSlider(o: { name: string; min: number; max: number; step: number; value: number; fmt: (v: number) => string; turn?: (d: number) => void } | null) {
     this.slider.hidden = !o; if (!o) return; this.slider.querySelectorAll('.turn').forEach(b => b.remove()); if (o.turn) this.turners(o.turn); this.fmt = o.fmt; this.sName.textContent = o.name; Object.assign(this.sIn, { min: o.min, max: o.max, step: o.step }); this.sIn.value = String(o.value); this.sOut.value = o.fmt(o.value); this.mark();
@@ -196,6 +217,7 @@ export class UI {
   showSlider(v: boolean) { this.slider.classList.toggle('gone', !v); }
   power(x: number, y: number, p: number) { this.powerEl.hidden = p <= 0.02; this.powerEl.style.cssText = `left:${x}px;top:${y}px;--p:${p};--c:${p > 0.82 ? '#d2371b' : '#e0a70e'}`; }
   sms(raw: string, from?: string) {
+    if (this.callOn) { this.held = [raw, from]; return; }
     const [who, text] = from ? ['', raw] : raw.split('|'); const name = from ?? t(`sms.${who as 'inv' | 'wife' | 'stef' | 'mum' | 'nbr' | 'gran' | 'plumb' | 'shop' | 'miro' | 'rep' | 'dev' | 'pipe' | 'duck' | 'pm' | 'scrum' | 'ci' | 'qa' | 'lead' | 'boss'}`);
     const x = el('button', { class: 'x', 'aria-label': t('btn.close'), title: t('btn.close'), onclick: () => { clearTimeout(this.smsT); x.blur(); this.smsEl.classList.add('off'); } });
     x.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -301,7 +323,7 @@ export class UI {
       const chk = (k: 'sound' | 'radio' | 'assist' | 'pad' | 'grab') => el('label', { class: 'opt' }, t(`s.${k}`), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: s[k], onchange: (e: Event) => { s[k] = (e.target as HTMLInputElement).checked; changed(); } }));
       let again = false; const nb = restart && el('button', { onclick: () => { if (again) { this.close(); restart(); } else { again = true; nb!.textContent = t('btn.newSure'); } } }, t('btn.newGame'));
       let sure = false; const rb = el('button', { onclick: () => { if (sure) { this.close(); reset(); } else { sure = true; rb.textContent = t('s.sure'); } } }, t('s.reset'));
-      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), !!quit && el('div', { class: 'row two2' }, el('button', { onclick: quit }, el('span', { class: 'long' }, ...two(t('btn.quit')))), el('button', { onclick: () => this.onTop.calc() }, t('btn.calc'))), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))),
+      return el('section', { class: 'panel', role: 'dialog', 'aria-label': t('s.title') }, el('h2', {}, t('s.title')), !!quit && el('div', { class: 'row two2' }, el('button', { onclick: quit }, el('span', { class: 'long' }, ...two(t('btn.quit')))), el('button', { onclick: () => this.onTop.calc() }, t('btn.calc'))), el('div', { class: 'row two2' }, el('button', { onclick: () => this.help() }, t('btn.help')), el('button', { onclick: () => this.rules() }, t('law.btn'))), !!this.people && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.board() }, this.people.label()), el('button', { onclick: () => this.people?.master() }, t('net.master'))), !!quit && !!this.people?.airLabel() && el('div', { class: 'row two2' }, el('button', { onclick: () => this.people?.air() }, this.people.airLabel())),
         el('div', { class: 'opt' }, el('span', {}, t('s.lang')), this.langs(l => { s.lang = l; setLang(l); changed(); }, 'lang')),
         chk('sound'), chk('radio'), el('div', { class: 'chips', role: 'radiogroup', 'aria-label': t('s.station') }, ...ORDER.map(k => el('label', {}, el('input', { type: 'radio', name: 'stn', checked: k === s.station, onchange: () => { s.station = k; s.radio = true; changed(); } }), el('span', {}, el('b', {}, STATIONS[k].name || t('w.radio')), el('small', {}, STATIONS[k].place || t('s.offline')))))), el('p', { class: 'note' }, t('s.live')), chk('assist'), chk('pad'), chk('grab'), el('p', { class: 'note' }, t(matchMedia('(pointer: coarse)').matches ? 's.moveTouch' : 's.move')), el('p', { class: 'note' }, t(canSave ? 's.saved' : 's.nosave')), el('div', { class: 'row' }, el('button', { class: 'main', onclick: () => this.close() }, t('btn.close')), nb, rb));
     }); this.pinned = true;

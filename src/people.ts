@@ -20,7 +20,7 @@ export class People {
   readonly cast: Cast; private ui: UI; private net: Online; private go: Hooks; private tab: Tab = 'week'; private badge = el('button', { class: 'onair', type: 'button', hidden: true, onclick: () => this.air() }); private sent = new Map<string, Placed>();
   constructor(ui: UI, net: Online, src: HTMLCanvasElement, go: Hooks) {
     this.ui = ui; this.net = net; this.go = go; this.cast = new Cast(net, src); ui.corner(this.badge);
-    const mark = () => { const C = this.cast; this.badge.hidden = !C.on && !(net.up && canCast()); this.badge.classList.toggle('live', C.ready); this.badge.replaceChildren(el('i'), C.on && !C.ready ? t('cast.join') : C.on ? t('cast.badge', { n: C.viewers || '' }).trim() : t('cast.go')); };
+    const mark = () => { const C = this.cast; this.badge.hidden = !C.on; /* uključuje se u postavkama, a dok traje stalno se vidi */ this.badge.classList.toggle('live', C.ready); this.badge.replaceChildren(el('i'), C.on && !C.ready ? t('cast.join') : C.on ? t('cast.badge', { n: C.viewers || '' }).trim() : ''); };
     this.cast.onChange = () => { mark(); this.redrawCast?.(); }; net.on(mark); onLang(() => { mark(); this.drawNow(); });
     // početna stranica pita tko igra, a igra se javi da netko igra
     let asked = -1e9, beat = -1e9; const tick = () => { const ms = performance.now(); if (!net.up) return; if (go.playing()) { asked = -1e9; if (ms - beat > 45_000) { beat = ms; void net.pulse().catch(() => {}); } } else if (ui.titled && !document.hidden && !ui.covered && ms - asked > 7_500) { asked = ms; void this.look(); } }; setInterval(tick, 2000); net.on(tick);
@@ -99,6 +99,8 @@ export class People {
     return [el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('cast.who') }, ...(['all', 'link'] as const).map(k => el('label', {}, el('input', { type: 'radio', name: 'cast', checked: C.all === (k === 'all'), onchange: () => { C.all = k === 'all'; C.set(); } }), el('span', {}, t(`cast.${k}`))))), el('p', { class: 'note' }, t(C.all ? 'cast.allT' : 'cast.linkT')),
       el('button', { class: C.on ? 'wide' : 'main wide', onclick: () => { if (C.on) C.stop(); else C.start(); } }, t(C.on ? 'cast.stop' : 'cast.go')), ...(C.on ? [cp, el('label', { class: 'opt' }, t('cast.say'), el('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: C.say, onchange: (e: Event) => { C.say = (e.target as HTMLInputElement).checked; C.set(); } })), ...C.recent.map(q => el('button', { class: 'quiet', onclick: () => C.block(q.id) }, t('cast.block', { n: q.name })))] : []), el('p', { class: 'note' }, t(C.on ? 'cast.play' : 'cast.offT'))];
   }
+  /** Natpis gumba u postavkama; prazan kad se odavde ne može uživo. */
+  airLabel() { return this.cast.on ? t('cast.title') : this.net.up && canCast() ? t('cast.go') : ''; }
   /** Mali ekran usred igre: pusti uživo ili prekini. */
   air() { this.ui.show(() => { const box = el('div'); this.redrawCast = () => { if (box.isConnected || !box.childNodes.length) box.replaceChildren(...this.castBox(true)); }; this.redrawCast(); return this.panel('me', t('cast.title'), box, el('div', { class: 'row' }, this.closer())); }); }
   /** Privatni ID: prvi put uz potvrdu da je spremljen, poslije samo za pogledati. */

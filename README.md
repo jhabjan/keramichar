@@ -25,7 +25,12 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 
 ### 1.0.5
 
-- **Lakše fugiranje i pranje**: fuge se pune dvostruko brže, gleter se sam okreće za potezom, a žuti krug na podu pokazuje gdje još fali masa. I ovdje sad radi „Završi ovu fazu”, a čekanje da fuga povuče možeš preskočiti.
+- **Mirniji zaslon**: svi alati su u jednom redu, a mjere u drugom. Ostalo se pokaže tek kad zatreba. Dodir na alat koji već držiš otvara zglob i kut.
+- **Jedan gumb „Pomoć”**: pita treba li završiti samo ovu fazu ili cijelu pločicu, pa majstor uskoči.
+- **Žuti gumb ne laže**: uvijek pokazuje sljedeći korak. Ako pločica strši, nudi da je digneš, a ne da zoveš investitora.
+- **Zvoni mobitel**: javljaju se ljudi kojima si nešto obećao. Odaberi izgovor ili odbij poziv. „Dolazim sutra” i dalje radi.
+- **Kvadratura i gledanje uživo** sad su u postavkama, da ne smetaju dok radiš.
+- **Lakše fugiranje i pranje**: fuge se pune dvostruko brže, gleter se sam okreće za potezom, a žuti krug na podu pokazuje gdje još fali masa. I ovdje sad radi „Pomoć”, a čekanje da fuga povuče možeš preskočiti.
 - **Novi zaslon s mjerama**: zeleno je dobro, žuto traži pažnju, a crveno popravi. Dodirni ga i piše što koja mjera znači.
 - **Kraće upute**: posao u četiri rečenice, a detalje otvoriš na dodir.
 - **Odmah na posao**: nova igra više ne počinje narudžbom pločica.
@@ -37,8 +42,13 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 - **Dokle igre stižu**: uz pristanak se anonimno broji koliko igara dođe do kojeg koraka, da se vidi gdje je igra preteška. Bez imena, ID-a i adrese.
 
 <div align="center">
-<img src="docs/zaslon.jpg" alt="Četiri zaslona s mobitela: poravnavanje pločice, fugiranje uz pomoć, objašnjenje mjera i primopredaja s četiri zvjezdice" width="100%"><br>
-<sub>Zeleno je dobro, žuto traži pažnju, a crveno vidi i investitor.</sub>
+<img src="docs/zaslon.jpg" alt="Četiri zaslona s mobitela: nanošenje ljepila, fugiranje, libela na pločici i poziv s tri izgovora" width="100%"><br>
+<sub>Jedan red mjera, jedan red alata i jedan žuti gumb. Ostalo je do tebe.</sub>
+</div>
+
+<div align="center">
+<img src="docs/poziv.jpg" alt="Libela je na pločici, čekić u ruci, a na mobitelu zove gospon Drago i nude se tri izgovora" width="100%"><br>
+<sub>Gospon Drago čeka na terasi. Pada kiša.</sub>
 </div>
 
 ### 1.0.4
@@ -109,7 +119,7 @@ Realistična 3D igra keramičara iz prvog lica. Imaš pod koji treba složiti, k
 7. 🔁 **Zovi investitora, pa na sljedeću.** Red po red, do praga.
 8. 🧽 **Zafugiraj, operi i predaj posao.** Pet zvjezdica ili reklamacija.
 
-🆘 **Zapelo je?** Klikni „Završi ovu fazu” ili „Završi cijelu pločicu”. Majstor preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i majstor ima svoju cijenu.
+🆘 **Zapelo je?** Klikni „Pomoć” i odaberi samo ovu fazu ili cijelu pločicu. Majstor preuzima točno ondje gdje si stao, a ti gledaš i učiš. Za to su najviše četiri zvjezdice, jer i majstor ima svoju cijenu.
 
 ### Dvaput mjeri, jednom reži
 
@@ -226,6 +236,11 @@ Posao je isti, ali pravila i rječnik nisu.
 
 ## Kontrole
 
+<div align="center">
+<img src="docs/racunalo.jpg" alt="Zaslon na računalu: brazde ljepila, red alata, klizači za zglob i kut gletera" width="100%"><br>
+<sub>Klik na „Gleter” otvara zglob i kut. Još jedan klik i mir.</sub>
+</div>
+
 | Miš i tipkovnica | Što radi |
 | --- | --- |
 | Pomak miša | vodi ruku |
@@ -244,7 +259,7 @@ Posao je isti, ali pravila i rječnik nisu.
 | <kbd>R</kbd> i <kbd>F</kbd> | digni se i spusti |
 | <kbd>Q</kbd> i <kbd>E</kbd> | okret šake s gleterom ili okret pločice |
 
-📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, okrugli gumb lijevo okreće šaku s gleterom i dok vučeš ili pločicu u ruci, dva prsta gledaju ili okreću pločicu, gumb „Spusti pločicu” je spušta, a širenje prstiju te nagne bliže.
+📱 **Na mobitelu:** jedan prst vodi alat i radi, kružić hoda, oko iznad njega okreće pogled, dodir na „Gleter” otvara kut i okrugli gumb kojim okrećeš šaku i dok vučeš, dva prsta gledaju ili okreću pločicu, gumb „Spusti pločicu” je spušta, a širenje prstiju te nagne bliže.
 
 Pune upute su u igri, pod „Kako se igra”.
 
@@ -316,9 +331,9 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 
 ## In English
 
-A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? “Finish this step” does just the current step, and “Finish the whole tile” picks up exactly where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? “Help” finishes just the current step or the whole tile, exactly from where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
 
-**New in 1.0.5:** easier grouting and washing, with “Finish this step” there too; a clearer panel of readings that explains itself when you tap it; a shorter guide; no more tile order at the start; the radio waits until you start playing.
+**New in 1.0.5:** a much calmer screen with one row of tools, one line of readings and a single “Help” button; phone calls from people you promised things to, with a choice of excuses; easier grouting and washing, with “Help” there too; a clearer panel of readings that explains itself when you tap it; a shorter guide; no more tile order at the start; the radio waits until you start playing.
 
 **New in 1.0.4:** “Walk off the job” at the top right takes you back to the start screen with an excuse for the client; your work stays saved. Also new: finishing a tile step by step, a much more precise trowel with the mouse, “Looks fine to me, leave it”, and picking up all the shards with one click.
 

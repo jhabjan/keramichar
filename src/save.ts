@@ -6,7 +6,7 @@ import type { Career } from './modes.ts';
 import type { Lang } from './i18n/index.ts';
 import type { Station } from './stations.ts';
 
-export interface Settings { lang: Lang | null; sound: boolean; radio: boolean; assist: boolean; pad: boolean; grab: boolean; station: Station; /** Glasnoća radija, 0 do 1. */ volume: number; /** Izbor iz obavijesti o podacima: smije li igra sama zvati brojač posjeta i radio postaje. Nema ga dok igrač ne odabere. */ consent?: 'all' | 'min'; /** Pristao je i na anonimno brojanje koraka (pitanje o tome postoji od 1. 1. 2027.; raniji pristanak ga ne uključuje). */ count?: boolean; /** Grafika se na ovom uređaju srušila, pa se neko vrijeme crta jednostavnije. */ look?: Look }
+export interface Settings { lang: Lang | null; sound: boolean; radio: boolean; assist: boolean; pad: boolean; grab: boolean; /** Zglob i kut gletera su otvoreni dok se nanosi ljepilo. */ tune?: boolean; station: Station; /** Glasnoća radija, 0 do 1. */ volume: number; /** Izbor iz obavijesti o podacima: smije li igra sama zvati brojač posjeta i radio postaje. Nema ga dok igrač ne odabere. */ consent?: 'all' | 'min'; /** Pristao je i na anonimno brojanje koraka (pitanje o tome postoji od 1. 1. 2027.; raniji pristanak ga ne uključuje). */ count?: boolean; /** Grafika se na ovom uređaju srušila, pa se neko vrijeme crta jednostavnije. */ look?: Look }
 export interface SaveGame {
   v: 2; at: number; phase: string; adhesive: { bed: Float32Array; smear: Float32Array }; load: number; angle: number; age: number;
   tile: TilePose; laid: boolean; hits: number; cracked: number; grout: GroutState; best: number; jobs: number;
