@@ -1,6 +1,6 @@
 // Sve o igračima stane u jednu SQLite datoteku. E-mailova, lozinki i privatnih ID-ova ovdje nema.
 import { DatabaseSync } from 'node:sqlite';
-import type { Board, Job, Mode, Profile, Row } from './shared.ts';
+import type { Board, Job, Mark, Mode, Profile, Row } from './shared.ts';
 
 export interface Player { id: string; key: string; name: string; guest: number; born: number; seen: number; banned: number }
 type Raw = { id: string; name: string; guest: number; code: string; points: number; tiles: number; stars: number; mode: Mode; secs: number };
@@ -14,6 +14,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, guest INTEGER NOT NULL, born INTEGER NOT NULL, seen INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0) STRICT;
       CREATE TABLE IF NOT EXISTS jobs(code TEXT PRIMARY KEY, uid TEXT NOT NULL UNIQUE, player TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, at INTEGER NOT NULL, mode TEXT NOT NULL, tiles INTEGER NOT NULL, points INTEGER NOT NULL, stars INTEGER NOT NULL, secs INTEGER NOT NULL, week TEXT, data TEXT NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS jobs_player ON jobs(player, points); CREATE INDEX IF NOT EXISTS jobs_week ON jobs(week, points);
+      CREATE TABLE IF NOT EXISTS steps(day TEXT NOT NULL, step TEXT NOT NULL, mode TEXT NOT NULL, tiles INTEGER NOT NULL, n INTEGER NOT NULL, secs INTEGER NOT NULL, PRIMARY KEY(day, step, mode, tiles)) STRICT, WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS reports(id TEXT NOT NULL, mark TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id, mark)) STRICT;`);
     // prva verzija je uz prijavu pamtila IP adresu: zamijeni je slučajnim znakom
     if ((this.d.prepare('PRAGMA table_info(reports)').all() as { name: string }[]).some(c => c.name === 'ip')) this.d.exec('ALTER TABLE reports RENAME COLUMN ip TO mark; UPDATE reports SET mark=lower(hex(randomblob(16)))');
@@ -48,6 +49,12 @@ export class Db {
   }
   /** `mark` je otisak adrese, da ista osoba istog majstora ne prijavi dvaput. */
   report(id: string, mark: string, now: number) { this.d.prepare('INSERT OR IGNORE INTO reports VALUES(?,?,?)').run(id, mark, now); }
+  /** Samo poveća dnevni zbroj; tko je igrao se ne zna. Predugo otvorena igra broji se kao četiri sata. */
+  step(m: Mark, now: number) { this.d.prepare('INSERT INTO steps VALUES(?,?,?,?,1,?) ON CONFLICT DO UPDATE SET n=n+1, secs=secs+excluded.secs').run(new Date(now).toISOString().slice(0, 10), m.step, m.mode, m.tiles, Math.round(Math.min(m.secs, 14_400))); }
+  /** Dokle igre stižu od zadanog dana: koliko ih je došlo do koraka i nakon koliko prosječno vremena. */
+  steps(since: string) { return this.d.prepare("SELECT step, SUM(n) n, SUM(CASE WHEN mode='pro' THEN n ELSE 0 END) pro, SUM(CASE WHEN mode='it' THEN n ELSE 0 END) it, SUM(secs) secs FROM steps WHERE day>=? GROUP BY step").all(since) as { step: string; n: number; pro: number; it: number; secs: number }[]; }
+  /** Koliko je pločica igrač odabrao na početku i koliko je takvih igara završeno. */
+  sizes(since: string) { return this.d.prepare("SELECT tiles, SUM(CASE WHEN step='start' THEN n ELSE 0 END) start, SUM(CASE WHEN step='done' THEN n ELSE 0 END) done FROM steps WHERE day>=? GROUP BY tiles ORDER BY tiles").all(since) as { tiles: number; start: number; done: number }[]; }
   /** Stare prijave se brišu. */
   tidy(before: number) { this.d.prepare('DELETE FROM reports WHERE at<?').run(before); }
   // ---- za održavanje (server/admin.ts) ----

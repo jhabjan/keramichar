@@ -2,7 +2,7 @@
 import { keyOf, signWith } from './ed25519.ts';
 import { read, write } from './save.ts';
 import { encode, publicId, secretText, readSecret, toSign } from '../server/shared.ts';
-import type { Board, Job, Live, Profile, Row, Task } from '../server/shared.ts';
+import type { Board, Job, Live, Mark, Profile, Row, Task } from '../server/shared.ts';
 
 /** Što se pamti u pregledniku. Ključ (`seed`) nikad ne napušta uređaj. */
 interface Kept { seed: Uint8Array; name: string; guest: boolean; /** server zna za ovo ime */ told: boolean; /** poslovi koji još nisu poslani */ queue: { uid: string; job: Job }[]; link: string }
@@ -72,6 +72,8 @@ export class Online {
   lives() { return this.get<{ rows: Live[]; playing: number }>('live'); }
   /** Javi serveru da netko igra. Znak je slučajan i vrijedi samo dok je stranica otvorena. */
   private beat = b64(bytes(12)); pulse() { return this.get<{ playing: number }>(`pulse?id=${this.beat}`); }
+  /** Poveća dnevni zbroj „dokle igre stižu”. Ne šalje ni ime ni ID, a ako ne uspije, ništa. */
+  step(m: Mark) { if (this.hello) void fetch(new URL('step', BASE), { method: 'POST', body: JSON.stringify(m), credentials: 'omit', signal: AbortSignal.timeout(8000) }).catch(() => undefined); }
   player(id: string) { return this.get<Profile>(`player/${encodeURIComponent(id)}`); }
   job(code: string) { return this.get<Row>(`job/${encodeURIComponent(code)}`); }
   async report(id: string) { await fetch(new URL('report', BASE), { method: 'POST', body: JSON.stringify({ id }), credentials: 'omit', signal: AbortSignal.timeout(8000) }); }

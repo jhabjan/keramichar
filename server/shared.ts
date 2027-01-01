@@ -23,6 +23,11 @@ export const toSign = async (what: string, time: number | string, body = '') => 
 export type Mode = 'pro' | 'it';
 /** Jedna gotova pločica: ispunjenost, nagib, stepenica i odstupanje fuge (m), prljavo (cm²), razbijeno, udarci, Štefova pomoć. */
 export interface TileNote { f: number; t: number; l: number; j: number; m: number; r: number; h: number; s: number }
+/** Dokle je stigla jedna igra. Broji se samo zbroj po danu, bez imena i bez ikakve oznake igrača. */
+export const STEPS = ['start', 'place', 'bed', 'tile', 'grout', 'wash', 'done', 'help'] as const;
+export type Step = typeof STEPS[number];
+export interface Mark { step: Step; mode: Mode; /** koliko je pločica igrač odabrao */ tiles: number; /** vrijeme u igri do ovog koraka */ secs: number }
+export const isMark = (m: Mark) => !!m && typeof m === 'object' && STEPS.includes(m.step) && (m.mode === 'pro' || m.mode === 'it') && Number.isInteger(m.tiles) && m.tiles >= 1 && m.tiles <= 60 && Number.isFinite(m.secs) && m.secs >= 0;
 export interface Job {
   mode: Mode; tiles: TileNote[]; /** fuge: prosjek, najtanje mjesto, veo */ grout: [number, number, number];
   /** sekunde rada */ secs: number; stars: number; /** kvadraturu je igrač izračunao sam i točno */ order: boolean; lates: number; debt: number; wrecks: number;

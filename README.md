@@ -33,6 +33,13 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 - **Izlaz u svakoj fazi**: „Odustani od radova” stoji gore desno, a na zapisniku i među gumbima.
 - **Kamera miruje kod pranja spužve**: kad je kanta iza leđa, pogled se više ne vrti između kante i pločica.
 - **Rjeđe poruke**: investitor, mama i susjeda javljaju se tu i tamo, a na mobitelu još rjeđe.
+- **Gledanje uživo**: gledatelj odmah vidi što majstor radi i čuje njegovu stanicu, a ne tek kad se nešto promijeni.
+- **Dokle igre stižu**: uz pristanak se anonimno broji koliko igara dođe do kojeg koraka, da se vidi gdje je igra preteška. Bez imena, ID-a i adrese.
+
+<div align="center">
+<img src="docs/zaslon.jpg" alt="Četiri zaslona s mobitela: poravnavanje pločice, fugiranje uz pomoć, objašnjenje mjera i primopredaja s četiri zvjezdice" width="100%"><br>
+<sub>Zeleno je dobro, žuto traži pažnju, a crveno vidi i investitor.</sub>
+</div>
 
 ### 1.0.4
 

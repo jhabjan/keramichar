@@ -29,7 +29,7 @@ export class Cast {
   }
   private async hear(ws: WebSocket, m: Msg) {
     if (m.t === 'hi') { const p = await this.net.prove(m.nonce ?? ''); if (this.ws !== ws || ws.readyState !== 1) return; if (!p) { this.stop('who'); return; } ws.send(JSON.stringify({ t: 'host', ...p, open: this.all ? 'all' : 'link', link: this.net.link, say: this.say, scene: this.scene })); }
-    else if (m.t === 'ok') { this.live = true; this.tries = 0; this.set(); }
+    else if (m.t === 'ok') { this.live = true; this.tries = 0; this.set(); this.send({ t: 'scene', scene: this.scene }); /* što se promijenilo dok se veza uspostavljala */ }
     else if (m.t === 'no') this.stop(m.why ?? 'net');
     else if (m.t === 'key') this.key = true;
     else if (m.t === 'count') { this.viewers = m.n ?? 0; if (!this.viewers) this.drop(); this.onChange(); }

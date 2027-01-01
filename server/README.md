@@ -26,6 +26,7 @@ Baza ne smije biti u mapi stranice, jer bi je nginx poslao svakome.
 
 ```
 node server/admin.ts stanje              # koliko je majstora i poslova
+node server/admin.ts igre 30             # dokle igre stižu u zadnjih 30 dana
 node server/admin.ts prijave             # prijavljena imena
 node server/admin.ts nadji Štef
 node server/admin.ts ime KM-7F3K-9Q2D Novo Ime
@@ -40,6 +41,6 @@ Privatni ID je ključ Ed25519 koji nastaje u pregledniku i nikad ga ne napušta.
 
 ## Što se sprema
 
-Ime, javni ID, javni ključ i predani poslovi. Uz prijavu imena sprema se samo otisak IP adrese (HMAC s tajnom iz `otisak.key`), najdulje 90 dana. IP adrese inače piše nginx u svoj dnevnik. Slika uživo i poruke se ne spremaju. Ako ovo promijeniš, promijeni i `src/i18n/rules.hr.ts` i `rules.en.ts`.
+Ime, javni ID, javni ključ i predani poslovi. Uz pristanak igrača i dnevni zbroj koliko je igara stiglo do kojeg koraka (tablica `steps`), bez imena, ID-a i adrese. Uz prijavu imena sprema se samo otisak IP adrese (HMAC s tajnom iz `otisak.key`), najdulje 90 dana. IP adrese inače piše nginx u svoj dnevnik. Slika uživo i poruke se ne spremaju. Ako ovo promijeniš, promijeni i `src/i18n/rules.hr.ts` i `rules.en.ts`.
 
 Bodove računa server iz izmjerenih vrijednosti i odbija nemoguće poslove. Igra se ipak vrti u pregledniku, pa uporan varalica može poslati izmišljene mjere: ljestvica je za hvalisanje, ne za novčane nagrade.

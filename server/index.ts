@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { Db } from './db.ts';
 import type { Player } from './db.ts';
 import { Room } from './live.ts';
-import { cleanName, decode, encode, fits, plausible, points, publicId, readPublic, taskOf, toSign, weekEnds, weekOf } from './shared.ts';
-import type { Job } from './shared.ts';
+import { cleanName, decode, encode, fits, isMark, plausible, points, publicId, readPublic, taskOf, toSign, weekEnds, weekOf } from './shared.ts';
+import type { Job, Mark } from './shared.ts';
 import { accept, refuse } from './ws.ts';
 
 const env = (k: string, d: number) => { const v = Number(process.env[k]); return process.env[k] && Number.isFinite(v) && v >= 0 ? v : d; };
@@ -83,6 +83,7 @@ const handle = async (q: IncomingMessage): Promise<unknown> => {
     if (!r) { if (db.recent(c.id, now - 36e5) >= JOBS) throw new Fail(429, 'slow'); const w = weekOf(now), week = j.week === w && fits(taskOf(now), j) ? w : null, id = code(), pts = points(j); db.addJob(id, uid, c.id, now, j, pts, week); cache.clear(); r = { code: id, player: c.id, points: pts, week }; }
     return { code: r.code, points: r.points, week: !!r.week, all: db.board(null, c.id, 0).me, ...(r.week ? { now: db.board(r.week, c.id, 0).me } : {}) };
   }
+  if (path === 'step') { const m = JSON.parse(await bodyOf(q)) as Mark; if (!isMark(m)) throw new Fail(400, 'bad'); db.step(m, now); return { ok: true }; }
   if (path === 'forget') { const c = await caller(q, path); room.stop(c.id); db.forget(c.id); cache.clear(); return { ok: true }; }
   if (path === 'report') { const b = JSON.parse(await bodyOf(q)) as { id?: string }, id = readPublic(String(b?.id ?? '')); if (id && db.player(id)) db.report(id, mark(id, ip), now); return { ok: true }; }
   throw new Fail(404, 'none');
