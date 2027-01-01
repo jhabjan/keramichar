@@ -25,7 +25,7 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 
 ### 1.0.5
 
-- **Mirniji zaslon**: svi alati su u jednom redu, a mjere u drugom. Ostalo se pokaže tek kad zatreba. Dodir na alat koji već držiš otvara zglob i kut.
+- **Mirniji zaslon**: svi alati su u jednom redu, a mjere u drugom. Ostalo se pokaže tek kad zatreba. Kut gletera piše na njegovu gumbu, a dodir otvara zglob i kut.
 - **Jedan gumb „Pomoć”**: pita treba li završiti samo ovu fazu ili cijelu pločicu, pa majstor uskoči.
 - **Žuti gumb ne laže**: uvijek pokazuje sljedeći korak. Ako pločica strši, nudi da je digneš, a ne da zoveš investitora.
 - **Zvoni mobitel**: javljaju se ljudi kojima si nešto obećao. Odaberi izgovor ili odbij poziv. „Dolazim sutra” i dalje radi.

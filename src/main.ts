@@ -1684,9 +1684,9 @@ async function main() {
   const hud = () => { kit = []; toLevel = false; if (menuAt !== phase) { menuAt = phase; helpMenu = ui.full = false; } ui.shut = !saw && !tuned(); hudRows(); ui.setKit(help ? [] : kit); };
   /** Red alata za korak koji je na redu. Dodir na alat koji je već u ruci otvara njegovo ugađanje. */
   const toolRow = (swap: () => void, mess: number): Kit[] => {
-    const rag4 = sponge === ragT, T = bar.things.krpa, washing = phase === 'wash', clean = mess < 1, out: Kit[] = [], pickUp = (f: () => void) => () => { if (busy()) return; breakMenu = helpMenu = false; f(); };
-    const own = (label: string): Kit => { const on = !wiping; return { label, on: on && !breakMenu, tune: on && !levelAxis ? tuned() : undefined, main: wiping && clean && phase === 'spread', run: pickUp(() => { if (wiping) swap(); else if (!levelAxis) tuneIt(); }) }; };
-    if (phase === 'spread' || phase === 'grout') out.push(own(t('kit.trowel'))); else if (phase === 'bed') out.push(own(t('kit.hammer'))); else if (phase === 'knock') out.push({ label: t('kit.hammer'), on: !breakMenu, run: pickUp(() => {}) });
+    const rag4 = sponge === ragT, T = bar.things.krpa, washing = phase === 'wash', clean = mess < 1, out: Kit[] = [], pickUp = (f: (closed: boolean) => void) => () => { if (busy()) return; const was = breakMenu || helpMenu; breakMenu = helpMenu = false; f(was); };
+    const own = (label: string): Kit => { const on = !wiping; return { label, on: on && !breakMenu, tune: on && !levelAxis ? tuned() : undefined, main: wiping && clean && phase === 'spread', run: pickUp(was => { if (wiping) swap(); else if (!levelAxis && !was /* dodir je samo zatvorio izbornik */) tuneIt(); }) }; };
+    if (phase === 'spread' || phase === 'grout') out.push(own(wiping ? t('kit.trowel') : `${t('kit.trowel')} ${Math.round(phase === 'grout' ? gAngle : angle)}°` /* kut se vidi i kad je klizač sklonjen */)); else if (phase === 'bed') out.push(own(t('kit.hammer'))); else if (phase === 'knock') out.push({ label: t('kit.hammer'), on: !breakMenu, run: pickUp(() => {}) });
     if (phase === 'spread' || phase === 'bed' || washing) {
       out.push({ label: t('kit.sponge'), on: (wiping || washing) && !rag4 && !breakMenu, main: !wiping && !washing && mess > 25, run: pickUp(() => { if (rag4) layRag(() => {}); else if (!wiping && !washing) { if (levelAxis) setLevel(0); swap(); } }) });
       if (!T.gone && !rag.burning || rag4) out.push({ label: t('kit.rag'), on: rag4 && !breakMenu, run: pickUp(() => { if (rag4) return; if (levelAxis) setLevel(0); takeRag(); }) });
