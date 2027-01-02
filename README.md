@@ -11,7 +11,7 @@ Ovo je simulator za one koji prvo žele testirati.
 
 Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave, bez prašine.
 
-![Verzija: 1.0.5](https://img.shields.io/badge/verzija-1.0.5-d9a106)
+![Verzija: 1.0.6](https://img.shields.io/badge/verzija-1.0.6-d9a106)
 [![Licenca: GPL v3](https://img.shields.io/badge/licenca-GPL_v3-3f7d86)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-222222?logo=threedotjs&logoColor=white)
@@ -22,6 +22,23 @@ Besplatno, u pregledniku, na računalu i mobitelu. Bez instalacije, bez prijave,
 </div>
 
 ## Što je novo
+
+### 1.0.6
+
+- **Vidiš koliko ljepila drži pločicu**: dok kucaš, piše postotak i koliko treba, a sličica pokazuje što je ispod. Svijetlo drži, crveno je zrak.
+- **Žuti krug**: pokazuje gdje kucnuti. Kucaj u njega i postotak raste.
+- **Lakše nabijanje**: svaki udarac sad vrijedi više, a traži se 85 % (IT-jevac 80 %) umjesto 92 %. Ako je ljepila premalo, igra to odmah kaže, da ne kucaš uzalud.
+- **Pločicu vučeš, a ne vrtiš**: na računalu drži klik i povuci, a okrećeš je kotačićem ili gumbom „Okreni”. Kad klik nije pritisnut, pločica miruje.
+- **Okvir na podu**: žuti je mjesto za pločicu, a drugi pokazuje gdje bi sada sjela. Pozeleni kad je dobro, a naranči kad bi sjela na susjedu.
+- **Jače vodilje za gleter**: bolje se vide, a sad ih ima i na mobitelu. Narančaste su kad bi zamazao gotovu pločicu.
+- **Jasniji zapisnik**: uz pogled ispod pločice piše što je što i kako popraviti.
+- **Rezanje na naslovnici**: šaka više ne radi jogu dok vuče rezač.
+- **Verzija igre** piše već kod učitavanja.
+
+<div align="center">
+<img src="docs/ljepilo.jpg" alt="Četiri zaslona s mobitela: vodilje gletera, okvir ispod pločice, žuti krug za čekić i postotak ljepila koji raste" width="100%"><br>
+<sub>Vodilje, okvir, žuti krug i postotak. Izgovora je sve manje.</sub>
+</div>
 
 ### 1.0.5
 
@@ -246,7 +263,8 @@ Posao je isti, ali pravila i rječnik nisu.
 | Pomak miša | vodi ruku |
 | Lijevi klik | radi alatom; drži i vuci |
 | Drži klik i vuci na rezaču | kotačić zareže crtu; jedan miran potez od ruba do ruba |
-| Drži klik s pločicom i povuci | okreće je; puštanje je ne spušta |
+| Drži klik s pločicom i povuci | vodi je na mjesto; puštanje je ne spušta |
+| Kotačić, Q ili E s pločicom | okreće je |
 | Dvoklik ili <kbd>Enter</kbd> | spušta pločicu; ako si blizu, križići je sami navedu |
 | Kratak klik na libelu | pokupi je; duži je udarac čekićem |
 | Klik na klin prije fugiranja | čekić ga odbije; povuci preko više njih |
@@ -332,6 +350,8 @@ Radio stanice sviraju preko svojih javnih prijenosa. Nazivi i znakovi stvarnih p
 ## In English
 
 A realistic first-person tiling simulator that runs in the browser, on desktop and mobile. Choose how many tiles to lay, from one to the whole floor. Mix the adhesive, spread it, cut the edge pieces, lay each tile, tap it level (gently), then grout, wash and face the client. Stuck? “Help” finishes just the current step or the whole tile, exactly from where you stopped. Play as a seasoned pro or as a developer retraining as a tiler. The game is available in Croatian and English.
+
+**New in 1.0.6:** while you tap, you see how much adhesive holds the tile, with a live picture of what is under it and a yellow circle showing where to hit; tapping works faster and the game says at once when there is too little adhesive; on desktop, holding the click drags the tile and the wheel turns it; a frame on the floor shows where the tile will land; trowel guide lines are stronger and now show on phones too; a clearer inspection report.
 
 **New in 1.0.5:** a much calmer screen with one row of tools, one line of readings and a single “Help” button; phone calls from people you promised things to, with a choice of excuses; easier grouting and washing, with “Help” there too; a clearer panel of readings that explains itself when you tap it; a shorter guide; no more tile order at the start; the radio waits until you start playing.
 

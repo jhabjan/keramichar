@@ -7,8 +7,8 @@ export type Rank = 'junior' | 'medior' | 'senior';
 /** Dopuštena odstupanja: zadnja četiri polja vrijede za pet zvjezdica. */
 export interface Limits { fill: number; tilt: number; lip: number; joint: number; mess: number; mix: [number, number]; mean: number; min: number; haze: number; fill5: number; tilt5: number; lip5: number; mean5: number; haze5: number }
 export const LIMITS: Record<Mode, Limits> = {
-  pro: { fill: 0.92, tilt: 0.0015, lip: 0.0007, joint: 0.0006, mess: 4, mix: [0.92, 1.08], mean: 0.93, min: 0.75, haze: 0.03, fill5: 0.95, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
-  it: { fill: 0.88, tilt: 0.002, lip: 0.001, joint: 0.0008, mess: 6, mix: [0.88, 1.13], mean: 0.9, min: 0.7, haze: 0.05, fill5: 0.94, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
+  pro: { fill: 0.85, tilt: 0.0015, lip: 0.0007, joint: 0.0006, mess: 4, mix: [0.92, 1.08], mean: 0.93, min: 0.75, haze: 0.03, fill5: 0.95, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
+  it: { fill: 0.8, tilt: 0.002, lip: 0.001, joint: 0.0008, mess: 6, mix: [0.88, 1.13], mean: 0.9, min: 0.7, haze: 0.05, fill5: 0.94, tilt5: 0.001, lip5: 0.0005, mean5: 0.96, haze5: 0.02 },
 };
 /** Rok za jednu pločicu u sekundama, a za fugiranje raste s brojem pločica. */
 export const DEADLINE = 900, groutDue = (tiles: number) => 600 + 30 * tiles;

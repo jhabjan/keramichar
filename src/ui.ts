@@ -22,7 +22,7 @@ const two = (s: string): (Node | string)[] => { const [a, b] = s.split('\n'); re
 /** Alat u redu iznad gumba. `tune`: dodir na alat koji je već u ruci otvara ili zatvara njegovo ugađanje. */
 export interface Kit { label: string; run: () => void; on?: boolean; main?: boolean; tune?: boolean }
 /** `top`: stalno u redu s mjerama (`bare` bez naziva), a ostalo se pokaže samo kad treba pripaziti ili uz `show`. `tone`: dobro, pripazi ili loše. `zone` je dio crte u kojem želiš biti, a `x` ključ objašnjenja. */
-export type Gauge = [name: string, value: string, bar?: number, o?: { tone?: 'good' | 'mind' | 'bad'; zone?: [number, number]; x?: Parameters<typeof t>[0]; top?: boolean; bare?: boolean; show?: boolean }];
+export type Gauge = [name: string, value: string, bar?: number, o?: { tone?: 'good' | 'mind' | 'bad'; zone?: [number, number]; x?: Parameters<typeof t>[0]; top?: boolean; bare?: boolean; show?: boolean; /** sličica uz mjeru; `rev` kaže kad je treba ponovno nacrtati */ pic?: (g: CanvasRenderingContext2D, n: number) => void; rev?: number; note?: string }];
 export interface Btn { label: string; run: () => void; main?: boolean; off?: boolean; /** Rijetko treba, pa stoji pod „Više”. */ more?: boolean }
 export interface Row { label: string; value: string; ok?: boolean }
 
@@ -112,8 +112,11 @@ export class UI {
   setGauges(rows: Gauge[]) { this.rows = rows;
     const key = JSON.stringify(rows); if (this.gauges.dataset.k === key) return; this.gauges.dataset.k = key;
     const top = rows.filter(r => r[3]?.top), rest = top.length ? rows.filter(r => !r[3]?.top && (r[3]?.show || r[3]?.tone === 'mind' || r[3]?.tone === 'bad')) : rows; this.gauges.classList.toggle('slim', !!top.length);
-    this.gauges.replaceChildren(...(top.length ? [el('div', { class: 'pill' }, ...top.map(([a, b, , o]) => el('span', { class: `q ${o?.tone ?? ''}` }, !o?.bare && a, el('b', {}, b))))] : []), ...rest.map(([a, b, r, o]) => el('div', { class: `g ${o?.tone ?? ''}` }, a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { class: o?.zone ? 'zone' : '', style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}${o?.zone ? `;--a:${o.zone[0]};--b:${o.zone[1]}` : ''}` })))); this.gauges.hidden = !rows.length;
+    this.gauges.replaceChildren(...(top.length ? [el('div', { class: 'pill' }, ...top.map(([a, b, , o]) => el('span', { class: `q ${o?.tone ?? ''}` }, !o?.bare && a, el('b', {}, b))))] : []), ...rest.map(([a, b, r, o]) => el('div', { class: `g ${o?.tone ?? ''}${o?.pic ? ` under${parseFloat(b) > this.grew ? ' up' : ''}` : ''}` }, !!o?.pic && this.picture(o.pic), a && el('span', {}, a), el('b', {}, b), r !== undefined && el('i', { class: o?.zone ? 'zone' : '', style: `--v:${Math.max(0, Math.min(1, r)).toFixed(3)}${o?.zone ? `;--a:${o.zone[0]};--b:${o.zone[1]}` : ''}` }), !!o?.note && el('small', {}, o.note)))); this.gauges.hidden = !rows.length; const P = rest.find(r => r[3]?.pic); this.grew = P ? parseFloat(P[1]) : 999;
   }
+  /** Zadnji postotak ljepila: kad naraste, broj poskoči. */
+  private grew = 999;
+  private picture(draw: (g: CanvasRenderingContext2D, n: number) => void, n = 96) { const c = el('canvas', { width: n, height: n }); draw(c.getContext('2d')!, n); return c; }
   /** Dodir na zaslon objasni svaku stavku koja je trenutno na njemu. */
   private explain() {
     const seen = this.rows.filter(r => r[3]?.x); if (!seen.length || this.open) return;
@@ -257,11 +260,11 @@ export class UI {
     const go = () => { this.panel?.remove(); this.panel = build(); this.root.append(this.panel); }; this.rebuild = go; go();
     this.panel!.querySelector<HTMLElement>('button.main,input:not([type=radio])')?.focus({ preventScroll: true });
   }
-  report(o: () => { title: string; rows: Row[]; quote: string; stars: number; bed?: (g: CanvasRenderingContext2D, n: number) => void; extra?: () => HTMLElement; btns: Btn[] }) {
+  report(o: () => { title: string; rows: Row[]; quote: string; stars: number; bed?: (g: CanvasRenderingContext2D, n: number) => void; bedNote?: string; extra?: () => HTMLElement; btns: Btn[] }) {
     this.show(() => {
       const d = o(); let c: HTMLCanvasElement | null = null; if (d.bed) { c = el('canvas', { width: 132, height: 132 }); d.bed(c.getContext('2d')!, 132); }
       return el('section', { class: 'panel', role: 'dialog', 'aria-label': d.title }, el('h2', {}, d.title), el('dl', {}, ...d.rows.flatMap(r => [el('dt', {}, r.label), el('dd', { class: r.ok === undefined ? '' : r.ok ? 'ok' : 'bad' }, r.value)])),
-        c && el('div', { class: 'bed' }, c, t('r.bed')), el('p', { class: 'quote' }, d.quote), el('div', { class: 'stars', role: 'img', 'aria-label': t('r.stars', { n: d.stars }) }, '★'.repeat(d.stars) + '☆'.repeat(5 - d.stars)), d.extra?.() ?? null,
+        c && el('div', { class: 'bed' }, c, el('div', {}, el('b', {}, t('r.bed')), el('span', { class: 'key' }, el('i'), t('r.bedOn')), el('span', { class: 'key air' }, el('i'), t('r.bedAir')), !!d.bedNote && el('p', {}, d.bedNote))), el('p', { class: 'quote' }, d.quote), el('div', { class: 'stars', role: 'img', 'aria-label': t('r.stars', { n: d.stars }) }, '★'.repeat(d.stars) + '☆'.repeat(5 - d.stars)), d.extra?.() ?? null,
         el('div', { class: 'row' }, ...d.btns.map(b => el('button', { class: b.main ? 'main' : '', onclick: b.run }, ...two(b.label))), /* zapisnik na mobitelu prekrije gornji gumb za izlaz */ el('button', { class: 'quiet', onclick: () => this.onTop.quit() }, ...two(t('btn.quit')))));
     });
   }

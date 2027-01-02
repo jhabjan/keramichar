@@ -72,6 +72,8 @@ export const itEn: Record<keyof typeof itHr, string> = {
   'hint.spreadTouch': 'Pull the trowel from top to bottom with your finger to leave ridges (copy-paste is allowed). The round button turns your hand.',
   'hint.thin': 'That layer is an MVP: too thin, the tile would sink. Add adhesive and comb it again.',
   'hint.heap': 'Overengineered: too thick in one spot. Spread the adhesive with the trowel.',
+  'bed.tap': 'Coverage is {p}%, CI wants {n}% (that much adhesive must hold the tile). Tap the yellow circle with the mallet.',
+  'bed.little': 'Coverage cannot go up like this: too little adhesive under the tile. Rollback: lift it and add more.',
   'hint.bed': 'A click is a small commit (light mallet tap), a long click is a force push (hard hit). Drag to shift it, and check with the level.',
   'hint.sunk': 'Off by one, but in millimetres: the tile sits too low. Lift it and add adhesive.',
   'hint.over': 'Merge conflict: the tile sits on its neighbour. Lift it and lower it again, or press Ctrl+Z.',

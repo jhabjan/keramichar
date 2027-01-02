@@ -72,6 +72,8 @@ export const itHr = {
   'hint.spreadTouch': 'Vuci gleter prstom od gore prema dolje da ostanu brazde (copy-paste je dopušten). Okrugli gumb okreće šaku.',
   'hint.thin': 'Sloj je MVP: pretanak je i pločica bi potonula. Dodaj ljepila i ponovno ga pročešljaj.',
   'hint.heap': 'Overengineering: na jednom mjestu je predebelo. Razvuci ljepilo gleterom.',
+  'bed.tap': 'Coverage je {p} %, a CI traži {n} % (toliko ljepila mora držati pločicu). Kucaj čekićem u žuti krug.',
+  'bed.little': 'Coverage se ovako ne može dići: ispod pločice je premalo ljepila. Rollback: digni je i dodaj još.',
   'hint.bed': 'Klik je mali commit (lagan udarac čekićem), dugi klik je force push (jak udarac). Povuci za pomak, a libelom provjeri je li ravno.',
   'hint.sunk': 'Off-by-one, ali u milimetrima: pločica je preniska. Digni je i dodaj ljepila.',
   'hint.over': 'Merge conflict: pločica leži preko susjedne. Digni je i spusti ponovno ili stisni Ctrl+Z.',

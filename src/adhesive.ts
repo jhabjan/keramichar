@@ -306,15 +306,15 @@ export class Adhesive {
     this.upload(); return back;
   }
 
-  /** Slika ispunjenosti ispod pločice za zapisnik, kao kad se pločica digne i pogleda poleđina. */
+  /** Pogled ispod pločice: svijetlo je gdje ljepilo drži, crveno gdje je zrak. Što je brazda punija, to je svjetlija, pa slika odgovara postotku. */
   drawBed(p: TilePose, g: CanvasRenderingContext2D, size: number) {
     const img = g.createImageData(size, size), c = Math.cos(p.rot), s = Math.sin(p.rot);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const lx = ((x + 0.5) / size - 0.5) * TILE.size, lz = ((y + 0.5) / size - 0.5) * TILE.size; if (Math.abs(lx) > PIECE.hx || Math.abs(lz) > PIECE.hz) continue; // odrezani komad je manji
       const i = Math.floor((p.x + c * lx + s * lz - FIELD.x0) / this.cell), j = Math.floor((p.z - s * lx + c * lz - FIELD.z0) / this.cell);
       const gap = p.y + p.ax * lx + p.az * lz, v = i >= 0 && j >= 0 && i < this.n && j < this.n ? this.h[j * this.n + i] : 0;
-      const ok = gap - v < 0.0005, q = noise(x, y) * 14, o = (y * size + x) * 4;
-      img.data[o] = (ok ? 142 : 72) + q; img.data[o + 1] = (ok ? 140 : 56) + q; img.data[o + 2] = (ok ? 134 : 46) + q; img.data[o + 3] = 255;
+      const k = Math.min(1, v / Math.max(0.0005, gap)) ** 1.5, q = noise(x, y) * 12, o = (y * size + x) * 4;
+      img.data[o] = 128 + 84 * k + q; img.data[o + 1] = 42 + 166 * k + q; img.data[o + 2] = 32 + 164 * k + q; img.data[o + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }

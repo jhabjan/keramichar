@@ -31,13 +31,14 @@
     #boot span::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,240,210,.45),transparent);animation:boot 1.4s linear infinite}
     @keyframes boot{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
     #boot output{font-size:22px;color:#ffc21a;font-variant-numeric:tabular-nums}
+    #boot em{font-size:16px;font-weight:600;font-style:normal;color:#9c9483}
     #boot small{font-size:17px;font-weight:500;color:#c9c0ae;min-height:1.3em}
   </style>
 </head>
 <body>
   <canvas id="view"></canvas>
   <div id="ui"></div>
-  <div id="boot" role="progressbar" aria-label="Učitavanje igre" aria-valuemin="0" aria-valuemax="100"><b>Učitavanje igre</b><span><i></i></span><output>0 %</output><small></small></div>
+  <div id="boot" role="progressbar" aria-label="Učitavanje igre" aria-valuemin="0" aria-valuemax="100"><b>Učitavanje igre</b><span><i></i></span><output>0 %</output><small></small><em>KERAMICHAR v.%VERZIJA%</em></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
